@@ -22,14 +22,25 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-# La valeur par défaut est publique (versionnée) : définir SECRET_KEY sur Railway.
-SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-vqet(&x!h%gi*jxihz+amfbp(%$(f3_&k!_%p&@2u0yt#*cl^k')
+# Pas de valeur par défaut : le serveur refuse de démarrer si SECRET_KEY n'est
+# pas définie (Railway → Variables ; en local, voir backend/.env.example).
+SECRET_KEY = os.environ['SECRET_KEY']
 
 # SECURITY WARNING: don't run with debug turned on in production!
 # Désactivé par défaut (prod) : en local, lancer avec DEBUG=True dans l'environnement.
 DEBUG = os.environ.get('DEBUG', 'False').lower() == 'true'
 
-ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', '*').split(',')
+def _env_list(name):
+    """Variable d'env « a,b,c » → ['a', 'b', 'c'] (vide si absente)."""
+    return [value.strip() for value in os.environ.get(name, '').split(',') if value.strip()]
+
+
+# Domaines servis, séparés par des virgules (Railway → Variables). Sans
+# ALLOWED_HOSTS en production, toute requête reçoit une erreur 400.
+ALLOWED_HOSTS = _env_list('ALLOWED_HOSTS')
+if DEBUG:
+    # '.localhost' = localhost et ses sous-domaines (*.localhost).
+    ALLOWED_HOSTS += ['localhost', '127.0.0.1', '.localhost']
 
 
 # Application definition
@@ -131,7 +142,14 @@ STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
-CORS_ALLOW_ALL_ORIGINS = True  # temporairement pour dev
+# CORS : ne concerne que les navigateurs (app web Expo, sites externes), pas
+# l'app native. Origines autorisées lues depuis l'env, séparées par des virgules.
+CORS_ALLOW_ALL_ORIGINS = False
+CORS_ALLOWED_ORIGINS = _env_list('CORS_ALLOWED_ORIGINS')
+if DEBUG:
+    # En local : localhost, 127.0.0.1 et *.localhost, quel que soit le port
+    # (Expo web 8081, tests E2E 8090…).
+    CORS_ALLOWED_ORIGIN_REGEXES = [r'^https?://(localhost|127\.0\.0\.1|[\w-]+\.localhost)(:\d+)?$']
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (

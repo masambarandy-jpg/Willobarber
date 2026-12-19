@@ -16,8 +16,30 @@ Faire les étapes **dans l'ordre** : backend et Stripe d'abord, mobile ensuite.
       tenir pour les étapes 2 à 5 : clé secrète, endpoint webhook, secret de
       signature et clé publique mobile doivent tous être du même mode
 
-## 1. Variable d'environnement
+## 1. Variables d'environnement
 
+- [ ] **`SECRET_KEY` à définir dans Railway AVANT le déploiement.** `settings.py`
+      n'a plus de valeur par défaut : sans cette variable, le backend (et le
+      service cron) plantent au démarrage (`KeyError: 'SECRET_KEY'`).
+  - Générer une nouvelle valeur :
+    `python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"`
+  - Railway → service backend → Variables → `SECRET_KEY` = la nouvelle valeur
+    (ne jamais la versionner)
+  - ⚠️ Changer la clé **déconnecte tous les utilisateurs** : les JWT
+    (SimpleJWT les signe avec `SECRET_KEY`) et les liens de réinitialisation
+    de mot de passe déjà envoyés deviennent invalides. Chacun devra se
+    reconnecter une fois.
+- [ ] **`ALLOWED_HOSTS` à définir dans Railway AVANT le déploiement.** Il n'y a
+      plus de valeur par défaut `*` : sans cette variable, toutes les requêtes
+      (API, landing, webhooks Stripe) reçoivent une **400**.
+      Valeur : `willobarber-production-6951.up.railway.app` (plus tout domaine
+      personnalisé), sans `https://`, séparés par des virgules
+- [ ] **`CORS_ALLOWED_ORIGINS`** dans Railway : origines web autorisées à
+      appeler l'API depuis un navigateur (app web Expo / Netlify), avec
+      `https://`, séparées par des virgules, ex. `https://willobarber.netlify.app`.
+      L'app native n'est pas concernée par CORS
+- [ ] Ne **pas** définir `DEBUG=True` sur Railway (cela ouvrirait aussi
+      `localhost` dans `ALLOWED_HOSTS` et CORS)
 - [ ] Railway → service backend → Variables : créer `STRIPE_CART_WEBHOOK_SECRET`
       (valeur provisoire possible, remplacée à l'étape 2)
 - [ ] Vérifier que les variables existantes sont présentes : `STRIPE_SECRET_KEY`,
