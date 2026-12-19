@@ -28,6 +28,12 @@ import type {
   BarberName,
 } from '@/types';
 import type { CancelByBarberRequest, CancelResponse } from '@/types/reservation';
+import type {
+  AddBookingCartItemPayload,
+  AddBookingCartItemResponse,
+  BookingCart,
+  BookingCartCheckoutResponse,
+} from '@/types/bookingCart';
 
 const SECURE_KEY_ACCESS = 'wb_access_token';
 const SECURE_KEY_REFRESH = 'wb_refresh_token';
@@ -353,6 +359,40 @@ export const paymentsApi = {
         return r.data;
       }),
 };
+
+// ─── Panier de réservations (multi-prestations, /api/cart/) ──────────────────
+// Distinct du panier boutique (boutiqueApi / CartContext).
+
+export const bookingCartApi = {
+  // Panier actif (open/checkout) ; le serveur en crée un vide s'il n'y en a pas.
+  current: () => http.get<BookingCart>('/cart/current/').then((r) => r.data),
+
+  addItem: (payload: AddBookingCartItemPayload) =>
+    http.post<AddBookingCartItemResponse>('/cart/items/', payload).then((r) => r.data),
+
+  removeItem: (id: number) => http.delete(`/cart/items/${id}/`).then(() => undefined),
+
+  // Sans paymentMethodId : PaymentIntent à confirmer dans l'app (nouvelle carte).
+  checkout: (paymentMethodId?: string) =>
+    http
+      .post<BookingCartCheckoutResponse>(
+        '/cart/checkout/',
+        paymentMethodId ? { payment_method_id: paymentMethodId } : {},
+      )
+      .then((r) => r.data),
+
+  cancel: () => http.post<BookingCart>('/cart/cancel/').then((r) => r.data),
+};
+
+// Message d'erreur lisible d'un appel API : le backend renvoie { error: "…" }.
+export function apiErrorMessage(error: unknown, fallback: string): string {
+  const data = (error as AxiosError<{ error?: unknown }>)?.response?.data;
+  return data && typeof data.error === 'string' && data.error ? data.error : fallback;
+}
+
+export function apiErrorStatus(error: unknown): number | undefined {
+  return (error as AxiosError)?.response?.status;
+}
 
 // ─── Cartes enregistrées (Stripe Customer) ───────────────────────────────────
 

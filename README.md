@@ -122,6 +122,11 @@ WilloBarber est conforme au RGPD (UE) 2016/679 :
 - [ ] Multi-établissements
 - [ ] Rappels SMS (Twilio)
 
+### V2.1 — Panier multi-prestations
+
+- [ ] Endpoint backend pour distinguer « panier payé » de « panier expiré » : `GET /api/cart/current/` ne renvoie que le panier actif, le mobile déduit la clôture d'un changement d'identifiant et ne peut pas trancher pour un panier `checkout` disparu (bandeau neutre « paiement finalisé ou délai expiré »)
+- [ ] Bandeaux d'expiration / clôture du panier aussi sur l'accueil (aujourd'hui seulement sur l'écran Panier ; l'accueil ne montre que le badge)
+
 ## 👨‍💻 Auteur
 
 Développé par **Randy Masamba** — Projet de fin d'études 2026

@@ -24,6 +24,10 @@ import { Step2Barber }        from '@/components/booking/Step2Barber';
 import { Step3Date, type Step3DateHandle } from '@/components/booking/Step3Date';
 import { Step4Payment, type Step4PaymentHandle } from '@/components/booking/Step4Payment';
 import { BookingConfirmation } from '@/components/booking/BookingConfirmation';
+import { BeneficiaryModal } from '@/components/booking-cart/BeneficiaryModal';
+import { notify } from '@/components/booking-cart/ui';
+import { useBookingCart } from '@/contexts/BookingCartContext';
+import { apiErrorMessage, apiErrorStatus } from '@/services/api';
 
 import {
   ACOMPTE_FIXE,
@@ -307,6 +311,14 @@ export default function BookScreen() {
   const [footerHeight, setFooterHeight] = useState(100);
   const step4Ref = useRef<Step4PaymentHandle>(null);
   const step3Ref = useRef<Step3DateHandle>(null);
+
+  // ── Panier de réservations (multi-prestations) ── ajout depuis l'étape 3,
+  // en parallèle du flow simple « Vers le paiement », qui reste inchangé.
+  const { addItem: addToBookingCart } = useBookingCart();
+  const [cartModalOpen,  setCartModalOpen]  = useState(false);
+  const [cartSubmitting, setCartSubmitting] = useState(false);
+  const [cartError,      setCartError]      = useState<string | null>(null);
+  const [cartAddedCount, setCartAddedCount] = useState<number | null>(null);
 
   // Map slugs statiques → vrais IDs Django (/api/services/)
   useEffect(() => {
@@ -646,6 +658,71 @@ export default function BookScreen() {
   }
 
   const ctaEnabled   = isCTAEnabled(step, booking);
+  // Pas d'ajout au panier en reprogrammation / créneau libéré / reprise rapide :
+  // ces parcours visent un RDV unique et précis.
+  const showAddToCart = step === 3 && !isRescheduleMode && !isWaitlist && !isFastbook && !isQuickbook;
+  const slotChosen = !!(booking.service && booking.barber && booking.date && booking.time);
+
+  const openCartModal = () => {
+    if (!isAuthenticated) {
+      showLoginModal(() => setCartModalOpen(true), t('book.loginPrompt'));
+      return;
+    }
+    setCartError(null);
+    setCartAddedCount(null);
+    setCartModalOpen(true);
+  };
+
+  const closeCartModal = () => {
+    if (cartSubmitting) return;
+    setCartModalOpen(false);
+    setCartError(null);
+  };
+
+  const submitToCart = async (beneficiaryName: string) => {
+    if (!booking.service || !booking.barber || !booking.date || !booking.time) return;
+    const serviceIdNum = serviceIdMap[booking.service.id];
+    if (!serviceIdNum) {
+      setCartError(t('bookingCart.serviceUnavailable'));
+      return;
+    }
+    const d = booking.date;
+    const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    setCartSubmitting(true);
+    setCartError(null);
+    try {
+      const next = await addToBookingCart({
+        service_id: serviceIdNum,
+        barber: booking.barber.name as BarberName,
+        date: dateStr,
+        time: booking.time,
+        beneficiary_name: beneficiaryName.trim() || null,
+      });
+      setCartAddedCount(next?.items.length ?? 1);
+    } catch (e) {
+      const message = apiErrorMessage(e, t('bookingCart.genericError'));
+      if (apiErrorStatus(e) === 409) {
+        // Créneau pris entre-temps (RDV ou panier d'un autre client).
+        setCartModalOpen(false);
+        notify(t('bookingCart.slotTakenTitle'), message);
+        setBooking(prev => ({ ...prev, time: null }));
+        step3Ref.current?.refresh();
+      } else {
+        setCartError(message);
+      }
+    } finally {
+      setCartSubmitting(false);
+    }
+  };
+
+  const leaveAfterCartAdd = (target: '/booking-cart' | '/(tabs)') => {
+    setCartModalOpen(false);
+    setCartAddedCount(null);
+    setStep(1);
+    setBooking(INITIAL_BOOKING);
+    if (target === '/booking-cart') router.push('/booking-cart');
+    else router.replace('/(tabs)');
+  };
   const paddingTop   = insets.top;
   const paddingBottom = 14;
 
@@ -726,6 +803,21 @@ export default function BookScreen() {
           pour laisser exactement la place du footer, sans jamais cacher les
           cartes en bas de liste. Le step 4 a son bouton "Payer" intégré en
           dernier élément du ScrollView de Step4Payment, sans footer partagé. */}
+      {showAddToCart && (
+        <View style={styles.addToCartBar}>
+          <TouchableOpacity
+            style={[styles.addToCartBtn, !slotChosen && styles.ctaDisabled]}
+            onPress={openCartModal}
+            disabled={!slotChosen}
+            activeOpacity={0.85}
+            testID="btn-add-to-booking-cart"
+          >
+            <Text style={styles.addToCartText}>+ {t('bookingCart.addToCart')}</Text>
+          </TouchableOpacity>
+          <Text style={styles.addToCartHint}>{t('bookingCart.addToCartHint')}</Text>
+        </View>
+      )}
+
       {step !== 4 && (
         <View
           style={[styles.footerInner, { paddingBottom }]}
@@ -763,6 +855,17 @@ export default function BookScreen() {
         </View>
       )}
       </View>
+
+      <BeneficiaryModal
+        visible={cartModalOpen}
+        submitting={cartSubmitting}
+        error={cartError}
+        addedCount={cartAddedCount}
+        onSubmit={submitToCart}
+        onCancel={closeCartModal}
+        onViewCart={() => leaveAfterCartAdd('/booking-cart')}
+        onContinue={() => leaveAfterCartAdd('/(tabs)')}
+      />
     </View>
   );
 }
@@ -848,6 +951,33 @@ const styles = StyleSheet.create({
   },
   ctaDisabled: {
     opacity: 0.4,
+  },
+  addToCartBar: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: 'rgba(13,12,10,0.85)',
+    alignItems: 'center',
+    gap: 6,
+  },
+  addToCartBtn: {
+    alignSelf: 'stretch',
+    borderWidth: 1,
+    borderColor: 'rgba(201,168,76,0.6)',
+    borderRadius: 100,
+    paddingVertical: 11,
+    alignItems: 'center',
+  },
+  addToCartText: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 15,
+    fontWeight: '600',
+    color: GOLD,
+  },
+  addToCartHint: {
+    fontSize: 11,
+    color: '#6B6560',
   },
   ctaText: {
     fontFamily: Fonts.semiBold,

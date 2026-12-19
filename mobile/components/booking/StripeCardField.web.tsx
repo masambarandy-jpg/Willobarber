@@ -153,6 +153,53 @@ const StripeCardFieldInner = forwardRef<StripeCardFieldHandle, StripeCardFieldPr
           isProcessing.current = false;
         }
       },
+
+      confirm: async (clientSecret, { cardForm, savedPaymentMethodId }) => {
+        if (isProcessing.current) {
+          throw new Error(incompleteMessage);
+        }
+        isProcessing.current = true;
+
+        try {
+          if (!stripe) throw new Error(incompleteMessage);
+          let confirmPromise;
+          if (savedPaymentMethodId) {
+            confirmPromise = stripe.confirmCardPayment(clientSecret, { payment_method: savedPaymentMethodId });
+          } else {
+            const cardNumberElement = elements?.getElement(CardNumberElement);
+            if (!cardNumberElement) throw new Error(incompleteMessage);
+            confirmPromise = stripe.confirmCardPayment(clientSecret, {
+              payment_method: {
+                card: cardNumberElement,
+                billing_details: {
+                  email: cardForm.email || undefined,
+                  phone: cardForm.phone || undefined,
+                  name: `${cardForm.prenom} ${cardForm.nom}`.trim() || undefined,
+                },
+              },
+            });
+          }
+          // Même garde-fou que pay() : confirmCardPayment peut rester bloqué.
+          const timeoutPromise = new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('payment-timeout')), 30000)
+          );
+          let result;
+          try {
+            result = await Promise.race([confirmPromise, timeoutPromise]);
+          } catch (e: any) {
+            if (e?.message === 'payment-timeout') {
+              throw new Error('Le paiement a pris trop de temps. Veuillez réessayer.');
+            }
+            throw e;
+          }
+          const { paymentIntent, error } = result;
+          if (error) throw new Error(error.message || incompleteMessage);
+          if (!paymentIntent || paymentIntent.status !== 'succeeded') throw new Error(incompleteMessage);
+          return paymentIntent.id;
+        } finally {
+          isProcessing.current = false;
+        }
+      },
     }));
 
     const numberOptions = { ...elementOptions, placeholder: '1234 5678 9012 3456' };

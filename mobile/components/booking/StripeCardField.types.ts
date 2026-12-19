@@ -13,6 +13,15 @@ export interface StripeCardFieldHandle {
   // formulaire. order : commande boutique dont le backend calcule le montant.
   // Retourne l'id du PaymentIntent réglé.
   pay: (amount: number, cardForm: CardForm, savedPaymentMethodId?: string, order?: BoutiqueOrderPayload) => Promise<string>;
+  // Confirme un PaymentIntent déjà créé par le backend (panier de réservations :
+  // POST /api/cart/checkout/) avec la carte saisie ou une carte enregistrée
+  // (3DS éventuel affiché par Stripe). Retourne l'id du PaymentIntent réglé.
+  confirm: (clientSecret: string, options: ConfirmOptions) => Promise<string>;
+}
+
+export interface ConfirmOptions {
+  cardForm: CardForm;
+  savedPaymentMethodId?: string;
 }
 
 export interface StripeCardFieldProps {
