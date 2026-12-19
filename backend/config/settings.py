@@ -157,6 +157,8 @@ AUTH_USER_MODEL = 'core.User'
 STRIPE_SECRET_KEY = os.environ.get('STRIPE_SECRET_KEY')
 # Secret de signature (whsec_…) de l'endpoint /api/payments/stripe-webhook/.
 STRIPE_WEBHOOK_SECRET = os.environ.get('STRIPE_WEBHOOK_SECRET')
+# Endpoint distinct /api/cart/webhook/ : Stripe lui attribue son propre secret de signature.
+STRIPE_CART_WEBHOOK_SECRET = os.environ.get('STRIPE_CART_WEBHOOK_SECRET')
 
 # Client IDs Google OAuth (iOS, Android, Web — séparés par des virgules) :
 # audiences acceptées pour les id_token vérifiés par OAuthLoginView.

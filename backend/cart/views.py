@@ -2,8 +2,9 @@
 
 Le créneau d'un item est bloqué dès l'ajout (CartItem.is_held, cf.
 availability.py). Aucune Reservation n'est créée avant le paiement : elles le
-seront par le webhook payment_intent.succeeded (étape 3), comme l'ancien flow
-qui ne crée la réservation qu'une fois payée.
+sont par payments.confirm_paid_cart (webhook payment_intent.succeeded, carte
+enregistrée payée d'emblée, ou expire_carts en filet), comme l'ancien flow qui
+ne crée la réservation qu'une fois payée.
 """
 import logging
 
@@ -12,17 +13,18 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from boutique.pricing import to_cents
-from core.views import get_or_create_stripe_customer
+from core.views import _customer_payment_method, get_or_create_stripe_customer
 
 from .availability import (
-    hold_deadline, release_stale_holds, reservation_on_slot, slot_label, slot_problem,
+    checkout_deadline, hold_deadline, release_stale_holds, reservation_on_slot, slot_label, slot_problem,
 )
 from .models import Cart, CartItem
+from .payments import confirm_paid_cart, release_failed_payment
 from .serializers import CartItemCreateSerializer, CartItemSerializer, CartSerializer
 
 logger = logging.getLogger(__name__)
@@ -131,6 +133,13 @@ class CheckoutView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        saved_card = None
+        payment_method_id = request.data.get('payment_method_id')
+        if payment_method_id:
+            saved_card = _saved_card(request.user, payment_method_id)
+            if saved_card is None:
+                return _error("Carte introuvable.", status.HTTP_404_NOT_FOUND)
+
         now = timezone.now()
         with transaction.atomic():
             cart = _locked_active_cart(request.user)
@@ -163,46 +172,84 @@ class CheckoutView(APIView):
 
             cart.status = Cart.STATUS_CHECKOUT
             cart.total_amount = cart.compute_total()  # serveur uniquement, jamais le client
-            cart.expires_at = hold_deadline(now)
+            cart.expires_at = checkout_deadline(now)
             cart.save(update_fields=['status', 'total_amount', 'expires_at', 'updated_at'])
 
         # Hors transaction : pas de verrou en base pendant l'appel réseau.
-        stripe.api_key = settings.STRIPE_SECRET_KEY
-        params = {
-            'amount': to_cents(cart.total_amount),
-            'currency': 'eur',
-            'metadata': {'kind': 'cart', 'cart_id': cart.id, 'user_id': request.user.id},
-        }
         try:
-            customer = get_or_create_stripe_customer(request.user)
-            params.update(customer=customer.id, setup_future_usage='on_session')
-        except stripe.error.StripeError as e:
-            # Comme l'ancien flow : la mémorisation de carte est un bonus.
-            logger.warning("[CART] Customer Stripe indisponible pour user %s: %s", request.user.id, e)
-
-        try:
-            intent = stripe.PaymentIntent.create(**params)
+            intent = stripe.PaymentIntent.create(**_intent_params(request.user, cart, saved_card))
+        except stripe.error.CardError as e:
+            pending = getattr(e.error, 'payment_intent', None)
+            if saved_card and e.code == 'authentication_required' and pending:
+                # 3DS exigé sur la carte enregistrée : le mobile confirme ce PaymentIntent.
+                return _intent_response(cart, pending['id'], pending['client_secret'], 'requires_action')
+            _reopen(cart)
+            return _error(e.user_message or "Paiement refusé.", status.HTTP_400_BAD_REQUEST)
         except stripe.error.StripeError as e:
             logger.error("[CART] PaymentIntent KO pour panier %s: %s", cart.id, e)
-            with transaction.atomic():
-                # Retour à l'état « open » : les créneaux restent bloqués, l'utilisateur peut retenter.
-                cart = Cart.objects.select_for_update().get(pk=cart.pk)
-                cart.status = Cart.STATUS_OPEN
-                cart.total_amount = None
-                cart.expires_at = hold_deadline()
-                cart.save(update_fields=['status', 'total_amount', 'expires_at', 'updated_at'])
+            _reopen(cart)
             return _error("Le paiement est momentanément indisponible. Votre panier est conservé, "
                           "veuillez réessayer.", status.HTTP_502_BAD_GATEWAY)
 
-        cart.stripe_payment_intent_id = intent.id
-        cart.save(update_fields=['stripe_payment_intent_id', 'updated_at'])
-        return Response({
-            # dual casing for mobile compatibility
-            'client_secret': intent.client_secret,
-            'clientSecret': intent.client_secret,
-            'payment_intent_id': intent.id,
-            'cart': _cart_data(cart),
-        })
+        return _intent_response(cart, intent.id, intent.client_secret, intent.status,
+                                app_url=settings.APP_URL or request.build_absolute_uri('/'))
+
+
+def _saved_card(user, payment_method_id):
+    """La carte enregistrée si elle appartient au client (cf. core), sinon None."""
+    stripe.api_key = settings.STRIPE_SECRET_KEY
+    try:
+        return _customer_payment_method(user, payment_method_id)
+    except stripe.error.StripeError:
+        return None
+
+
+def _intent_params(user, cart, saved_card):
+    stripe.api_key = settings.STRIPE_SECRET_KEY
+    params = {
+        'amount': to_cents(cart.total_amount),  # total serveur, jamais le client
+        'currency': 'eur',
+        'metadata': {'kind': 'cart', 'cart_id': cart.id, 'user_id': user.id},
+    }
+    if saved_card:
+        # Carte enregistrée : confirmée ici, hors session (cf. create_payment_intent de core).
+        params.update(customer=user.stripe_customer_id, payment_method=saved_card.id,
+                      off_session=True, confirm=True)
+        return params
+    try:
+        customer = get_or_create_stripe_customer(user)
+        params.update(customer=customer.id, setup_future_usage='on_session')
+    except stripe.error.StripeError as e:
+        # Comme l'ancien flow : la mémorisation de carte est un bonus.
+        logger.warning("[CART] Customer Stripe indisponible pour user %s: %s", user.id, e)
+    return params
+
+
+def _reopen(cart):
+    """Échec à la création du PaymentIntent : retour à « open », créneaux toujours bloqués."""
+    with transaction.atomic():
+        cart = Cart.objects.select_for_update().get(pk=cart.pk)
+        cart.status = Cart.STATUS_OPEN
+        cart.total_amount = None
+        cart.expires_at = hold_deadline()
+        cart.save(update_fields=['status', 'total_amount', 'expires_at', 'updated_at'])
+
+
+def _intent_response(cart, payment_intent_id, client_secret, intent_status, app_url=None):
+    cart.stripe_payment_intent_id = payment_intent_id
+    cart.save(update_fields=['stripe_payment_intent_id', 'updated_at'])
+    if intent_status == 'succeeded':
+        # Carte enregistrée sans 3DS : payé tout de suite, même traitement que le
+        # webhook (qui, arrivant ensuite, ne fera rien).
+        confirm_paid_cart(payment_intent_id, app_url)
+    return Response({
+        # dual casing for mobile compatibility
+        'client_secret': client_secret,
+        'clientSecret': client_secret,
+        'payment_intent_id': payment_intent_id,
+        'status': intent_status,
+        'cart': _cart_data(cart),
+    })
 
 
 class CancelCartView(APIView):
@@ -232,3 +279,31 @@ class CancelCartView(APIView):
             cart.status = Cart.STATUS_CANCELLED
             cart.save(update_fields=['status', 'updated_at'])
         return Response(_cart_data(cart))
+
+
+class CartStripeWebhookView(APIView):
+    """Issue des paiements de panier. Endpoint Stripe distinct de celui de core
+    (remboursements), signé avec STRIPE_CART_WEBHOOK_SECRET. Les PaymentIntents
+    hors panier (ancien flow, boutique) sont ignorés."""
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        secret = settings.STRIPE_CART_WEBHOOK_SECRET
+        if not secret:
+            logger.error("Webhook panier reçu mais STRIPE_CART_WEBHOOK_SECRET n'est pas configuré")
+            return _error("Webhook non configuré.", status.HTTP_503_SERVICE_UNAVAILABLE)
+        try:
+            event = stripe.Webhook.construct_event(
+                request.body, request.headers.get('Stripe-Signature', ''), secret,
+            )
+        except (ValueError, stripe.error.SignatureVerificationError):
+            return _error("Signature invalide.", status.HTTP_400_BAD_REQUEST)
+
+        payment_intent_id = event.data.object.id
+        if event.type == 'payment_intent.succeeded':
+            outcome = confirm_paid_cart(payment_intent_id, settings.APP_URL or request.build_absolute_uri('/'))
+            logger.info("[CART] webhook succeeded %s → %s", payment_intent_id, outcome)
+        elif event.type == 'payment_intent.payment_failed':
+            release_failed_payment(payment_intent_id)
+        return Response({'received': True})

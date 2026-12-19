@@ -41,6 +41,10 @@ class Cart(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     expires_at = models.DateTimeField(null=True, blank=True)
     paid_at = models.DateTimeField(null=True, blank=True)
+    # Remboursement automatique quand un paiement réussi ne peut pas donner ses
+    # RDV (créneau pris entre-temps, panier déjà annulé/expiré) : sert aussi de
+    # garde d'idempotence si Stripe renvoie le webhook.
+    refund_id = models.CharField(max_length=255, null=True, blank=True)
 
     class Meta:
         ordering = ['-created_at']

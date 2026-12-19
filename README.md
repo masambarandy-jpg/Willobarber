@@ -86,6 +86,18 @@ Landing page : https://willobarber-production-6951.up.railway.app/
 
 QR code dynamique : https://willobarber-production-6951.up.railway.app/qr/
 
+### Panier multi-prestations (Stripe)
+
+Variables d'environnement Railway :
+
+| Variable | Rôle |
+|---|---|
+| `STRIPE_CART_WEBHOOK_SECRET` | Secret de signature (`whsec_…`) du webhook panier. Créer dans le dashboard Stripe (Développeurs › Webhooks) un endpoint **distinct** pointant vers `https://<domaine>/api/cart/webhook/`, avec les événements `payment_intent.succeeded` et `payment_intent.payment_failed`, puis copier son secret ici. |
+
+Pour l'expiration auto, lancer `python manage.py expire_carts` toutes les 5 minutes (cron Railway ou GitHub Actions scheduled workflow). Elle expire les paniers abandonnés, libère leurs créneaux et confirme les paiements dont le webhook aurait été perdu. `--dry-run` pour simuler.
+
+En local : `stripe listen --forward-to localhost:8000/api/cart/webhook/` donne un secret `whsec_…` à mettre dans `STRIPE_CART_WEBHOOK_SECRET`.
+
 ## 🔐 Comptes de test
 
 | Rôle | Email | Mot de passe |

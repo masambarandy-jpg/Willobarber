@@ -1,16 +1,21 @@
 """Blocage des créneaux par les paniers et validation d'un créneau.
 
 Un CartItem bloque son créneau (is_held=True) dès l'ajout au panier. Le
-blocage ne compte que si le panier est actif (open/checkout) et que son
-expires_at n'est pas dépassé : un panier abandonné ne bloque donc l'agenda
-que HOLD_MINUTES, même sans tâche d'expiration (étape 3). Les lignes
-is_held=True périmées sont libérées à la volée (release_stale_holds) avant
-qu'un autre panier ne vise le même créneau, à cause de la contrainte
+blocage compte :
+- panier `open` : tant que son expires_at n'est pas dépassé (filet si le cron
+  expire_carts n'est pas configuré : un panier abandonné ne bloque l'agenda
+  que HOLD_MINUTES) ;
+- panier `checkout` : sans limite de temps — seul expire_carts le libère,
+  après avoir vérifié le PaymentIntent chez Stripe (un 3DS lent ne doit pas
+  libérer un créneau en cours de paiement).
+Les lignes is_held=True périmées sont libérées à la volée (release_stale_holds)
+avant qu'un autre panier ne vise le même créneau, à cause de la contrainte
 unique_held_slot.
 """
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from django.db.models import Q
 from django.utils import timezone
 
 from core.models import BarberLeave, ClosedPeriod, Reservation
@@ -20,6 +25,8 @@ from .models import Cart, CartItem
 
 SALON_TZ = ZoneInfo('Europe/Brussels')  # comme core.recommendations.SALON_TZ
 HOLD_MINUTES = 15
+# Délai laissé au paiement avant qu'expire_carts n'interroge Stripe.
+CHECKOUT_MINUTES = 10
 ACTIVE_RESERVATION_STATUSES = ('pending', 'confirmed')
 
 
@@ -27,12 +34,19 @@ def hold_deadline(now=None):
     return (now or timezone.now()) + timedelta(minutes=HOLD_MINUTES)
 
 
-def active_holds(now=None):
-    return CartItem.objects.filter(
-        is_held=True,
-        cart__status__in=Cart.ACTIVE_STATUSES,
-        cart__expires_at__gt=now or timezone.now(),
+def checkout_deadline(now=None):
+    return (now or timezone.now()) + timedelta(minutes=CHECKOUT_MINUTES)
+
+
+def _live_cart_q(now=None):
+    return (
+        Q(cart__status=Cart.STATUS_OPEN, cart__expires_at__gt=now or timezone.now())
+        | Q(cart__status=Cart.STATUS_CHECKOUT)
     )
+
+
+def active_holds(now=None):
+    return CartItem.objects.filter(_live_cart_q(now), is_held=True)
 
 
 def _other_users_holds(barber, day, exclude_user=None):
@@ -54,7 +68,7 @@ def is_slot_held(barber, day, at, exclude_user=None):
 def release_stale_holds(barber, day, at, now=None):
     """Libère les blocages périmés (panier inactif ou expiré) sur ce créneau."""
     CartItem.objects.filter(is_held=True, barber=barber, date=day, time=at).exclude(
-        cart__status__in=Cart.ACTIVE_STATUSES, cart__expires_at__gt=now or timezone.now(),
+        _live_cart_q(now),
     ).update(is_held=False)
 
 
