@@ -50,6 +50,15 @@ WilloBarber est une application complète destinée aux salons de coiffure. Elle
 - ⚙️ Paramètres (notifications, paiement, sécurité)
 - 🌐 Landing page web + QR code dynamique
 
+## 🛒 Panier multi-prestations
+
+**Statut : disponible en V2. Il coexiste avec le flow de réservation simple, qui reste inchangé.**
+
+Le client réserve plusieurs créneaux (pour lui, ses enfants…) et les règle en un seul paiement Stripe. Chaque créneau est bloqué dès son ajout au panier ; une fois le paiement confirmé par le webhook Stripe, chaque prestation devient un rendez-vous.
+
+- 📖 Documentation technique (modèles, workflow, variables d'env, cron, tests en local) : [backend/cart/README.md](backend/cart/README.md)
+- 🚀 Checklist de déploiement Railway : [DEPLOYMENT_CART.md](DEPLOYMENT_CART.md)
+
 ## 🚀 Installation
 
 ### Prérequis
@@ -86,17 +95,7 @@ Landing page : https://willobarber-production-6951.up.railway.app/
 
 QR code dynamique : https://willobarber-production-6951.up.railway.app/qr/
 
-### Panier multi-prestations (Stripe)
-
-Variables d'environnement Railway :
-
-| Variable | Rôle |
-|---|---|
-| `STRIPE_CART_WEBHOOK_SECRET` | Secret de signature (`whsec_…`) du webhook panier. Créer dans le dashboard Stripe (Développeurs › Webhooks) un endpoint **distinct** pointant vers `https://<domaine>/api/cart/webhook/`, avec les événements `payment_intent.succeeded` et `payment_intent.payment_failed`, puis copier son secret ici. |
-
-Pour l'expiration auto, lancer `python manage.py expire_carts` toutes les 5 minutes (cron Railway ou GitHub Actions scheduled workflow). Elle expire les paniers abandonnés, libère leurs créneaux et confirme les paiements dont le webhook aurait été perdu. `--dry-run` pour simuler.
-
-En local : `stripe listen --forward-to localhost:8000/api/cart/webhook/` donne un secret `whsec_…` à mettre dans `STRIPE_CART_WEBHOOK_SECRET`.
+Le panier multi-prestations demande une configuration supplémentaire (webhook Stripe dédié, cron) : voir [DEPLOYMENT_CART.md](DEPLOYMENT_CART.md).
 
 ## 🔐 Comptes de test
 
@@ -105,7 +104,7 @@ En local : `stripe listen --forward-to localhost:8000/api/cart/webhook/` donne u
 | Coiffeur | willo@willobarber.fr | Willo2026! |
 | Client | masamba.randy@gmail.com | Test1234! |
 
-Carte Stripe test : 4242 4242 4242 4242 / 12/26 / 123
+Carte Stripe test : 4242 4242 4242 4242 / 12/34 / 123
 
 ## 🛡️ RGPD
 
