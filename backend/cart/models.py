@@ -84,7 +84,11 @@ class CartItem(models.Model):
     # Prix du service au moment de l'ajout : une hausse de tarif ne change pas
     # un panier déjà constitué.
     price_at_add = models.DecimalField(max_digits=6, decimal_places=2)
-    # Rempli au checkout. Accès inverse : reservation.cart_item.beneficiary_name.
+    # Créneau bloqué pour ce panier dès l'ajout. Le blocage n'est effectif que
+    # tant que le panier est actif et non expiré (cf. availability.active_holds) ;
+    # un blocage périmé est libéré à la volée par le prochain qui vise le créneau.
+    is_held = models.BooleanField(default=False)
+    # Rempli au paiement. Accès inverse : reservation.cart_item.beneficiary_name.
     reservation = models.OneToOneField(
         Reservation, on_delete=models.SET_NULL, null=True, blank=True, related_name='cart_item',
     )
@@ -97,6 +101,13 @@ class CartItem(models.Model):
             models.UniqueConstraint(
                 fields=['cart', 'barber', 'date', 'time'],
                 name='unique_cart_item_slot',
+            ),
+            # Un créneau ne peut être bloqué que par un seul panier à la fois :
+            # deux ajouts simultanés → IntegrityError pour le second.
+            models.UniqueConstraint(
+                fields=['barber', 'date', 'time'],
+                condition=models.Q(is_held=True),
+                name='unique_held_slot',
             ),
         ]
 
