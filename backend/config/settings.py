@@ -151,6 +151,19 @@ if DEBUG:
     # (Expo web 8081, tests E2E 8090…).
     CORS_ALLOWED_ORIGIN_REGEXES = [r'^https?://(localhost|127\.0\.0\.1|[\w-]+\.localhost)(:\d+)?$']
 
+# CSRF : origines autorisées pour les requêtes POST (admin Django, formulaires).
+# Lues depuis l'env (séparées par des virgules), avec un fallback automatique
+# dérivé de ALLOWED_HOSTS en https pour éviter de dupliquer la config Railway.
+CSRF_TRUSTED_ORIGINS = [f'https://{origin}' if not origin.startswith(('http://', 'https://')) else origin
+                        for origin in _env_list('CSRF_TRUSTED_ORIGINS')]
+if not CSRF_TRUSTED_ORIGINS:
+    CSRF_TRUSTED_ORIGINS = [
+        f'https://{host}' for host in ALLOWED_HOSTS
+        if host and not host.startswith('.') and host not in ('localhost', '127.0.0.1')
+    ]
+if DEBUG:
+    CSRF_TRUSTED_ORIGINS += ['http://localhost:8081', 'http://127.0.0.1:8081']
+
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
