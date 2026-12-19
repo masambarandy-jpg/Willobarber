@@ -1,3 +1,4 @@
+import os
 import random
 from datetime import date, time, timedelta
 
@@ -19,7 +20,9 @@ FAKE_CLIENTS = [
     ("julien.garcia@gmail.com", "Julien", "Garcia"),
 ]
 
-PASSWORD = "Test1234!"
+# Pas de valeur par défaut versionnée (dépôt public) : la commande peut viser
+# la prod (railway run…), le mot de passe des comptes doit donc être fourni.
+PASSWORD = os.environ['SEED_PASSWORD']
 
 PAST_START = date(2026, 5, 1)
 PAST_END = date(2026, 7, 31)

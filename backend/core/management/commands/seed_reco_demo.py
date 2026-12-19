@@ -1,3 +1,4 @@
+import os
 from datetime import time, timedelta
 
 from django.core.management.base import BaseCommand
@@ -7,7 +8,9 @@ from core.models import Barbershop, Notification, Reservation, Service, User
 from core.recommendations import salon_now
 from core.slots import slot_times_for
 
-PASSWORD = 'Demo1234!'
+# Même variable que seed_fake_clients, sans valeur par défaut versionnée
+# (dépôt public) : la commande peut viser la prod (railway run…).
+PASSWORD = os.environ['SEED_PASSWORD']
 REGULAR_INTERVAL_DAYS = 28  # multiple de 7 : toutes les visites tombent le même jour
 REGULAR_VISITS = 5
 IRREGULAR_DAYS_AGO = 52
@@ -96,6 +99,5 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.SUCCESS(
             f"demo_regular   : {REGULAR_VISITS} visites ({signature.name}), dernière le {last_visit}\n"
-            f"demo_irregular : 1 visite ({express.name}) il y a {IRREGULAR_DAYS_AGO} jours\n"
-            f"Mot de passe   : {PASSWORD}"
+            f"demo_irregular : 1 visite ({express.name}) il y a {IRREGULAR_DAYS_AGO} jours"
         ))
