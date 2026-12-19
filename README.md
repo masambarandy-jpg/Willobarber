@@ -50,6 +50,15 @@ WilloBarber est une application complète destinée aux salons de coiffure. Elle
 - ⚙️ Paramètres (notifications, paiement, sécurité)
 - 🌐 Landing page web + QR code dynamique
 
+## 🛒 Panier multi-prestations
+
+**Statut : disponible en V2. Il coexiste avec le flow de réservation simple, qui reste inchangé.**
+
+Le client réserve plusieurs créneaux (pour lui, ses enfants…) et les règle en un seul paiement Stripe. Chaque créneau est bloqué dès son ajout au panier ; une fois le paiement confirmé par le webhook Stripe, chaque prestation devient un rendez-vous.
+
+- 📖 Documentation technique (modèles, workflow, variables d'env, cron, tests en local) : [backend/cart/README.md](backend/cart/README.md)
+- 🚀 Checklist de déploiement Railway : [DEPLOYMENT_CART.md](DEPLOYMENT_CART.md)
+
 ## 🚀 Installation
 
 ### Prérequis
@@ -65,7 +74,8 @@ cd backend
 python -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env
+cp .env.example .env          # puis renseigner SECRET_KEY (obligatoire)
+set -a; source .env; set +a   # charge les variables dans le shell
 python manage.py migrate
 python manage.py runserver
 \`\`\`
@@ -86,14 +96,28 @@ Landing page : https://willobarber-production-6951.up.railway.app/
 
 QR code dynamique : https://willobarber-production-6951.up.railway.app/qr/
 
+**`SECRET_KEY` doit être définie dans Railway** (service → Variables) : elle n'a plus de valeur par défaut et le backend refuse de démarrer sans elle. Générer une valeur avec :
+
+```bash
+python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
+```
+
+**`ALLOWED_HOSTS`** (domaines servis) et **`CORS_ALLOWED_ORIGINS`** (origines web autorisées) doivent aussi être définies dans Railway : sans `ALLOWED_HOSTS`, toutes les requêtes reçoivent une 400. En local avec `DEBUG=True`, `localhost`, `127.0.0.1` et `*.localhost` sont autorisés automatiquement.
+
+Liste des variables du backend : [backend/.env.example](backend/.env.example).
+
+Le panier multi-prestations demande une configuration supplémentaire (webhook Stripe dédié, cron) : voir [DEPLOYMENT_CART.md](DEPLOYMENT_CART.md).
+
 ## 🔐 Comptes de test
+
+Les identifiants des comptes de test ne sont pas publiés dans ce dépôt : demandez-les à l'admin du projet.
 
 | Rôle | Email | Mot de passe |
 |---|---|---|
-| Coiffeur | willo@willobarber.fr | Willo2026! |
-| Client | masamba.randy@gmail.com | Test1234! |
+| Coiffeur | `<demandez à l'admin>` | `<demandez à l'admin>` |
+| Client | `<demandez à l'admin>` | `<demandez à l'admin>` |
 
-Carte Stripe test : 4242 4242 4242 4242 / 12/26 / 123
+Carte Stripe test : 4242 4242 4242 4242 / 12/34 / 123
 
 ## 🛡️ RGPD
 
@@ -109,6 +133,11 @@ WilloBarber est conforme au RGPD (UE) 2016/679 :
 - [ ] Google OAuth natif
 - [ ] Multi-établissements
 - [ ] Rappels SMS (Twilio)
+
+### V2.1 — Panier multi-prestations
+
+- [ ] Endpoint backend pour distinguer « panier payé » de « panier expiré » : `GET /api/cart/current/` ne renvoie que le panier actif, le mobile déduit la clôture d'un changement d'identifiant et ne peut pas trancher pour un panier `checkout` disparu (bandeau neutre « paiement finalisé ou délai expiré »)
+- [ ] Bandeaux d'expiration / clôture du panier aussi sur l'accueil (aujourd'hui seulement sur l'écran Panier ; l'accueil ne montre que le badge)
 
 ## 👨‍💻 Auteur
 

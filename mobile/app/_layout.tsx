@@ -17,6 +17,7 @@ import {
 import { AuthProvider, useAuth } from '@/hooks/useAuth';
 import { AuthModalProvider } from '@/contexts/AuthModalContext';
 import { CartProvider } from '@/contexts/CartContext';
+import { BookingCartProvider } from '@/contexts/BookingCartContext';
 import { ClientNotificationsProvider } from '@/contexts/ClientNotificationsContext';
 import { LanguageProvider } from '@/contexts/LanguageContext';
 import { StripeWrapper } from '@/components/booking/StripeWrapper';
@@ -44,6 +45,7 @@ function RootNavigation() {
         <Stack.Screen name="(tabs)" options={{ title: 'WilloBarber' }} />
         <Stack.Screen name="(booking)" />
         <Stack.Screen name="cart" options={{ headerShown: false }} />
+        <Stack.Screen name="booking-cart" options={{ headerShown: false }} />
         <Stack.Screen
           name="coiffeur"
           options={{
@@ -83,9 +85,11 @@ export default function RootLayout() {
             <AuthProvider>
               <ClientNotificationsProvider>
                 <CartProvider>
-                  <AuthModalProvider>
-                    <RootNavigation />
-                  </AuthModalProvider>
+                  <BookingCartProvider>
+                    <AuthModalProvider>
+                      <RootNavigation />
+                    </AuthModalProvider>
+                  </BookingCartProvider>
                 </CartProvider>
               </ClientNotificationsProvider>
             </AuthProvider>

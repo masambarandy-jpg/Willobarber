@@ -66,6 +66,30 @@ export const StripeCardField = forwardRef<StripeCardFieldHandle, StripeCardField
 
         return paymentIntent.id;
       },
+
+      confirm: async (clientSecret, { cardForm, savedPaymentMethodId }) => {
+        if (!savedPaymentMethodId && !detailsRef.current?.complete) {
+          throw new Error(incompleteMessage);
+        }
+        const { paymentIntent, error } = await confirmPayment(
+          clientSecret,
+          savedPaymentMethodId
+            ? { paymentMethodType: 'Card', paymentMethodData: { paymentMethodId: savedPaymentMethodId } }
+            : {
+                paymentMethodType: 'Card',
+                paymentMethodData: {
+                  billingDetails: {
+                    email: cardForm.email || undefined,
+                    phone: cardForm.phone || undefined,
+                    name: `${cardForm.prenom} ${cardForm.nom}`.trim() || undefined,
+                  },
+                },
+              },
+        );
+        if (error) throw new Error(error.message);
+        if (!paymentIntent || paymentIntent.status !== 'Succeeded') throw new Error(incompleteMessage);
+        return paymentIntent.id;
+      },
     }));
 
     if (hideForm) return null;

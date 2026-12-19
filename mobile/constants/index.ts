@@ -3,7 +3,10 @@ export * from './Fonts';
 export * from './Typography';
 export * from './Spacing';
 
-export const API_BASE_URL = 'https://willobarber-production-6951.up.railway.app/api';
+// EXPO_PUBLIC_API_URL (voir .env.example) permet de viser un backend local ;
+// sans variable, l'app parle à la production comme avant.
+export const API_BASE_URL =
+  process.env.EXPO_PUBLIC_API_URL || 'https://willobarber-production-6951.up.railway.app/api';
 
 export const STRIPE_PUBLISHABLE_KEY = 'pk_test_6tsmrkpRyOltaHJgNXTJnZC7009ZsWy9B2';
 

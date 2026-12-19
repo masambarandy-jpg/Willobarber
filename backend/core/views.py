@@ -46,6 +46,7 @@ from django.http import HttpResponse
 from django.template.response import TemplateResponse
 from django.utils import timezone
 from boutique.pricing import OrderPricingError, price_order, to_cents
+from cart.availability import held_times, is_slot_held  # cart: exclude held slots
 from .cancellations import (
     CANCELLABLE_STATUSES, LATE_STATUS, NO_SHOW_GRACE, REFUND_FAILED_MESSAGE, apply_cancellation, handle_refund_webhook,
     CHILD_CANCEL_ERROR, cancel_active_reservations, cancel_for_client, has_started,
@@ -367,6 +368,11 @@ def available_slots(request):
         }
         for slot in ([] if is_closed else slot_times_for(requested_date))
     ]
+    # cart: exclude held slots — bloqué par le panier d'un autre client : indisponible, sans liste d'attente.
+    held_hhmm = held_times(barber, requested_date, exclude_user=request.user)
+    for slot in slots:
+        if slot['start_time'] in held_hhmm:
+            slot['is_available'] = False
 
     return Response({
         'date': date_str,
@@ -687,6 +693,10 @@ class ReservationViewSet(viewsets.ModelViewSet):
             ).exists()
 
             if conflict:
+                return conflict_response
+
+            # cart: exclude held slots
+            if is_slot_held(request.data.get('barber') or DEFAULT_BARBER, date, time, exclude_user=request.user):
                 return conflict_response
 
             try:
