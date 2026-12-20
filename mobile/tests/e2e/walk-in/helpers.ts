@@ -32,6 +32,7 @@ export const db = {
   users: () => call<E2eUser[]>('/__e2e__/users/'),
   userByPhone: async (phone: string) => (await db.users()).find((u) => u.phone_e164 === phone),
   createUser: (fields: Record<string, unknown>) => call<{ id: number }>('/__e2e__/users/', fields),
+  setPhone: (user_id: number, phone: string) => call('/__e2e__/set-phone/', { user_id, phone }),
   reservations: () => call<E2eReservation[]>('/__e2e__/reservations/'),
   outbox: () => call<Sent[]>('/__e2e__/outbox/'),
   expireToken: (user_id: number) => call('/__e2e__/expire-token/', { user_id }),

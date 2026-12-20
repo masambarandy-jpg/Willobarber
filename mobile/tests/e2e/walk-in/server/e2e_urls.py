@@ -84,6 +84,15 @@ def users(request):
     } for u in User.objects.filter(role='client').order_by('id')], safe=False)
 
 
+@csrf_exempt
+def set_phone(request):
+    data = _json(request)
+    user = User.objects.get(pk=data['user_id'])
+    user.phone = data['phone']
+    user.save()
+    return JsonResponse({})
+
+
 def reservations(request):
     return JsonResponse([{
         'id': r.id, 'user_id': r.user_id, 'service': r.service.name, 'barber': r.barber,
@@ -108,6 +117,7 @@ urlpatterns = [
     *project_urls,
     path('__e2e__/reset/', reset),
     path('__e2e__/users/', users),
+    path('__e2e__/set-phone/', set_phone),
     path('__e2e__/reservations/', reservations),
     path('__e2e__/expire-token/', expire_token),
     path('__e2e__/fail/', fail),

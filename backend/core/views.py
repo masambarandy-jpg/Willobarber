@@ -86,6 +86,18 @@ logger = logging.getLogger(__name__)
 ACOMPTE_FIXE = 5
 
 
+def banned_client_response(user, action):
+    """403 si l'utilisateur est banni, sinon None. La réponse part au client
+    lui-même : jamais le motif, que seul le salon voit."""
+    if not user.is_banned:
+        return None
+    logger.warning("[BAN] %s refusé : client banni %s", action, user.pk)
+    return Response(
+        {'error': 'Réservation impossible. Contactez le salon.', 'code': 'user_banned'},
+        status=status.HTTP_403_FORBIDDEN,
+    )
+
+
 class PayeStamp(Flowable):
     def __init__(self, label='PAYÉ'):
         super().__init__()
@@ -665,6 +677,15 @@ class ReservationViewSet(viewsets.ModelViewSet):
             queue_reservation_email(reservation, 'rescheduled', self._app_url(), previous=previous_slot)
 
     def create(self, request, *args, **kwargs):
+        # Normalement déjà refusé avant le paiement (create_payment_intent). Un
+        # PaymentIntent ici = client banni pendant qu'il payait : à rembourser.
+        payment_intent_id = request.data.get('payment_intent_id')
+        refused = banned_client_response(
+            request.user, f"RDV (PaymentIntent {payment_intent_id!r})" if payment_intent_id else 'RDV',
+        )
+        if refused:
+            return refused
+
         date = request.data.get('date')
         time = request.data.get('time')
         conflict_response = Response(
@@ -1554,6 +1575,10 @@ def create_payment_intent(request):
         amount = to_cents(total)
         metadata.update(kind='boutique', total=str(total))
     else:
+        # RDV : refusé avant tout débit. La boutique reste ouverte aux bannis.
+        refused = banned_client_response(request.user, 'Paiement de RDV')
+        if refused:
+            return refused
         try:
             amount = int(round(float(amount) * 100))
         except (TypeError, ValueError):
@@ -2012,7 +2037,7 @@ def share_client_media(request, pk):
 
 
 def _serialize_clients(queryset):
-    clients = queryset.annotate(
+    clients = queryset.select_related('banned_by').annotate(
         total_reservations=Count('reservation', distinct=True),
         last_visit=Max('reservation__date'),
         total_spent=Sum('reservation__amount_paid'),
@@ -2033,6 +2058,10 @@ def _serialize_clients(queryset):
             'is_archived': c.is_archived,
             'deleted_at': c.deleted_at.isoformat() if c.deleted_at else None,
             'deletion_reason': c.deletion_reason,
+            'is_banned': c.is_banned,
+            'ban_reason': c.ban_reason,
+            'banned_at': c.banned_at.isoformat() if c.banned_at else None,
+            'banned_by_name': client_display_name(c.banned_by) if c.banned_by else None,
         }
         for c in clients
     ]
@@ -2126,6 +2155,62 @@ def update_client_status(request, pk):
     client.status = new_status
     client.save(update_fields=['status'])
     return Response(_serialize_clients(User.objects.filter(pk=client.pk))[0])
+
+
+def _has_past_reservation(client):
+    """Au moins un RDV passé au salon, quel que soit son statut. Pas de filtre
+    par barbier : Reservation.barber est un prénom, sans lien avec un compte."""
+    now = timezone.now().astimezone(SALON_TZ)
+    return Reservation.objects.filter(user=client).filter(
+        Q(date__lt=now.date()) | Q(date=now.date(), time__lte=now.time())
+    ).exists()
+
+
+@api_view(['POST'])
+@permission_classes([IsBarber | IsAdmin])
+def ban_user(request, pk):
+    client = User.objects.filter(pk=pk, is_deleted=False).first()
+    if client is None:
+        return Response({'error': 'Client introuvable.', 'code': 'client_not_found'}, status=status.HTTP_404_NOT_FOUND)
+    if not client.is_bannable():
+        return Response(
+            {'error': 'Seul un client peut être banni.', 'code': 'not_a_client'}, status=status.HTTP_400_BAD_REQUEST,
+        )
+    reason = str(request.data.get('reason') or '').strip()
+    if not reason:
+        return Response(
+            {'error': 'Le motif est obligatoire.', 'code': 'missing_reason'}, status=status.HTTP_400_BAD_REQUEST,
+        )
+    if not _has_past_reservation(client):
+        return Response(
+            {'error': "Ce client n'a encore eu aucun rendez-vous au salon.", 'code': 'no_relationship'},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    client.ban(request.user, reason)
+    # Sans le motif : donnée personnelle, elle reste en base.
+    logger.warning("[BAN] client %s banni par %s", client.pk, request.user.pk)
+    return Response(_serialize_clients(User.objects.filter(pk=client.pk))[0])
+
+
+@api_view(['POST'])
+@permission_classes([IsBarber | IsAdmin])
+def unban_user(request, pk):
+    # Comptes supprimés compris : un walk-in peut les faire revenir (cf. walk_in.py).
+    client = User.objects.filter(pk=pk, role='client').first()
+    if client is None:
+        return Response({'error': 'Client introuvable.', 'code': 'client_not_found'}, status=status.HTTP_404_NOT_FOUND)
+
+    client.unban()
+    logger.warning("[BAN] client %s débanni par %s", client.pk, request.user.pk)
+    return Response(_serialize_clients(User.objects.filter(pk=client.pk))[0])
+
+
+@api_view(['GET'])
+@permission_classes([IsBarber | IsAdmin])
+def banned_user_list(request):
+    """Tous les clients bannis, quel que soit l'auteur : la blacklist est globale."""
+    return Response(_serialize_clients(User.objects.filter(role='client', is_banned=True)))
 
 
 @api_view(['GET', 'PATCH'])

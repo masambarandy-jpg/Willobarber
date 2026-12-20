@@ -228,7 +228,15 @@ export interface ClosedPeriod {
 // Statut CRM choisi manuellement par le coiffeur (aucun calcul automatique).
 export type ClientStatus = 'nouveau' | 'vip' | 'fidele' | 'inactif' | 'a_risque';
 
-export interface CoiffeurClient {
+// Le motif n'est visible que par le salon : jamais dans le profil du client.
+export interface ClientBanStatus {
+  is_banned: boolean;
+  ban_reason: string;
+  banned_at: string | null;
+  banned_by_name: string | null;
+}
+
+export interface CoiffeurClient extends ClientBanStatus {
   id: number;
   first_name: string;
   last_name: string;

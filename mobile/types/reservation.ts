@@ -66,4 +66,5 @@ export type WalkInErrorBody = {
   error?: string;
   code?: string;
   existing_first_name?: string;
+  ban_reason?: string;
 };

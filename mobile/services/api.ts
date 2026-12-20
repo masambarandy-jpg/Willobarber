@@ -805,6 +805,11 @@ export const clientsApi = {
   archive: (id: number) => patchClient(`/clients/${id}/archive/`),
   unarchive: (id: number) => patchClient(`/clients/${id}/unarchive/`),
   setStatus: (id: number, status: ClientStatus) => patchClient(`/clients/${id}/status/`, { status }),
+  // Erreurs : CoiffeurApiError, data.code 'no_relationship' si le client n'a
+  // encore eu aucun RDV au salon.
+  ban: (id: number, reason: string) =>
+    coiffeurFetch<CoiffeurClient>(`/users/${id}/ban/`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  unban: (id: number) => coiffeurFetch<CoiffeurClient>(`/users/${id}/unban/`, { method: 'POST' }),
 };
 
 export default http;
