@@ -43,6 +43,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import authenticate, get_user_model
 from django.db.models import Count, F, Max, Q, Sum
 from django.http import HttpResponse
+from django.middleware.csrf import get_token
 from django.template.response import TemplateResponse
 from django.utils import timezone
 from boutique.pricing import OrderPricingError, price_order, to_cents
@@ -539,7 +540,7 @@ class PasswordResetConfirmView(APIView):
         return Response({'detail': 'Mot de passe réinitialisé avec succès.'})
 
 
-def _password_reset_page_html(*, uidb64, token, error=None, success=False):
+def _password_reset_page_html(request, *, error=None, success=False):
     if success:
         body = """
             <h2 style="color:#FFFFFF;">Mot de passe mis à jour ✂️</h2>
@@ -552,6 +553,7 @@ def _password_reset_page_html(*, uidb64, token, error=None, success=False):
             <p style="color:#CCCCCC;margin-bottom:20px;">Choisissez votre nouveau mot de passe ci-dessous.</p>
             {error_html}
             <form method="post">
+                <input type="hidden" name="csrfmiddlewaretoken" value="{get_token(request)}" />
                 <label style="display:block;font-size:11px;letter-spacing:1px;color:#C9A84C;text-transform:uppercase;margin-bottom:6px;">Nouveau mot de passe</label>
                 <input type="password" name="new_password" required minlength="8"
                     style="width:100%;box-sizing:border-box;background:rgba(255,255,255,0.05);border:1.5px solid rgba(255,255,255,0.12);border-radius:12px;padding:14px 16px;color:#FFFFFF;font-size:15px;margin-bottom:16px;" />
@@ -587,17 +589,17 @@ def password_reset_confirm_page(request, uidb64, token):
         new_password = request.POST.get('new_password') or ''
         new_password2 = request.POST.get('new_password2') or ''
         if new_password != new_password2:
-            html = _password_reset_page_html(uidb64=uidb64, token=token, error="Les mots de passe ne correspondent pas.")
+            html = _password_reset_page_html(request, error="Les mots de passe ne correspondent pas.")
             return HttpResponse(html)
 
         user, error = _reset_user_password(uidb64, token, new_password)
         if error:
-            html = _password_reset_page_html(uidb64=uidb64, token=token, error=error)
+            html = _password_reset_page_html(request, error=error)
             return HttpResponse(html)
 
-        return HttpResponse(_password_reset_page_html(uidb64=uidb64, token=token, success=True))
+        return HttpResponse(_password_reset_page_html(request, success=True))
 
-    return HttpResponse(_password_reset_page_html(uidb64=uidb64, token=token))
+    return HttpResponse(_password_reset_page_html(request))
 
 
 class ReservationViewSet(viewsets.ModelViewSet):
