@@ -130,7 +130,7 @@ export function useSSE<E extends string>({ url, events, onEvent, onOpen, onFallb
           try {
             data = raw ? JSON.parse(raw) : null;
           } catch {
-            console.log('[SSE] payload illisible pour', name, raw);
+            console.log('[SSE] payload illisible pour', name);
             return;
           }
           handlers.current.onEvent(name as E, data);

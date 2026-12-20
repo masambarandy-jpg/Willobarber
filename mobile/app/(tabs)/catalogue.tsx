@@ -135,7 +135,7 @@ export default function CatalogueScreen() {
         console.log('[CATALOGUE] Services mappés dans le state:', JSON.stringify(mapped));
         setApiServices(mapped);
       } catch (e) {
-        console.log('[CATALOGUE] fetch services error:', e);
+        console.log('[CATALOGUE] fetch services error:', e instanceof Error ? e.message : e);
         if (!cancelled) {
           setApiServices(null);
           setLoadError('Impossible de charger les prestations.');

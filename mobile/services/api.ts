@@ -179,11 +179,8 @@ http.interceptors.response.use(
 // ─── Auth API ────────────────────────────────────────────────────────────────
 
 export const authApi = {
-  login: (payload: LoginPayload) => {
-    console.log('LOGIN PAYLOAD:', JSON.stringify({ username: payload.username, password: payload.password }));
-    console.log('LOGIN URL:', http.defaults.baseURL + '/auth/login/');
-    return http.post<AuthResponse>('/auth/login/', payload).then((r) => r.data);
-  },
+  login: (payload: LoginPayload) =>
+    http.post<AuthResponse>('/auth/login/', payload).then((r) => r.data),
 
   register: (payload: RegisterPayload) =>
     http.post<AuthResponse>('/auth/register/', payload).then((r) => r.data),
@@ -351,13 +348,7 @@ export const paymentsApi = {
         ...(paymentMethodId ? { payment_method: paymentMethodId } : {}),
         ...(order ? { order } : {}),
       })
-      .then((r) => {
-        console.log(
-          'CLIENT SECRET:', r.data.clientSecret,
-          '— format valide:', typeof r.data.clientSecret === 'string' && r.data.clientSecret.startsWith('pi_'),
-        );
-        return r.data;
-      }),
+      .then((r) => r.data),
 };
 
 // ─── Panier de réservations (multi-prestations, /api/cart/) ──────────────────
@@ -726,7 +717,6 @@ export const mediaApi = {
     caption?: string
   ): Promise<ClientMedia | null> => {
     const token = await AsyncStorage.getItem('coiffeur_token');
-    console.log('MEDIA UPLOAD TOKEN:', token ? token.substring(0, 20) + '...' : 'NULL');
     if (!token) return null;
 
     const form = new FormData();

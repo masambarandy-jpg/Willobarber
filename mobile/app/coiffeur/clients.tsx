@@ -184,7 +184,7 @@ export default function CoiffeurClientsScreen() {
       const url = `${API_BASE_URL}/clients/`;
       const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
       const bodyText = await res.text();
-      console.log('[CLIENTS] GET', url, '→', res.status, bodyText);
+      console.log('[CLIENTS] GET', url, '→', res.status);
 
       if (!res.ok) {
         setLoadError('Impossible de charger les clients');
@@ -219,7 +219,7 @@ export default function CoiffeurClientsScreen() {
       const url = `${API_BASE_URL}/clients/deleted/`;
       const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
       const bodyText = await res.text();
-      console.log('[CLIENTS ARCHIVÉS] GET', url, '→', res.status, bodyText);
+      console.log('[CLIENTS ARCHIVÉS] GET', url, '→', res.status);
 
       if (!res.ok) {
         setArchivedError('Impossible de charger les clients archivés');

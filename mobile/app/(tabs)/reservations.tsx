@@ -872,7 +872,7 @@ export default function ReservationsScreen() {
   const handleCancel = async (reason: string) => {
     if (!cancelTarget) return;
     if (cancelTarget.id == null) {
-      console.log('[ANNULATION] cancelTarget.id manquant — cancelTarget:', JSON.stringify(cancelTarget));
+      console.log('[ANNULATION] cancelTarget.id manquant');
       const msg = t('reservations.cancelInvalidError');
       if (Platform.OS === 'web') window.alert(`${t('common.error')} : ${msg}`);
       else Alert.alert(t('common.error'), msg);
@@ -880,7 +880,7 @@ export default function ReservationsScreen() {
     }
     setCancelling(true);
     try {
-      console.log(`[ANNULATION] POST /reservations/${cancelTarget.id}/cancel/ — reason:`, reason);
+      console.log(`[ANNULATION] POST /reservations/${cancelTarget.id}/cancel/`);
       const response = await cancel(cancelTarget.id, reason);
       setCancelTarget(null);
       setToast(response.refund_amount > 0

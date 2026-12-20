@@ -3,10 +3,14 @@ export * from './Fonts';
 export * from './Typography';
 export * from './Spacing';
 
-// EXPO_PUBLIC_API_URL (voir .env.example) permet de viser un backend local ;
-// sans variable, l'app parle à la production comme avant.
+const PRODUCTION_API_URL = 'https://willobarber-production-6951.up.railway.app/api';
+
+// Seule définition de l'URL de l'API (suffixe /api inclus) : ne pas la réécrire
+// ailleurs. Sans EXPO_PUBLIC_API_URL (voir .env.example), le développement vise un
+// backend local, jamais la production ; les builds publiés ne définissent pas la
+// variable (cf. DEPLOYMENT_CART.md) et visent la production.
 export const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL || 'https://willobarber-production-6951.up.railway.app/api';
+  process.env.EXPO_PUBLIC_API_URL || (__DEV__ ? 'http://localhost:8000/api' : PRODUCTION_API_URL);
 
 export const STRIPE_PUBLISHABLE_KEY = 'pk_test_6tsmrkpRyOltaHJgNXTJnZC7009ZsWy9B2';
 

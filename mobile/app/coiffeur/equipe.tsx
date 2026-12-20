@@ -5,12 +5,12 @@ import { router } from 'expo-router';
 import CoiffeurScreen from '@/components/coiffeur/CoiffeurScreen';
 import Avatar from '@/components/coiffeur/Avatar';
 import { ChatIcon, EditIcon, TrashIcon } from '@/components/coiffeur/Icons';
+import { API_BASE_URL } from '@/constants';
 import { CC, SERIF } from '@/components/coiffeur/theme';
 import { useIsTablet } from '@/components/coiffeur/useIsTablet';
 import { coiffeurTeamApi, type BarberDayAvailability, type WeekAvailability } from '@/services/api';
 import type { BarberName } from '@/types';
 
-const API_BASE_URL = 'https://willobarber-production-6951.up.railway.app';
 
 type Status = 'Actif' | 'Absent';
 
@@ -199,11 +199,11 @@ export default function CoiffeurEquipeScreen() {
   const fetchTeam = useCallback(async (authToken: string | null) => {
     setLoadingTeam(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/api/barbers/`, {
+      const res = await fetch(`${API_BASE_URL}/barbers/`, {
         headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
       });
       const data = await res.json().catch(() => null);
-      console.log('ÉQUIPE — GET /api/barbers/ statut:', res.status, 'données:', JSON.stringify(data));
+      console.log('ÉQUIPE — GET /api/barbers/ statut:', res.status);
       if (!res.ok || !Array.isArray(data)) throw new Error(`fetch-team-failed-${res.status}`);
       setTeam(trierFondateurEnPremier(data.map(mapApiBarber)));
       setUsingMockTeam(false);
@@ -283,7 +283,7 @@ export default function CoiffeurEquipeScreen() {
     setSavingMembre(true);
     setEditError('');
     try {
-      const res = await fetch(`${API_BASE_URL}/api/barbers/${memberEnEdition.id}/`, {
+      const res = await fetch(`${API_BASE_URL}/barbers/${memberEnEdition.id}/`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
@@ -295,7 +295,7 @@ export default function CoiffeurEquipeScreen() {
         }),
       });
       const data = await res.json().catch(() => null);
-      console.log(`ÉQUIPE — PATCH /api/barbers/${memberEnEdition.id}/ statut:`, res.status, 'réponse:', JSON.stringify(data));
+      console.log(`ÉQUIPE — PATCH /api/barbers/${memberEnEdition.id}/ statut:`, res.status);
       if (!res.ok) {
         const apiMessage = data ? Object.values(data).flat().join(' ') : '';
         throw new Error(apiMessage || `Erreur ${res.status}`);
@@ -336,7 +336,7 @@ export default function CoiffeurEquipeScreen() {
     setDeletingMembre(true);
     setDeleteError('');
     try {
-      const res = await fetch(`${API_BASE_URL}/api/barbers/${memberASupprimer.id}/`, {
+      const res = await fetch(`${API_BASE_URL}/barbers/${memberASupprimer.id}/`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -380,7 +380,7 @@ export default function CoiffeurEquipeScreen() {
     setAddingMembre(true);
     setAddError('');
     try {
-      const res = await fetch(`${API_BASE_URL}/api/barbers/`, {
+      const res = await fetch(`${API_BASE_URL}/barbers/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
@@ -393,7 +393,7 @@ export default function CoiffeurEquipeScreen() {
         }),
       });
       const data = await res.json().catch(() => null);
-      console.log('ÉQUIPE — POST /api/barbers/ statut:', res.status, 'réponse:', JSON.stringify(data));
+      console.log('ÉQUIPE — POST /api/barbers/ statut:', res.status);
       if (!res.ok) {
         const apiMessage = data ? Object.values(data).flat().join(' ') : '';
         throw new Error(apiMessage || `Erreur ${res.status}`);

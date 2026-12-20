@@ -13,7 +13,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { Fonts } from '@/constants';
+import { API_BASE_URL, Fonts } from '@/constants';
 import { ForgotPasswordModal } from '@/components/ForgotPasswordModal';
 
 export default function CoiffeurLoginScreen() {
@@ -32,7 +32,7 @@ export default function CoiffeurLoginScreen() {
     setError('');
     try {
       const response = await fetch(
-        'https://willobarber-production-6951.up.railway.app/api/auth/login/',
+        `${API_BASE_URL}/auth/login/`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

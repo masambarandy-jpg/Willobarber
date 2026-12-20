@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { API_BASE_URL } from '@/constants';
 
 export type CoiffeurProfile = {
   firstName: string;
@@ -43,7 +44,7 @@ export function CoiffeurProfileProvider({ children }: { children: React.ReactNod
         if (!token) return;
 
         const response = await fetch(
-          'https://willobarber-production-6951.up.railway.app/api/auth/me/',
+          `${API_BASE_URL}/auth/me/`,
           { headers: { Authorization: `Bearer ${token}` } }
         );
         if (!response.ok) return;

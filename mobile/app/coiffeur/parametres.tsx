@@ -9,10 +9,10 @@ import { fr } from 'date-fns/locale';
 import CoiffeurScreen from '@/components/coiffeur/CoiffeurScreen';
 import Avatar from '@/components/coiffeur/Avatar';
 import { CameraIcon, LockIcon, LogOutIcon, TrashIcon, ArrowRightIcon } from '@/components/coiffeur/Icons';
+import { API_BASE_URL } from '@/constants';
 import { CC, SERIF } from '@/components/coiffeur/theme';
 import { useCoiffeurProfile } from '@/contexts/CoiffeurProfileContext';
 
-const API_BASE_URL = 'https://willobarber-production-6951.up.railway.app';
 
 const TABS = ['Profil', 'Établissement', 'Notifications', 'Paiement', 'Sécurité'] as const;
 type Tab = (typeof TABS)[number];
@@ -91,12 +91,11 @@ function ProfilTab() {
       try {
         const token = await AsyncStorage.getItem('coiffeur_token');
         if (!token) throw new Error('no-token');
-        const res = await fetch(`${API_BASE_URL}/api/auth/me/`, {
+        const res = await fetch(`${API_BASE_URL}/auth/me/`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!res.ok) throw new Error(`me-fetch-failed-${res.status}`);
         const data = await res.json();
-        console.log('[PARAMÈTRES] GET /api/auth/me/ →', JSON.stringify(data));
         if (cancelled) return;
         setFirstName(data.first_name ?? '');
         setLastName(data.last_name ?? '');
@@ -122,14 +121,13 @@ function ProfilTab() {
     try {
       const token = await AsyncStorage.getItem('coiffeur_token');
       if (!token) throw new Error('no-token');
-      const res = await fetch(`${API_BASE_URL}/api/auth/me/`, {
+      const res = await fetch(`${API_BASE_URL}/auth/me/`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ first_name: firstName, last_name: lastName, phone }),
       });
       if (!res.ok) throw new Error(`update-failed-${res.status}`);
       const data = await res.json();
-      console.log('[PARAMÈTRES] PATCH /api/auth/me/ →', JSON.stringify(data));
       const savedPhone = data.phone ?? data.telephone ?? data.phone_number ?? '';
       setFirstName(data.first_name ?? '');
       setLastName(data.last_name ?? '');
@@ -178,7 +176,7 @@ function ProfilTab() {
         type: asset.mimeType || 'image/jpeg',
       } as unknown as Blob);
 
-      const res = await fetch(`${API_BASE_URL}/api/auth/me/photo/`, {
+      const res = await fetch(`${API_BASE_URL}/auth/me/photo/`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
         body: form,
@@ -288,7 +286,7 @@ const isValidRange = (h: DayHours) => !h.open || h.fin === '00:00' || h.fin > h.
 async function putOpeningHours(days: OpeningHoursApiDay[]): Promise<OpeningHoursApiDay[]> {
   const token = await AsyncStorage.getItem('coiffeur_token');
   if (!token) throw new Error('no-token');
-  const res = await fetch(`${API_BASE_URL}/api/opening-hours/`, {
+  const res = await fetch(`${API_BASE_URL}/opening-hours/`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify(days),
@@ -314,7 +312,7 @@ function EtablissementTab() {
   // aux clients (GET public /api/opening-hours/, cf. backend/core/slots.py).
   useEffect(() => {
     let cancelled = false;
-    fetch(`${API_BASE_URL}/api/opening-hours/`)
+    fetch(`${API_BASE_URL}/opening-hours/`)
       .then((res) => {
         if (!res.ok) throw new Error(`opening-hours-fetch-failed-${res.status}`);
         return res.json() as Promise<OpeningHoursApiDay[]>;
@@ -518,7 +516,7 @@ function NotificationsTab() {
     try {
       const token = await AsyncStorage.getItem('coiffeur_token');
       if (!token) throw new Error('no-token');
-      const res = await fetch(`${API_BASE_URL}/api/settings/notifications/`, {
+      const res = await fetch(`${API_BASE_URL}/settings/notifications/`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) throw new Error(`fetch-failed-${res.status}`);
@@ -545,7 +543,7 @@ function NotificationsTab() {
     try {
       const token = await AsyncStorage.getItem('coiffeur_token');
       if (!token) throw new Error('no-token');
-      const res = await fetch(`${API_BASE_URL}/api/settings/notifications/`, {
+      const res = await fetch(`${API_BASE_URL}/settings/notifications/`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ [`${key}_${channel}`]: updatedValue }),
@@ -660,8 +658,8 @@ function PaiementTab() {
       if (!token) throw new Error('no-token');
 
       const [cardsRes, commissionRes] = await Promise.all([
-        fetch(`${API_BASE_URL}/api/payment/cards/`, { headers: { Authorization: `Bearer ${token}` } }),
-        fetch(`${API_BASE_URL}/api/settings/commission/`, { headers: { Authorization: `Bearer ${token}` } }),
+        fetch(`${API_BASE_URL}/payment/cards/`, { headers: { Authorization: `Bearer ${token}` } }),
+        fetch(`${API_BASE_URL}/settings/commission/`, { headers: { Authorization: `Bearer ${token}` } }),
       ]);
       if (!cardsRes.ok) throw new Error(`cards-fetch-failed-${cardsRes.status}`);
       if (!commissionRes.ok) throw new Error(`commission-fetch-failed-${commissionRes.status}`);
@@ -690,7 +688,7 @@ function PaiementTab() {
     try {
       const token = await AsyncStorage.getItem('coiffeur_token');
       if (!token) throw new Error('no-token');
-      const res = await fetch(`${API_BASE_URL}/api/payment/cards/${id}/set-primary/`, {
+      const res = await fetch(`${API_BASE_URL}/payment/cards/${id}/set-primary/`, {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -731,7 +729,7 @@ function PaiementTab() {
     try {
       const token = await AsyncStorage.getItem('coiffeur_token');
       if (!token) throw new Error('no-token');
-      const res = await fetch(`${API_BASE_URL}/api/payment/cards/`, {
+      const res = await fetch(`${API_BASE_URL}/payment/cards/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         // Seuls la marque, les 4 derniers chiffres et l'expiration sont envoyés —
@@ -760,7 +758,7 @@ function PaiementTab() {
     try {
       const token = await AsyncStorage.getItem('coiffeur_token');
       if (!token) throw new Error('no-token');
-      const res = await fetch(`${API_BASE_URL}/api/payment/cards/${id}/`, {
+      const res = await fetch(`${API_BASE_URL}/payment/cards/${id}/`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -777,7 +775,7 @@ function PaiementTab() {
     try {
       const token = await AsyncStorage.getItem('coiffeur_token');
       if (!token) throw new Error('no-token');
-      const res = await fetch(`${API_BASE_URL}/api/settings/commission/`, {
+      const res = await fetch(`${API_BASE_URL}/settings/commission/`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ commission_rate: value }),
@@ -977,8 +975,8 @@ function SecuriteTab() {
       if (!token) throw new Error('no-token');
 
       const [securityRes, sessionsRes] = await Promise.all([
-        fetch(`${API_BASE_URL}/api/settings/security/`, { headers: { Authorization: `Bearer ${token}` } }),
-        fetch(`${API_BASE_URL}/api/auth/sessions/`, { headers: { Authorization: `Bearer ${token}` } }),
+        fetch(`${API_BASE_URL}/settings/security/`, { headers: { Authorization: `Bearer ${token}` } }),
+        fetch(`${API_BASE_URL}/auth/sessions/`, { headers: { Authorization: `Bearer ${token}` } }),
       ]);
       if (!securityRes.ok) throw new Error(`security-fetch-failed-${securityRes.status}`);
       if (!sessionsRes.ok) throw new Error(`sessions-fetch-failed-${sessionsRes.status}`);
@@ -1018,7 +1016,7 @@ function SecuriteTab() {
     try {
       const token = await AsyncStorage.getItem('coiffeur_token');
       if (!token) throw new Error('no-token');
-      const res = await fetch(`${API_BASE_URL}/api/auth/change-password/`, {
+      const res = await fetch(`${API_BASE_URL}/auth/change-password/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ old_password: mdpActuel, new_password: nouveauMdp }),
@@ -1047,7 +1045,7 @@ function SecuriteTab() {
     try {
       const token = await AsyncStorage.getItem('coiffeur_token');
       if (!token) throw new Error('no-token');
-      const res = await fetch(`${API_BASE_URL}/api/settings/security/2fa/`, {
+      const res = await fetch(`${API_BASE_URL}/settings/security/2fa/`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ enabled: value }),
@@ -1068,7 +1066,7 @@ function SecuriteTab() {
     try {
       const token = await AsyncStorage.getItem('coiffeur_token');
       if (!token) throw new Error('no-token');
-      const res = await fetch(`${API_BASE_URL}/api/auth/sessions/${id}/`, {
+      const res = await fetch(`${API_BASE_URL}/auth/sessions/${id}/`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -1088,7 +1086,7 @@ function SecuriteTab() {
         AsyncStorage.getItem('coiffeur_refresh'),
       ]);
       if (token && refresh) {
-        await fetch(`${API_BASE_URL}/api/auth/logout/`, {
+        await fetch(`${API_BASE_URL}/auth/logout/`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ refresh }),
