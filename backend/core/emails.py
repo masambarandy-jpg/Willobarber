@@ -1,3 +1,4 @@
+import base64
 import logging
 import threading
 from datetime import datetime, timedelta
@@ -8,7 +9,9 @@ import sendgrid
 from django.conf import settings
 from django.db import connection, transaction
 from django.utils import timezone
-from sendgrid.helpers.mail import Content, Email, Mail, To
+from sendgrid.helpers.mail import (
+    Attachment, Cc, Content, Disposition, Email, FileContent, FileName, FileType, Mail, To,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -349,9 +352,10 @@ def queue_verification_email(user, url):
     ).start())
 
 
-def send_html_email(to_email, subject, html):
+def send_html_email(to_email, subject, html, cc=None, attachments=()):
     """Envoi SendGrid. Lève une exception si SendGrid refuse (clé absente,
-    expéditeur non vérifié → 403, etc.)."""
+    expéditeur non vérifié → 403, etc.).
+    attachments : (nom du fichier, type MIME, contenu en bytes)."""
     api_key = getattr(settings, 'SENDGRID_API_KEY', None)
     if not api_key:
         raise RuntimeError('SENDGRID_API_KEY absent')
@@ -361,6 +365,13 @@ def send_html_email(to_email, subject, html):
         subject=subject,
         html_content=Content('text/html', html),
     )
+    if cc:
+        message.add_cc(Cc(cc))
+    for filename, mime_type, content in attachments:
+        message.add_attachment(Attachment(
+            FileContent(base64.b64encode(content).decode()),
+            FileName(filename), FileType(mime_type), Disposition('attachment'),
+        ))
     return sendgrid.SendGridAPIClient(api_key=api_key).send(message)
 
 
