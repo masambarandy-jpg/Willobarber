@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, Modal, Pressable, StyleSheet, Platform, Alert, KeyboardAvoidingView, ScrollView } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CoiffeurScreen from '@/components/coiffeur/CoiffeurScreen';
@@ -17,10 +17,15 @@ import { CC, SERIF } from '@/components/coiffeur/theme';
 import { isCancelledStatus } from '@/utils/reservationTime';
 import { useIsTablet } from '@/components/coiffeur/useIsTablet';
 import { useCoiffeurNotifications } from '@/contexts/CoiffeurNotificationsContext';
-import { WaitlistBadge, WaitlistSlotModal, useDayWaitlist, waitlistSlotKey } from '@/components/coiffeur/WaitlistSlotModal';
-import type { SlotWaitlistEntry } from '@/services/api';
+import { WaitlistSlotModal, useDayWaitlist, waitlistSlotKey } from '@/components/coiffeur/WaitlistSlotModal';
+import { DaySchedule } from '@/components/coiffeur/DaySchedule';
+import { QuickBookingModal } from '@/components/coiffeur/QuickBookingModal';
+import { NotificationToast, type ToastData } from '@/components/NotificationToast';
+import { useDaySlots } from '@/hooks/useDaySlots';
+import { activationLinkFailure, type EmailOutcome } from '@/hooks/useQuickBooking';
+import { coiffeurBookingApi, CoiffeurApiError, type SlotWaitlistEntry } from '@/services/api';
+import type { QuickBookingResponse, QuickBookingSlot } from '@/types/reservation';
 
-const HOUR_HEIGHT = 66;
 const START_HOUR = 11;
 const END_HOUR = 21;
 
@@ -43,6 +48,8 @@ type PaymentMethodType = 'cash' | 'card' | '';
 
 type Event = {
   id: number;
+  clientId: number | null; // null : RDV de démonstration
+  isWalkIn: boolean;
   time: string;
   date: string; // dateKey() format, matches Date-derived keys used throughout this screen
   service: string;
@@ -75,6 +82,11 @@ type ApiReservation = {
   // antérieur → Willo, comme le défaut côté serveur.
   barber?: Barber;
 };
+
+// L'API des RDV n'expose pas account_status. Un compte walk-in porte ce préfixe
+// jusqu'à son activation, où l'email devient le username (backend/core/walk_in.py).
+// À remplacer dès que le serializer RDV expose account_status.
+const WALK_IN_USERNAME_PREFIX = 'walkin-';
 
 type ClosedPeriod = {
   id: number;
@@ -141,11 +153,6 @@ function fmtEuro(n: number): string {
   return `${n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 }
 
-function timeOffset(time: string) {
-  const [h, m] = time.split(':').map(Number);
-  return (((h - START_HOUR) * 60 + m) / 60) * HOUR_HEIGHT;
-}
-
 function capitalize(s: string) {
   return (s ?? '').charAt(0).toUpperCase() + (s ?? '').slice(1);
 }
@@ -199,12 +206,6 @@ function getMonthGrid(date: Date) {
   return days;
 }
 
-function getNowPosition() {
-  const now = new Date();
-  const totalMinutes = (now.getHours() - START_HOUR) * 60 + now.getMinutes();
-  return (totalMinutes / 60) * HOUR_HEIGHT;
-}
-
 // ─── Fallback démo ──────────────────────────────────────────────────────────
 // Utilisé uniquement quand l'API est injoignable/vide (ex. pendant la défense),
 // pour que le planning ne soit jamais vide. Les RDV mock ont un id négatif afin
@@ -246,6 +247,8 @@ function buildMockEventsByDate(): Record<string, Event[]> {
     const paid = i % 3 === 0;
     return {
       id: mockId--,
+      clientId: null,
+      isWalkIn: false,
       time,
       date: todayKey,
       service,
@@ -275,6 +278,8 @@ function buildMockEventsByDate(): Record<string, Event[]> {
       const paid = rand() > 0.5;
       return {
         id: mockId--,
+        clientId: null,
+        isWalkIn: false,
         time: `${hour.toString().padStart(2, '0')}:${rand() > 0.5 ? '30' : '00'}`,
         date: key,
         service,
@@ -291,17 +296,27 @@ function buildMockEventsByDate(): Record<string, Event[]> {
   return map;
 }
 
+const NOTICE_GREEN = '#2D9F62';
+const NOTICE_RED = '#C0392B';
+const EMAIL_OUTCOME_LABELS: Record<NonNullable<EmailOutcome>, string> = {
+  sent: "Lien d'activation envoyé par email",
+  failed: "Le lien d'activation n'a pas pu être envoyé. Réessayez avec 📧.",
+  already_active: 'Compte déjà actif : aucun lien envoyé',
+};
+
 const VIEW_MODES = ['Jour', 'Semaine', 'Mois'] as const;
 const WEEKDAY_LABELS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
 export default function CoiffeurPlanningScreen() {
   // Incrémenté par le flux SSE à chaque RDV créé/annulé/modifié → rechargement.
   const { reservationsVersion } = useCoiffeurNotifications();
+  // Idem après un RDV rapide, sans attendre le SSE (qui peut être coupé).
+  const [localVersion, setLocalVersion] = useState(0);
+  const planningVersion = reservationsVersion + localVersion;
   const isTablet = useIsTablet();
   const [viewMode, setViewMode] = useState<(typeof VIEW_MODES)[number]>(() => (isTablet ? 'Semaine' : 'Jour'));
   const [selectedBarbers, setSelectedBarbers] = useState<Barber[]>(['Willo', 'Malik', 'Idris']);
   const [currentDate, setCurrentDate] = useState(() => new Date());
-  const [nowPosition, setNowPosition] = useState(getNowPosition());
   const [selectedRdv, setSelectedRdv] = useState<Event | null>(null);
   const [rdvDetailVisible, setRdvDetailVisible] = useState(false);
 
@@ -445,6 +460,8 @@ export default function CoiffeurPlanningScreen() {
             const key = dateKey(parseApiDate(r.date));
             const event: Event = {
               id: r.id,
+              clientId: r.user,
+              isWalkIn: r.user_username.startsWith(WALK_IN_USERNAME_PREFIX),
               time: r.time.slice(0, 5),
               date: key,
               service: r.service_name,
@@ -484,7 +501,7 @@ export default function CoiffeurPlanningScreen() {
     })();
 
     return () => { cancelled = true; };
-  }, [token, reservationsVersion]);
+  }, [token, planningVersion]);
 
   const confirmPayment = async (method: 'cash' | 'card', amount: number) => {
     if (!selectedRdv) return;
@@ -782,11 +799,6 @@ export default function CoiffeurPlanningScreen() {
     }
   };
 
-  useEffect(() => {
-    const interval = setInterval(() => setNowPosition(getNowPosition()), 60000);
-    return () => clearInterval(interval);
-  }, []);
-
   const toggleBarber = (b: Barber) => {
     setSelectedBarbers((prev) => (prev.includes(b) ? prev.filter((x) => x !== b) : [...prev, b]));
   };
@@ -812,14 +824,68 @@ export default function CoiffeurPlanningScreen() {
     setViewMode('Jour');
   };
 
-  const hours = Array.from({ length: END_HOUR - START_HOUR }, (_, i) => START_HOUR + i);
   const isToday = isSameDay(currentDate, new Date());
-  const showNowLine = isToday && new Date().getHours() >= START_HOUR && new Date().getHours() < END_HOUR;
 
   // Badge « N en attente » (vue Jour) : inscrits de la journée, une requête.
   const currentIsoDate = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}`;
-  const waitlistBySlot = useDayWaitlist(viewMode === 'Jour' ? currentIsoDate : null, reservationsVersion);
+  const waitlistBySlot = useDayWaitlist(viewMode === 'Jour' ? currentIsoDate : null, planningVersion);
   const [waitlistModal, setWaitlistModal] = useState<SlotWaitlistEntry[] | null>(null);
+
+  // Créneaux libres : pas sur un jour passé (refusé par l'API) ni sur les données de démo.
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const canBook = viewMode === 'Jour' && !!token && !usingMockData && (isToday || currentDate >= startOfToday);
+  const daySlots = useDaySlots(canBook ? currentIsoDate : null, planningVersion);
+  const [bookingSlot, setBookingSlot] = useState<QuickBookingSlot | null>(null);
+  const [sendingLinkId, setSendingLinkId] = useState<number | null>(null);
+  const [notice, setNotice] = useState<ToastData | null>(null);
+  const hideNotice = useCallback(() => setNotice(null), []);
+
+  const surRdvCree = (booking: QuickBookingResponse, slot: QuickBookingSlot, email: EmailOutcome) => {
+    setBookingSlot(null);
+    setLocalVersion((v) => v + 1);
+    setNotice({
+      message: `RDV créé ✓ ${booking.user_first_name} à ${slot.time}`,
+      subtitle: email ? EMAIL_OUTCOME_LABELS[email] : undefined,
+      color: email === 'failed' ? '#FF9800' : NOTICE_GREEN,
+      testID: 'planning-notice',
+    });
+  };
+
+  const surCreneauPris = () => {
+    setBookingSlot(null);
+    setLocalVersion((v) => v + 1);
+    setNotice({
+      message: "Ce créneau vient d'être pris. Choisissez-en un autre.",
+      color: NOTICE_RED,
+      testID: 'planning-notice',
+    });
+  };
+
+  const envoyerLienActivation = async (event: Event) => {
+    if (event.clientId === null || sendingLinkId !== null) return;
+    setSendingLinkId(event.id);
+    try {
+      const response = await coiffeurBookingApi.sendActivationLink(event.clientId);
+      const failure = activationLinkFailure(response);
+      setNotice({
+        message: failure ?? `Lien envoyé par ${response.channel === 'email' ? 'email' : 'SMS'}`,
+        color: failure ? NOTICE_RED : NOTICE_GREEN,
+        testID: 'planning-notice',
+      });
+    } catch (error) {
+      const data = error instanceof CoiffeurApiError ? error.data : null;
+      setNotice({
+        message: data?.error ?? "Le lien d'activation n'a pas pu être envoyé.",
+        color: NOTICE_RED,
+        testID: 'planning-notice',
+      });
+      // Compte activé entre-temps : le planning affiché est périmé.
+      if (data?.code === 'already_active') setLocalVersion((v) => v + 1);
+    } finally {
+      setSendingLinkId(null);
+    }
+  };
 
   const dayEvents = useMemo(
     () => (eventsByDate[dateKey(currentDate)] ?? []).filter((e) => selectedBarbers.includes(e.barber)),
@@ -977,63 +1043,27 @@ export default function CoiffeurPlanningScreen() {
       )}
 
       {viewMode === 'Jour' && (
-        <View style={styles.calendar}>
-          {hours.map((h) => (
-            <View key={h} style={styles.hourRow}>
-              <Text style={styles.hourLabel}>{h}h</Text>
-            </View>
-          ))}
-          <View style={styles.hourRowFinal}>
-            <Text style={styles.hourLabel}>{END_HOUR}h</Text>
-          </View>
-
-          {showNowLine && (
-            <View style={[styles.currentTimeLine, { top: nowPosition }]}>
-              <View style={styles.currentTimeDot} />
-              <View style={styles.currentTimeBar} />
-            </View>
+        <>
+          {daySlots.isClosed && <Text style={styles.slotsNote}>Salon fermé ce jour : aucun créneau libre.</Text>}
+          {daySlots.error && (
+            <TouchableOpacity onPress={() => setLocalVersion((v) => v + 1)}>
+              <Text style={styles.slotsNote}>Créneaux libres indisponibles. Toucher pour réessayer.</Text>
+            </TouchableOpacity>
           )}
-
-          {dayEvents.map((e) => {
-            const cancelled = isCancelledStatus(e.status);
-            const style = BARBER_STYLE[e.barber];
-            return (
-              <View
-                key={e.id}
-                style={[
-                  styles.event,
-                  {
-                    top: timeOffset(e.time) + 2,
-                    backgroundColor: cancelled ? 'rgba(192,57,43,0.08)' : style.bg,
-                    borderLeftColor: cancelled ? '#C0392B' : style.border,
-                  },
-                ]}
-              >
-                <TouchableOpacity activeOpacity={0.8} onPress={() => ouvrirDetailRdv(e)}>
-                  <Text style={[styles.eventText, { color: cancelled ? '#C0392B' : style.border }]}>
-                    {e.time} · {e.service}{e.paymentStatus !== 'unpaid' ? ' ✅' : ''}{cancelled ? ' · Annulé' : ''}
-                  </Text>
-                  <Text style={styles.eventClient}>{e.client}</Text>
-                </TouchableOpacity>
-                <View style={styles.eventActions}>
-                  <TouchableOpacity
-                    style={styles.scanQrBtn}
-                    activeOpacity={0.8}
-                    onPress={() => ouvrirScanQr(e)}
-                  >
-                    <Text style={styles.scanQrBtnText}>📱 Scanner QR</Text>
-                  </TouchableOpacity>
-                  {!!waitlistBySlot[waitlistSlotKey(e.barber, e.time)]?.length && (
-                    <WaitlistBadge
-                      count={waitlistBySlot[waitlistSlotKey(e.barber, e.time)].length}
-                      onPress={() => setWaitlistModal(waitlistBySlot[waitlistSlotKey(e.barber, e.time)])}
-                    />
-                  )}
-                </View>
-              </View>
-            );
-          })}
-        </View>
+          <DaySchedule
+            barbers={BARBER_CHIPS.filter((chip) => selectedBarbers.includes(chip.key))}
+            events={dayEvents}
+            slotsByBarber={daySlots.byBarber}
+            isToday={isToday}
+            waitlistCount={(e) => waitlistBySlot[waitlistSlotKey(e.barber, e.time)]?.length ?? 0}
+            sendingLinkId={sendingLinkId}
+            onSlotPress={(barber, time) => setBookingSlot({ barber, date: currentIsoDate, time })}
+            onEventPress={ouvrirDetailRdv}
+            onScanPress={ouvrirScanQr}
+            onWaitlistPress={(e) => setWaitlistModal(waitlistBySlot[waitlistSlotKey(e.barber, e.time)])}
+            onSendLinkPress={envoyerLienActivation}
+          />
+        </>
       )}
 
       {viewMode === 'Semaine' && (
@@ -1359,6 +1389,20 @@ export default function CoiffeurPlanningScreen() {
                 </View>
               )}
 
+              {selectedRdv.isWalkIn && !isCancelledStatus(selectedRdv.status) && (
+                <TouchableOpacity
+                  style={styles.downloadInvoiceBtn}
+                  onPress={() => {
+                    // Fermé d'abord : le toast s'affiche sous le modal.
+                    fermerDetailRdv();
+                    envoyerLienActivation(selectedRdv);
+                  }}
+                  disabled={sendingLinkId !== null}
+                >
+                  <Text style={styles.downloadInvoiceBtnText}>📧 Envoyer lien d'activation (SMS)</Text>
+                </TouchableOpacity>
+              )}
+
               <View style={styles.rdvDivider} />
 
               <View style={styles.rdvActionsRow}>
@@ -1461,6 +1505,13 @@ export default function CoiffeurPlanningScreen() {
       </View>
     )}
     <WaitlistSlotModal entries={waitlistModal} onClose={() => setWaitlistModal(null)} />
+    <QuickBookingModal
+      slot={bookingSlot}
+      onClose={() => setBookingSlot(null)}
+      onCreated={surRdvCree}
+      onSlotTaken={surCreneauPris}
+    />
+    <NotificationToast toast={notice} onHide={hideNotice} />
     </>
   );
 }
@@ -1642,90 +1693,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: CC.black,
   },
-  calendar: {
-    position: 'relative',
-    marginLeft: 0,
-  },
-  hourRow: {
-    height: HOUR_HEIGHT,
-    borderTopWidth: 1,
-    borderTopColor: CC.barTrackBg,
-    paddingLeft: 2,
-  },
-  hourRowFinal: {
-    height: 1,
-    borderTopWidth: 1,
-    borderTopColor: CC.barTrackBg,
-  },
-  hourLabel: {
-    width: 36,
-    fontSize: 11,
-    color: CC.textSecondary,
-    marginTop: -6,
-  },
-  currentTimeLine: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    height: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    // Les cartes RDV (styles.event) n'ont pas de zIndex mais sont rendues
-    // après cette ligne dans le JSX — sans zIndex ici, elles s'affichent
-    // par-dessus dès qu'un RDV chevauche l'heure actuelle.
-    zIndex: 10,
-  },
-  currentTimeDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#C0392B',
-    marginRight: -4,
-    marginLeft: 32,
-    zIndex: 2,
-  },
-  currentTimeBar: {
-    flex: 1,
-    height: 1.5,
-    backgroundColor: '#C0392B',
-  },
-  event: {
-    position: 'absolute',
-    left: 44,
-    right: 0,
-    minHeight: 56,
-    borderRadius: 8,
-    borderLeftWidth: 3,
-    padding: 8,
-    justifyContent: 'center',
-  },
-  eventText: {
+  slotsNote: {
     fontSize: 12.5,
-    fontWeight: '700',
-  },
-  eventClient: {
-    fontSize: 12,
-    color: 'rgba(255,255,255,0.85)',
-    marginTop: 2,
-  },
-  eventActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 6,
-  },
-  scanQrBtn: {
-    alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    borderRadius: 100,
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    marginTop: 6,
-  },
-  scanQrBtnText: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: '#FFFFFF',
+    color: CC.textSecondary,
+    textAlign: 'center',
+    marginBottom: 12,
   },
   weekGrid: {
     flexDirection: 'row',
