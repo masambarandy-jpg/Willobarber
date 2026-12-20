@@ -326,6 +326,20 @@ def test_activate_then_login(walk_in_client):
     assert login.status_code == 200
 
 
+def test_login_ignores_email_case(walk_in_client):
+    activate(walk_in_client, walk_in_client.generate_activation_token(), email='Lucas@Example.com')
+
+    def login(username, password=PASSWORD):
+        return api_for().post('/api/auth/login/', {'username': username, 'password': password}, format='json').status_code
+
+    assert login('Lucas@Example.com') == login('lucas@example.com') == 200
+    assert login('lucas@example.com', 'faux') == 401
+    # Deux comptes historiques ne différant que par la casse : jamais de devinette.
+    User.objects.create_user('LUCAS@example.com', password='Autre-Secret-2026')
+    assert login('lucas@example.com') == 401
+    assert login('Lucas@Example.com') == 200
+
+
 def test_link_works_only_once(walk_in_client):
     token = walk_in_client.generate_activation_token()
     activate(walk_in_client, token)

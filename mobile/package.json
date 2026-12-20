@@ -10,6 +10,7 @@
     "lint": "eslint . --ext .ts,.tsx",
     "test": "playwright test",
     "test:e2e": "playwright test",
+    "test:e2e:walk-in": "playwright test -c playwright.walk-in.config.ts",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:report": "playwright show-report tests/playwright-report"
   },

@@ -323,7 +323,8 @@ export default function CoiffeurPlanningScreen() {
   // undefined = pas encore lu dans AsyncStorage, null = lu mais absent, string = token trouvé
   const [token, setToken] = useState<string | null | undefined>(undefined);
   const [eventsByDate, setEventsByDate] = useState<Record<string, Event[]>>({});
-  const [usingMockData, setUsingMockData] = useState(false);
+  // Raison de l'affichage des données de démo ('empty' : API jointe, aucun RDV).
+  const [usingMockData, setUsingMockData] = useState<false | 'empty' | 'error'>(false);
 
   const [paymentMode, setPaymentMode] = useState<'cash' | 'card' | null>(null);
   const [cashAmountInput, setCashAmountInput] = useState('');
@@ -496,7 +497,7 @@ export default function CoiffeurPlanningScreen() {
       if (!cancelled && result !== 'ok') {
         console.log('PLANNING: fallback données mock —', result);
         setEventsByDate(buildMockEventsByDate());
-        setUsingMockData(true);
+        setUsingMockData(result);
       }
     })();
 
@@ -831,10 +832,11 @@ export default function CoiffeurPlanningScreen() {
   const waitlistBySlot = useDayWaitlist(viewMode === 'Jour' ? currentIsoDate : null, planningVersion);
   const [waitlistModal, setWaitlistModal] = useState<SlotWaitlistEntry[] | null>(null);
 
-  // Créneaux libres : pas sur un jour passé (refusé par l'API) ni sur les données de démo.
+  // Créneaux libres : pas sur un jour passé (refusé par l'API) ni si l'API est injoignable.
+  // Un salon sans aucun RDV (démo affichée) doit pouvoir créer le premier.
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
-  const canBook = viewMode === 'Jour' && !!token && !usingMockData && (isToday || currentDate >= startOfToday);
+  const canBook = viewMode === 'Jour' && !!token && usingMockData !== 'error' && (isToday || currentDate >= startOfToday);
   const daySlots = useDaySlots(canBook ? currentIsoDate : null, planningVersion);
   const [bookingSlot, setBookingSlot] = useState<QuickBookingSlot | null>(null);
   const [sendingLinkId, setSendingLinkId] = useState<number | null>(null);
@@ -957,11 +959,11 @@ export default function CoiffeurPlanningScreen() {
         <View style={styles.tabletToolbar}>
           <View style={styles.tabletToolbarRow}>
             <View style={styles.dateNavCompact}>
-              <TouchableOpacity style={styles.navBtn} onPress={goBack}>
+              <TouchableOpacity style={styles.navBtn} onPress={goBack} accessibilityRole="button" accessibilityLabel="Période précédente">
                 <ChevronLeftIcon size={14} />
               </TouchableOpacity>
               <Text style={styles.dateTextCompact}>{formatDateLabel(currentDate, viewMode)}</Text>
-              <TouchableOpacity style={styles.navBtn} onPress={goNext}>
+              <TouchableOpacity style={styles.navBtn} onPress={goNext} accessibilityRole="button" accessibilityLabel="Période suivante">
                 <ChevronRightIcon size={14} />
               </TouchableOpacity>
             </View>
@@ -1003,11 +1005,11 @@ export default function CoiffeurPlanningScreen() {
       ) : (
         <>
           <View style={styles.dateNav}>
-            <TouchableOpacity style={styles.navBtn} onPress={goBack}>
+            <TouchableOpacity style={styles.navBtn} onPress={goBack} accessibilityRole="button" accessibilityLabel="Période précédente">
               <ChevronLeftIcon size={14} />
             </TouchableOpacity>
             <Text style={styles.dateText}>{formatDateLabel(currentDate, viewMode)}</Text>
-            <TouchableOpacity style={styles.navBtn} onPress={goNext}>
+            <TouchableOpacity style={styles.navBtn} onPress={goNext} accessibilityRole="button" accessibilityLabel="Période suivante">
               <ChevronRightIcon size={14} />
             </TouchableOpacity>
           </View>

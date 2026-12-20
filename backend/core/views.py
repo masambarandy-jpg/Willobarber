@@ -884,6 +884,12 @@ class LoginView(APIView):
         username = request.data.get('username')
         password = request.data.get('password')
         user = authenticate(request=request, username=username, password=password)
+        if user is None and isinstance(username, str) and '@' in username:
+            # L'email sert de username : « Emma@… » et « emma@… » sont le même client.
+            # Ignoré si deux comptes historiques ne diffèrent que par la casse.
+            matches = list(User.objects.filter(username__iexact=username).values_list('username', flat=True)[:2])
+            if len(matches) == 1 and matches[0] != username:
+                user = authenticate(request=request, username=matches[0], password=password)
         if user:
             refresh = RefreshToken.for_user(user)
             access = str(refresh.access_token)
