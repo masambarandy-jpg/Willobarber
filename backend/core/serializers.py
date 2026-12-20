@@ -29,6 +29,15 @@ class RegisterSerializer(UniquePhoneMixin, serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ['first_name', 'last_name', 'username', 'email', 'password', 'password2', 'phone']
+        # Sans email, le compte ne pourrait jamais être vérifié.
+        extra_kwargs = {'email': {'required': True, 'allow_blank': False}}
+
+    def validate_email(self, value):
+        # Google et « mot de passe oublié » retrouvent le compte par email :
+        # un doublon leur ferait activer le compte d'un autre.
+        if User.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError('Cet email est déjà utilisé par un autre compte.')
+        return value
 
     def validate(self, attrs):
         if attrs['password'] != attrs.pop('password2'):
@@ -164,6 +173,17 @@ class ActivateAccountSerializer(serializers.Serializer):
     # Sert aussi de username, limité à 150 caractères.
     email = serializers.EmailField(max_length=150)
     password = serializers.CharField(max_length=128, trim_whitespace=False)
+
+
+class VerifyEmailSerializer(serializers.Serializer):
+    user_id = serializers.IntegerField()
+    token = serializers.CharField(max_length=100)
+    # Espaces de bord retirés, comme à l'inscription (RegisterSerializer).
+    password = serializers.CharField(max_length=128)
+
+
+class ResendVerificationSerializer(serializers.Serializer):
+    email = serializers.EmailField()
 
 
 class CancelReservationSerializer(serializers.Serializer):

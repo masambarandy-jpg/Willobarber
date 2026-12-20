@@ -8,6 +8,7 @@ from django.db import models
 from django.contrib.auth.models import AbstractUser
 from django.conf import settings
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 
 from .phone import normalize_phone
 
@@ -29,9 +30,11 @@ class User(AbstractUser):
     # Cycle de vie du compte, sans rapport avec le statut CRM ci-dessus.
     ACCOUNT_STATUS_CHOICES = [
         ('walk_in', 'Walk-in (compte léger)'),
+        ('pending_verification', 'Email à vérifier'),
         ('active', 'Actif'),
     ]
     ACTIVATION_TOKEN_LIFETIME = timedelta(days=7)
+    EMAIL_VERIFICATION_TOKEN_LIFETIME = timedelta(hours=24)
     PHONE_TAKEN_MESSAGE = 'Ce numéro est déjà utilisé par un autre compte.'
 
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='client')
@@ -109,6 +112,9 @@ class User(AbstractUser):
     def is_walk_in(self):
         return self.account_status == 'walk_in'
 
+    def is_pending_verification(self):
+        return self.account_status == 'pending_verification'
+
     @staticmethod
     def hash_activation_token(raw_token):
         return hashlib.sha256(raw_token.encode()).hexdigest()
@@ -117,11 +123,29 @@ class User(AbstractUser):
         """Retourne le token brut, récupérable uniquement ici. Remplace le précédent."""
         if not self.is_walk_in():
             raise ValueError('Seul un compte walk-in peut être activé.')
+        return self._issue_activation_token(self.ACTIVATION_TOKEN_LIFETIME)
+
+    def generate_email_verification_token(self):
+        """Comme generate_activation_token, pour un compte créé par register."""
+        if not self.is_pending_verification():
+            raise ValueError("Seul un compte en attente de vérification peut vérifier son email.")
+        return self._issue_activation_token(self.EMAIL_VERIFICATION_TOKEN_LIFETIME)
+
+    def _issue_activation_token(self, lifetime):
         raw_token = secrets.token_urlsafe(32)
         self.activation_token = self.hash_activation_token(raw_token)
-        self.activation_token_expires_at = timezone.now() + self.ACTIVATION_TOKEN_LIFETIME
+        self.activation_token_expires_at = timezone.now() + lifetime
         self.save(update_fields=['activation_token', 'activation_token_expires_at'])
         return raw_token
+
+    def matches_activation_token(self, raw_token):
+        """Sans regarder l'expiration."""
+        return bool(self.activation_token) and constant_time_compare(
+            self.hash_activation_token(raw_token), self.activation_token,
+        )
+
+    def has_valid_activation_token(self, raw_token):
+        return self.matches_activation_token(raw_token) and self.activation_token_expires_at > timezone.now()
 
     def activate(self, password):
         """Passe le compte à active. L'appelant doit avoir vérifié le token et
@@ -135,6 +159,16 @@ class User(AbstractUser):
         self.save(update_fields=[
             'password', 'account_status', 'activation_token', 'activation_token_expires_at',
         ])
+
+    def verify_email(self):
+        """Passe le compte à active. L'appelant doit avoir vérifié le token et
+        son expiration."""
+        if not self.is_pending_verification():
+            raise ValueError("Seul un compte en attente de vérification peut vérifier son email.")
+        self.account_status = 'active'
+        self.activation_token = None
+        self.activation_token_expires_at = None
+        self.save(update_fields=['account_status', 'activation_token', 'activation_token_expires_at'])
 
 
 class Barbershop(models.Model):

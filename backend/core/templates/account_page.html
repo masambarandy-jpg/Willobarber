@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>WilloBarber — {% block title %}{% endblock %}</title>
+  <style>
+    body { margin: 0; padding: 24px 16px; background: #0D0C0A; color: #FFFFFF; font-family: Georgia, serif; }
+    main { max-width: 440px; box-sizing: border-box; margin: 24px auto; padding: 32px; background: #1A1814; border-radius: 24px; }
+    .brand { margin: 0 0 2px; color: #C9A84C; font-size: 26px; font-weight: bold; }
+    .tagline { margin: 0 0 20px; padding-bottom: 20px; border-bottom: 1px solid #252018; color: #A39B92; font-size: 11px; letter-spacing: 2px; }
+    h1 { margin: 0 0 8px; font-size: 24px; }
+    p { color: #CCCCCC; line-height: 1.5; }
+    label { display: block; margin: 16px 0 6px; color: #C9A84C; font-size: 14px; }
+    input { width: 100%; box-sizing: border-box; padding: 14px 16px; background: #24211C; border: 1.5px solid #6B6560; border-radius: 12px; color: #FFFFFF; font-size: 16px; }
+    input:focus, button:focus-visible { outline: 3px solid #C9A84C; outline-offset: 2px; }
+    button { width: 100%; margin-top: 24px; padding: 15px; background: #C9A84C; border: 0; border-radius: 100px; color: #1A1208; font-size: 16px; font-weight: bold; cursor: pointer; }
+    .error { padding: 12px; background: #3A1B17; border: 1px solid #C0392B; border-radius: 10px; color: #FFB4A8; }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="brand">WilloBarber</p>
+    <p class="tagline">SALON DE BARBIER · BRUXELLES</p>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

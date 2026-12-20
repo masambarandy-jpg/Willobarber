@@ -6,6 +6,7 @@ import { router } from 'expo-router';
 import { API_BASE_URL } from '@/constants';
 import type {
   AuthResponse,
+  RegisterResponse,
   LoginPayload,
   RegisterPayload,
   User,
@@ -190,8 +191,11 @@ export const authApi = {
     http.post<AuthResponse>('/auth/login/', payload).then((r) => r.data),
 
   register: (payload: RegisterPayload) =>
-    http.post<AuthResponse>('/auth/register/', payload).then((r) => r.data),
+    http.post<RegisterResponse>('/auth/register/', payload).then((r) => r.data),
 
+  // Toujours 200, même si l'email est inconnu ou la limite de 5 par heure dépassée.
+  resendVerification: (email: string) =>
+    http.post<{ message: string }>('/auth/resend-verification/', { email }).then((r) => r.data),
 
   // Connexion Google : on transmet l'id_token signé par Google, que le backend
   // vérifie et dont il lit l'email — crée le compte s'il n'existe pas encore

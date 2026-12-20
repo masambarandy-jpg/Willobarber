@@ -34,6 +34,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { API_BASE_URL, Fonts } from '@/constants';
 import { ForgotPasswordModal } from '@/components/ForgotPasswordModal';
 import { LegalModal, LegalModalType } from '@/components/LegalModal';
+import { VerifyEmailPanel } from '@/components/VerifyEmailPanel';
 
 // Ferme le navigateur d'authentification et renvoie le contrôle à l'app une
 // fois l'utilisateur redirigé — doit être appelé au niveau module (une fois).
@@ -41,6 +42,8 @@ WebBrowser.maybeCompleteAuthSession();
 
 type AuthModalContextType = {
   showLoginModal: (onSuccess?: () => void, message?: string) => void;
+  /** Ouvre la modale sur « Vérifiez votre email », après une inscription. */
+  showVerifyEmail: (email: string) => void;
   hideLoginModal: () => void;
 };
 
@@ -75,6 +78,7 @@ const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreCl
 
 const AuthModalContext = createContext<AuthModalContextType>({
   showLoginModal: () => {},
+  showVerifyEmail: () => {},
   hideLoginModal: () => {},
 });
 
@@ -108,6 +112,9 @@ export function AuthModalProvider({ children }: { children: React.ReactNode }) {
   const [registerTermsError, setRegisterTermsError] = useState('');
   const [legalModal, setLegalModal] = useState<LegalModalType>(null);
 
+  // Compte en attente de vérification : remplace les formulaires de la modale.
+  const [pendingEmail, setPendingEmail] = useState<{ email: string; loginRefused: boolean } | null>(null);
+
   const [isGerant, setIsGerant] = useState(false);
   const [gerantEmail, setGerantEmail] = useState('willo@willobarber.fr');
   const [gerantPassword, setGerantPassword] = useState('');
@@ -134,6 +141,7 @@ export function AuthModalProvider({ children }: { children: React.ReactNode }) {
     setIsGerant(false);
     setGerantPassword('');
     setGerantError('');
+    setPendingEmail(null);
     setIsRegister(false);
     setRegisterFirstName('');
     setRegisterEmail('');
@@ -144,6 +152,11 @@ export function AuthModalProvider({ children }: { children: React.ReactNode }) {
     overlayAnim.setValue(0);
     cardAnim.setValue(0.92);
     setVisible(true);
+  };
+
+  const showVerifyEmail = (email: string) => {
+    showLoginModal();
+    setPendingEmail({ email, loginRefused: false });
   };
 
   const hideLoginModal = () => {
@@ -214,6 +227,15 @@ export function AuthModalProvider({ children }: { children: React.ReactNode }) {
     setRegisterTermsError('');
   };
 
+  // L'action demandée avant la connexion (onSuccessCallback) est conservée.
+  const handleVerifiedBackToLogin = () => {
+    if (pendingEmail) setIdentifier(pendingEmail.email);
+    setPassword('');
+    setError('');
+    setPendingEmail(null);
+    handleBackToLogin();
+  };
+
   const handleGerantLogin = async () => {
     setGerantLoading(true);
     setGerantError('');
@@ -271,6 +293,11 @@ export function AuthModalProvider({ children }: { children: React.ReactNode }) {
       await refreshUser();
       handleSuccess();
     } catch (error: any) {
+      const data = error?.response?.data;
+      if (data?.code === 'email_not_verified') {
+        setPendingEmail({ email: data.email, loginRefused: true });
+        return;
+      }
       console.log('Login error:', error?.response?.status ?? error?.message);
       setError(t('authModal.errorGeneric'));
     } finally {
@@ -296,7 +323,7 @@ export function AuthModalProvider({ children }: { children: React.ReactNode }) {
     setRegisterLoading(true);
     setRegisterError('');
     try {
-      const { access, refresh } = await authApi.register({
+      const pending = await authApi.register({
         username: email,
         email,
         first_name: registerFirstName.trim(),
@@ -304,12 +331,11 @@ export function AuthModalProvider({ children }: { children: React.ReactNode }) {
         password: registerPassword,
         password2: registerPassword,
       });
-      await TokenStorage.save(access, refresh);
-      await refreshUser();
-      handleSuccess();
+      setPendingEmail({ email: pending.email, loginRefused: false });
     } catch (err: any) {
       console.log('Register error:', err?.response?.status ?? err?.message);
-      setRegisterError(t('authModal.errorGeneric'));
+      const data = err?.response?.data;
+      setRegisterError(t(data?.email || data?.username ? 'authModal.errorEmailTaken' : 'authModal.errorGeneric'));
     } finally {
       setRegisterLoading(false);
     }
@@ -408,7 +434,7 @@ export function AuthModalProvider({ children }: { children: React.ReactNode }) {
   });
 
   return (
-    <AuthModalContext.Provider value={{ showLoginModal, hideLoginModal }}>
+    <AuthModalContext.Provider value={{ showLoginModal, showVerifyEmail, hideLoginModal }}>
       <View style={{ flex: 1 }}>
         {children}
 
@@ -461,7 +487,9 @@ export function AuthModalProvider({ children }: { children: React.ReactNode }) {
                 <Text style={styles.closeBtnText}>✕</Text>
               </TouchableOpacity>
 
-              {isGerant ? (
+              {pendingEmail ? (
+                <VerifyEmailPanel {...pendingEmail} onBackToLogin={handleVerifiedBackToLogin} />
+              ) : isGerant ? (
                 <>
                   <Text style={styles.kicker}>{t('gerant.kicker')}</Text>
                   <Text style={styles.title}>{t('gerant.title')}</Text>
