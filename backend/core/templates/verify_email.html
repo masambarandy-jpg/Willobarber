@@ -1,0 +1,23 @@
+{% extends 'account_page.html' %}
+{% block title %}Vérification de l'email{% endblock %}
+{% block content %}
+{% if verified %}
+  <h1>Email vérifié</h1>
+  <p>Vous pouvez maintenant vous connecter dans l'app WilloBarber.</p>
+{% elif show_form %}
+  <h1>Vérifiez votre email</h1>
+  <p>Saisissez le mot de passe choisi à l'inscription pour activer votre compte.</p>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post">
+    {% csrf_token %}
+    <label for="password">Mot de passe</label>
+    <input id="password" type="password" name="password" autocomplete="current-password" maxlength="128" required>
+    <button type="submit">Vérifier mon email</button>
+  </form>
+  <p>Vous n'avez pas créé ce compte ? Fermez cette page : il restera inactif. Pour le récupérer, utilisez « Mot de passe oublié » dans l'app.</p>
+{% else %}
+  <h1>Vérification impossible</h1>
+  <p class="error" role="alert">{{ error }}</p>
+  <p>Si votre compte est déjà actif, connectez-vous dans l'app. Sinon, demandez un nouveau lien depuis l'écran de connexion.</p>
+{% endif %}
+{% endblock %}

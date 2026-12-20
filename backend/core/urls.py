@@ -1,7 +1,7 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView
-from . import sse, views, walk_in
+from . import email_verification, sse, views, walk_in
 from .views import (
     BarbershopViewSet, BarberViewSet, ServiceViewSet, ReservationViewSet, ClosedPeriodViewSet,
     BarberLeaveViewSet, NotificationViewSet, ClientNotificationViewSet,
@@ -55,6 +55,9 @@ urlpatterns = [
     ),
     path('auth/activate/', walk_in.ActivateAccountView.as_view(), name='activate-account'),
     path('auth/activate/page/', walk_in.activation_page, name='activation-page'),
+    path('auth/verify-email/', email_verification.VerifyEmailView.as_view(), name='verify-email'),
+    path('auth/verify-email/page/', email_verification.verify_email_page, name='verify-email-page'),
+    path('auth/resend-verification/', email_verification.ResendVerificationView.as_view(), name='resend-verification'),
     path('auth/oauth-login/', views.OAuthLoginView.as_view(), name='oauth-login'),
     path('auth/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('appointments/check-client/', views.CheckClientView.as_view(), name='check-client'),

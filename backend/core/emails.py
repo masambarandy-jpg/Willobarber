@@ -315,6 +315,40 @@ def render_activation_email(client, url):
     )
 
 
+def render_verification_email(user, url):
+    """(sujet, html) : lien de vérification de l'email d'un compte créé par register."""
+    subject = 'Vérifiez votre email WilloBarber'
+    hours = int(user.EMAIL_VERIFICATION_TOKEN_LIFETIME.total_seconds() // 3600)
+    return subject, _render_layout(
+        subject,
+        kicker='VOTRE COMPTE',
+        title='Vérifiez votre email.',
+        first_name=escape(user.first_name or user.username),
+        intro='Un compte WilloBarber vient d’être créé avec cette adresse. Confirmez qu’elle est bien à vous '
+              'en saisissant le mot de passe choisi à l’inscription.',
+        rows=[],
+        note=f'Ce lien est personnel et valable {hours} heures.',
+        cta_label='Vérifier mon email',
+        cta_url=url,
+        policy="Si vous n'avez pas créé ce compte, ignorez cet email : il restera inactif.",
+    )
+
+
+def send_verification_email(user_id, to_email, subject, html):
+    """Cible du thread. Ne lève jamais."""
+    try:
+        send_html_email(to_email, subject, html)
+    except Exception:
+        logger.exception("Échec email de vérification (client %s)", user_id)
+
+
+def queue_verification_email(user, url):
+    args = (user.pk, user.email, *render_verification_email(user, url))
+    transaction.on_commit(lambda: threading.Thread(
+        target=send_verification_email, args=args, daemon=True,
+    ).start())
+
+
 def send_html_email(to_email, subject, html):
     """Envoi SendGrid. Lève une exception si SendGrid refuse (clé absente,
     expéditeur non vérifié → 403, etc.)."""

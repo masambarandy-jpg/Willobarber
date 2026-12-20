@@ -55,6 +55,7 @@ from .cancellations import (
 from .client_profile import build_client_profile
 from .comments import CommentError, check_commentable, clean_rating, clean_text, save_reply
 from .comments import client_name as client_display_name
+from .email_verification import send_verification_link
 from .loyalty import reservation_points
 from .models import (
     BARBER_CHOICES, CANCELLED_STATUSES, DEFAULT_BARBER,
@@ -482,6 +483,11 @@ def send_password_reset_email(request, user):
 def _reset_user_password(uidb64, token, new_password):
     """Vérifie l'uid/token et applique le nouveau mot de passe.
 
+    Un compte pending_verification est aussi activé : le lien a été envoyé à
+    son adresse, donc l'utiliser prouve qu'elle appartient au demandeur. Le
+    vrai propriétaire d'un email récupère ainsi un compte créé à son insu, et
+    l'ancien mot de passe ne fonctionne plus.
+
     Retourne (user, None) en cas de succès, (None, message_erreur) sinon.
     """
     try:
@@ -498,8 +504,11 @@ def _reset_user_password(uidb64, token, new_password):
     except DjangoValidationError as e:
         return None, ' '.join(e.messages)
 
-    user.set_password(new_password)
-    user.save()
+    with transaction.atomic():
+        user.set_password(new_password)
+        user.save()
+        if user.is_pending_verification():
+            user.verify_email()
     return user, None
 
 
@@ -867,12 +876,12 @@ class RegisterView(APIView):
     def post(self, request):
         serializer = RegisterSerializer(data=request.data)
         if serializer.is_valid():
-            user = serializer.save()
-            refresh = RefreshToken.for_user(user)
+            # Pas de JWT : le compte reste inutilisable tant que l'email n'est pas vérifié.
+            user = serializer.save(account_status='pending_verification')
+            send_verification_link(request, user)
             return Response({
-                'user': UserSerializer(user).data,
-                'refresh': str(refresh),
-                'access': str(refresh.access_token),
+                'message': 'Vérifie ton email : un lien vient de t’être envoyé.',
+                'email': user.email,
             }, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
@@ -890,6 +899,13 @@ class LoginView(APIView):
             matches = list(User.objects.filter(username__iexact=username).values_list('username', flat=True)[:2])
             if len(matches) == 1 and matches[0] != username:
                 user = authenticate(request=request, username=matches[0], password=password)
+        if user and user.is_pending_verification():
+            # Après authenticate() : seul quelqu'un qui connaît le mot de passe l'apprend.
+            return Response({
+                'error': 'Vérifie ton email avant de te connecter.',
+                'code': 'email_not_verified',
+                'email': user.email,
+            }, status=status.HTTP_403_FORBIDDEN)
         if user:
             refresh = RefreshToken.for_user(user)
             access = str(refresh.access_token)
@@ -1038,6 +1054,13 @@ class OAuthLoginView(APIView):
             )
             user.set_unusable_password()
             user.save()
+        elif user.is_pending_verification():
+            # Google prouve l'email, mais pas que le mot de passe a été choisi
+            # par la même personne : il est supprimé avant d'activer le compte.
+            with transaction.atomic():
+                user.set_unusable_password()
+                user.save(update_fields=['password'])
+                user.verify_email()
 
         refresh = RefreshToken.for_user(user)
         return Response({

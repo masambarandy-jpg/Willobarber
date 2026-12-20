@@ -12,8 +12,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.shortcuts import render
 from django.urls import reverse
-from django.utils import timezone, translation
-from django.utils.crypto import constant_time_compare
+from django.utils import translation
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 from rest_framework import status
@@ -156,9 +155,9 @@ class QuickReservationView(APIView):
 
 # ─── Activation du compte ────────────────────────────────────────────────────
 
-def _activation_url(request, client, raw_token):
+def _activation_url(request, client, raw_token, page='activation-page'):
     query = urlencode({'token': raw_token, 'user_id': client.pk})
-    url = request.build_absolute_uri(f"{reverse('activation-page')}?{query}")
+    url = request.build_absolute_uri(f"{reverse(page)}?{query}")
     # Derrière le proxy Railway, Django se croit en http : le token ne doit pas
     # circuler en clair.
     return url if settings.DEBUG else url.replace('http://', 'https://', 1)
@@ -204,11 +203,7 @@ def _check_activation_link(user, token):
         raise invalid
     if not user.is_walk_in():
         raise WalkInError('already_active', 'Ce compte est déjà actif')
-    if (
-        not user.activation_token
-        or not constant_time_compare(User.hash_activation_token(token), user.activation_token)
-        or user.activation_token_expires_at <= timezone.now()
-    ):
+    if not user.has_valid_activation_token(token):
         raise invalid
 
 
