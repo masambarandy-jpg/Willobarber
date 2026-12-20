@@ -1,7 +1,7 @@
 from django.utils import timezone
 from rest_framework import serializers
 from .loyalty import reservation_points
-from .models import BarberCancellationLog, User, Barbershop, Barber, Service, Reservation, ClientMedia, ClosedPeriod, OpeningHours, Review, WaitlistEntry, BarberLeave, Notification, NotificationPreference, PaymentCard
+from .models import BARBER_CHOICES, BarberCancellationLog, User, Barbershop, Barber, Service, Reservation, ClientMedia, ClosedPeriod, OpeningHours, Review, WaitlistEntry, BarberLeave, Notification, NotificationPreference, PaymentCard
 
 
 class UniquePhoneMixin:
@@ -73,7 +73,10 @@ class ReservationSerializer(serializers.ModelSerializer):
     client_phone = serializers.CharField(source='user.phone', read_only=True)
 
     def get_client_display_name(self, obj):
-        return 'Client supprimé' if obj.user.is_deleted else obj.user.username
+        user = obj.user
+        if user.is_deleted:
+            return 'Client supprimé'
+        return f'{user.first_name} {user.last_name}'.strip() or user.username
 
     def get_loyalty_points(self, obj):
         return reservation_points(obj)
@@ -134,6 +137,33 @@ class ReservationSerializer(serializers.ModelSerializer):
             'refund_amount', 'refunded_at', 'refund_confirmed_at',
             'cancelled_at', 'cancelled_by', 'cancellation_reason',
         ]
+
+
+class QuickReservationSerializer(serializers.Serializer):
+    first_name = serializers.CharField(max_length=150)
+    phone = serializers.CharField(max_length=40)
+    service_id = serializers.IntegerField()
+    date = serializers.DateField()
+    time = serializers.TimeField()
+    barber = serializers.ChoiceField(choices=BARBER_CHOICES, required=False)
+    # Rattacher le RDV au compte trouvé même si son prénom est différent.
+    confirm_existing = serializers.BooleanField(default=False)
+
+    def validate_time(self, value):
+        # L'unicité du créneau porte sur l'heure exacte.
+        return value.replace(second=0, microsecond=0)
+
+
+class ActivationLinkSerializer(serializers.Serializer):
+    email = serializers.EmailField(required=False, allow_blank=True, default='')
+
+
+class ActivateAccountSerializer(serializers.Serializer):
+    user_id = serializers.IntegerField()
+    token = serializers.CharField(max_length=100)
+    # Sert aussi de username, limité à 150 caractères.
+    email = serializers.EmailField(max_length=150)
+    password = serializers.CharField(max_length=128, trim_whitespace=False)
 
 
 class CancelReservationSerializer(serializers.Serializer):

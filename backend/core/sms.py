@@ -39,6 +39,27 @@ def send_sms_reminder(reservation) -> bool:
         return False
 
 
+def send_activation_sms(client_user, url) -> bool:
+    """Envoie le lien d'activation d'un compte walk-in. True si Twilio l'a accepté."""
+    if not (settings.TWILIO_ACCOUNT_SID and settings.TWILIO_AUTH_TOKEN and settings.TWILIO_PHONE_NUMBER):
+        logger.warning("[SMS] Twilio non configuré — lien d'activation non envoyé (client %s)", client_user.pk)
+        return False
+    if not client_user.phone_e164:
+        logger.warning("[SMS] Pas de numéro valide — lien d'activation non envoyé (client %s)", client_user.pk)
+        return False
+    try:
+        Client(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN).messages.create(
+            # Sans accents : un SMS accentué coûte environ deux fois plus cher.
+            body=f'WilloBarber : activez votre compte (points, historique), lien valable 7 jours : {url}',
+            from_=settings.TWILIO_PHONE_NUMBER,
+            to=client_user.phone_e164,
+        )
+        return True
+    except Exception:
+        logger.exception("[SMS] Échec envoi lien d'activation (client %s)", client_user.pk)
+        return False
+
+
 def send_reminders_for_tomorrow() -> dict:
     """Envoie les rappels SMS pour tous les RDV de demain. Utilisé par la commande
     manage.py send_reminders et par l'endpoint POST /api/reminders/send/."""
