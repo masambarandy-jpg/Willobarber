@@ -382,11 +382,16 @@ def test_page_activates_account_with_csrf_checks_on(walk_in_client):
     page = browser.get(url)
     assert page.status_code == 200
     assert 'Bonjour Lucas' in page.content.decode()
-    assert page['Referrer-Policy'] == 'no-referrer'
+    # 'no-referrer' donnerait « Origin: null » dans un vrai navigateur, donc un 403.
+    assert page['Referrer-Policy'] == 'same-origin'
     assert 'no-store' in page['Cache-Control']
     assert_still_walk_in(walk_in_client)
 
     form = {'email': 'lucas@example.com', 'password': PASSWORD, 'password2': PASSWORD}
+    assert browser.post(url, form).status_code == 403
+    assert_still_walk_in(walk_in_client)
+
+    form['csrfmiddlewaretoken'] = re.search(r'name="csrfmiddlewaretoken" value="(\w+)"', page.content.decode())[1]
     wrong = browser.post(url, {**form, 'password2': 'autre'})
     assert wrong.status_code == 400
     assert 'ne correspondent pas' in wrong.content.decode()

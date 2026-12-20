@@ -31,6 +31,7 @@
       <p>Activez votre compte pour retrouver vos points fidélité, votre historique et réserver plus vite.</p>
       {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
       <form method="post">
+        {% csrf_token %}
         <label for="email">Email</label>
         <input id="email" type="email" name="email" value="{{ email }}" autocomplete="email" maxlength="150" required>
         <label for="password">Mot de passe (8 caractères minimum)</label>

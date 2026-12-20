@@ -15,7 +15,6 @@ from django.urls import reverse
 from django.utils import timezone, translation
 from django.utils.crypto import constant_time_compare
 from django.views.decorators.cache import never_cache
-from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from rest_framework import status
 from rest_framework.exceptions import APIException
@@ -252,8 +251,6 @@ class ActivateAccountView(APIView):
         })
 
 
-# csrf_exempt : le token secret du lien autorise la requête, pas un cookie.
-@csrf_exempt
 @never_cache
 @require_http_methods(['GET', 'POST'])
 def activation_page(request):
@@ -282,6 +279,7 @@ def activation_page(request):
         context['error'] = e.detail['error']
         status_code = e.status_code
     response = render(request, 'activation.html', context, status=status_code)
-    # Le token est dans l'URL : ne pas le transmettre à un autre site.
-    response['Referrer-Policy'] = 'no-referrer'
+    # Le token est dans l'URL : ne pas le transmettre à un autre site. Pas
+    # 'no-referrer' : le navigateur enverrait « Origin: null », refusé par le CSRF.
+    response['Referrer-Policy'] = 'same-origin'
     return response
