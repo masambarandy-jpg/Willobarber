@@ -80,7 +80,7 @@ class VerifyEmailView(APIView):
         return Response({
             'verified': True,
             'user_id': user.id,
-            'message': 'Email vérifié. Tu peux maintenant te connecter.',
+            'message': 'Email vérifié. Vous pouvez maintenant vous connecter.',
         })
 
 

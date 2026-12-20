@@ -880,7 +880,7 @@ class RegisterView(APIView):
             user = serializer.save(account_status='pending_verification')
             send_verification_link(request, user)
             return Response({
-                'message': 'Vérifie ton email : un lien vient de t’être envoyé.',
+                'message': 'Vérifiez votre email : un lien vient de vous être envoyé.',
                 'email': user.email,
             }, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -902,7 +902,7 @@ class LoginView(APIView):
         if user and user.is_pending_verification():
             # Après authenticate() : seul quelqu'un qui connaît le mot de passe l'apprend.
             return Response({
-                'error': 'Vérifie ton email avant de te connecter.',
+                'error': 'Vérifiez votre email avant de vous connecter.',
                 'code': 'email_not_verified',
                 'email': user.email,
             }, status=status.HTTP_403_FORBIDDEN)
