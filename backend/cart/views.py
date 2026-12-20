@@ -18,7 +18,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from boutique.pricing import to_cents
-from core.views import _customer_payment_method, get_or_create_stripe_customer
+from core.views import _customer_payment_method, banned_client_response, get_or_create_stripe_customer
 
 from .availability import (
     checkout_deadline, hold_deadline, release_stale_holds, reservation_on_slot, slot_label, slot_problem,
@@ -67,6 +67,11 @@ class CartItemListView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        # Dès l'ajout : un client banni ne doit pas non plus bloquer de créneau.
+        refused = banned_client_response(request.user, 'Ajout au panier')
+        if refused:
+            return refused
+
         serializer = CartItemCreateSerializer(data=request.data)
         if not serializer.is_valid():
             errors = serializer.errors
@@ -133,6 +138,11 @@ class CheckoutView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        # Avant tout PaymentIntent : jamais de débit pour un RDV refusé.
+        refused = banned_client_response(request.user, 'Paiement du panier')
+        if refused:
+            return refused
+
         saved_card = None
         payment_method_id = request.data.get('payment_method_id')
         if payment_method_id:

@@ -66,6 +66,17 @@ class User(AbstractUser):
     stripe_customer_id = models.CharField(max_length=100, blank=True, null=True)
     # Nombre de RDV marqués no-show par le salon (cf. cancellations.py).
     no_show_count = models.IntegerField(default=0)
+    # Bannissement par un coiffeur : bloque la prise de RDV, sans rien supprimer.
+    # V1 : global, car WilloBarber n'a qu'un salon. En multi-salons, ces champs
+    # deviendraient une table (client, salon, motif, date, auteur).
+    # RGPD : le client n'est pas notifié et l'API ne lui montre pas le motif.
+    # S'il le demande, le salon (DPO) doit le lui communiquer par email.
+    is_banned = models.BooleanField(default=False)
+    ban_reason = models.TextField(blank=True, default='')
+    banned_at = models.DateTimeField(null=True, blank=True)
+    banned_by = models.ForeignKey(
+        'self', null=True, blank=True, on_delete=models.SET_NULL, related_name='bans_given',
+    )
 
     def __str__(self):
         return f"{self.username} ({self.role})"
@@ -169,6 +180,33 @@ class User(AbstractUser):
         self.activation_token = None
         self.activation_token_expires_at = None
         self.save(update_fields=['account_status', 'activation_token', 'activation_token_expires_at'])
+
+    def is_bannable(self):
+        return self.role == 'client' and not self.is_superuser
+
+    def ban(self, by_user, reason):
+        """Bannit le client. Sur un client déjà banni, met à jour motif, date et auteur.
+
+        Ne touche pas aux RDV existants : le coiffeur les gère comme il
+        l'entend via le flow d'annulation standard.
+        """
+        # Superuser : IsAdmin le laisse passer quel que soit son rôle.
+        if by_user.role not in ('barber', 'admin') and not by_user.is_superuser:
+            raise ValueError('Seul le salon peut bannir un client.')
+        if not self.is_bannable():
+            raise ValueError('Seul un client peut être banni.')
+        self.is_banned = True
+        self.ban_reason = reason
+        self.banned_at = timezone.now()
+        self.banned_by = by_user
+        self.save(update_fields=['is_banned', 'ban_reason', 'banned_at', 'banned_by'])
+
+    def unban(self):
+        self.is_banned = False
+        self.ban_reason = ''
+        self.banned_at = None
+        self.banned_by = None
+        self.save(update_fields=['is_banned', 'ban_reason', 'banned_at', 'banned_by'])
 
 
 class Barbershop(models.Model):

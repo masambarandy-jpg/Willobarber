@@ -93,6 +93,19 @@ def _get_or_create_client(first_name, phone, phone_e164, confirm_existing):
             existing_first_name=client.first_name,
             existing_last_name=client.last_name,
         )
+    if client.is_banned:
+        logger.warning("[BAN] RDV rapide refusé : client banni %s", client.pk)
+        # Réponse lue par le salon : le motif y figure, contrairement à
+        # banned_client_response (views.py).
+        raise WalkInError(
+            'user_banned',
+            f"Ce client est banni (raison : {client.ban_reason}). "
+            "Débannissez-le d'abord ou créez un autre client.",
+            status.HTTP_403_FORBIDDEN,
+            user_id=client.pk,
+            ban_reason=client.ban_reason,
+            banned_at=client.banned_at.isoformat() if client.banned_at else None,
+        )
     if client.is_deleted:
         # Supprimé par le salon (une suppression RGPD efface le numéro) : il revient.
         client.is_deleted = False
