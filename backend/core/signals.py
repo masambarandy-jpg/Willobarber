@@ -3,8 +3,12 @@ from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
 
 from . import sse, waitlist
-from .models import CANCELLED_STATUSES, Notification, Reservation, Review
+from .models import CANCELLED_STATUSES, SLOT_BLOCKING_STATUSES, Notification, Reservation, Review
 from .serializers import NotificationSerializer
+
+PENDING_PAYMENT = 'pending_payment'
+# Statuts d'une pré-réservation Willo une fois payée.
+WILLO_CONFIRMED_STATUSES = ('pending', 'confirmed')
 
 
 def reservation_payload(reservation):
@@ -45,14 +49,16 @@ def stash_old_reservation_status(sender, instance, **kwargs):
 
 
 def _sync_waitlist(instance, created):
-    active = instance.status in waitlist.ACTIVE_RESERVATION_STATUSES
+    # Une pré-réservation Willo occupe le créneau : sa création satisfait
+    # l'alerte du client, son annulation ou son expiration prévient les inscrits.
+    active = instance.status in SLOT_BLOCKING_STATUSES
     if created:
         if active:
             waitlist.slot_booked(instance)
         return
     old_status = getattr(instance, '_old_status', None)
     old_slot = getattr(instance, '_old_slot', None)
-    was_active = old_status in waitlist.ACTIVE_RESERVATION_STATUSES
+    was_active = old_status in SLOT_BLOCKING_STATUSES
     if was_active and not active and instance.status in CANCELLED_STATUSES:
         waitlist.notify_slot_freed(*old_slot)
     elif was_active and active and old_slot != (instance.barber, instance.date, instance.time):
@@ -60,26 +66,44 @@ def _sync_waitlist(instance, created):
         waitlist.slot_booked(instance)
 
 
+def _notify_new_reservation(payload, desc):
+    notification = Notification.objects.create(
+        type='rdv',
+        title='Nouveau rendez-vous',
+        desc=desc,
+        data=payload,
+    )
+    _publish_after_commit('new_reservation', {
+        **payload,
+        'notification': NotificationSerializer(notification).data,
+    })
+
+
 @receiver(post_save, sender=Reservation)
 def notify_on_reservation_change(sender, instance, created, **kwargs):
+    """Notifications et événements SSE du dashboard coiffeur.
+
+    Une pré-réservation Willo ('pending_payment') reste invisible côté coiffeur :
+    elle n'est pas encore payée et peut expirer, la notifier polluerait le
+    dashboard. Aucune notification ni SSE tant qu'elle est dans ce statut ;
+    la notification « Nouveau rendez-vous » part au passage à 'pending' ou
+    'confirmed' (paiement reçu), et une pré-réservation qui n'aboutit pas
+    (annulée, expirée) disparaît sans rien notifier.
+    """
     _sync_waitlist(instance, created)
+    old_status = None if created else getattr(instance, '_old_status', None)
+    if instance.status == PENDING_PAYMENT or (
+        old_status == PENDING_PAYMENT and instance.status not in WILLO_CONFIRMED_STATUSES
+    ):
+        return
+
     payload = reservation_payload(instance)
     desc = f"{payload['client_name']} · {payload['service_name']} · {payload['time']}"
 
-    if created:
-        notification = Notification.objects.create(
-            type='rdv',
-            title='Nouveau rendez-vous',
-            desc=desc,
-            data=payload,
-        )
-        _publish_after_commit('new_reservation', {
-            **payload,
-            'notification': NotificationSerializer(notification).data,
-        })
+    if created or old_status == PENDING_PAYMENT:
+        _notify_new_reservation(payload, desc)
         return
 
-    old_status = getattr(instance, '_old_status', None)
     if instance.status in CANCELLED_STATUSES and old_status not in CANCELLED_STATUSES:
         event = {'reservation_id': instance.id, 'barber_id': None}
         if instance.status == 'cancelled_client' or instance.cancelled_by == 'client':

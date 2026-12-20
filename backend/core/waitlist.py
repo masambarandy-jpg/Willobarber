@@ -18,7 +18,7 @@ from django.utils import timezone
 
 from . import sse
 from .emails import queue_waitlist_email
-from .models import Reservation, WaitlistEntry
+from .models import SLOT_BLOCKING_STATUSES, Reservation, WaitlistEntry
 from .recommendations import SALON_TZ, create_client_notification, salon_now
 
 WAITLIST_MAX_PER_SLOT = 5
@@ -39,7 +39,7 @@ def upcoming_entries(now=None):
 def active_slot_reservation(barber, day, at, lock=False):
     """RDV qui occupe le créneau, verrouillé si lock=True : sert de verrou
     commun à toutes les inscriptions concurrentes sur ce créneau."""
-    qs = Reservation.objects.filter(barber=barber, date=day, time=at, status__in=ACTIVE_RESERVATION_STATUSES)
+    qs = Reservation.objects.filter(barber=barber, date=day, time=at, status__in=SLOT_BLOCKING_STATUSES)
     if lock:
         qs = qs.select_for_update()
     return qs.first()

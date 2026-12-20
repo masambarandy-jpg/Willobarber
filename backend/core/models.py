@@ -280,10 +280,18 @@ CANCELLED_STATUSES = (
     'cancelled_no_show', 'cancelled_by_salon_refunded',
 )
 
+# Statuts qui occupent un créneau. 'pending_payment' (pré-réservation faite par
+# l'assistant Willo, paiement à venir) bloque le créneau comme un RDV actif,
+# mais n'est ni annulé ni une visite : il reste hors CANCELLED_STATUSES et hors
+# des listes 'pending'/'confirmed' utilisées pour les visites, la fidélité et
+# les annulations.
+SLOT_BLOCKING_STATUSES = ('pending', 'pending_payment', 'confirmed')
+
 
 class Reservation(models.Model):
     STATUS_CHOICES = [
         ('pending', 'En attente'),
+        ('pending_payment', 'En attente de paiement'),
         ('confirmed', 'Confirmé'),
         ('cancelled', 'Annulé'),
         ('cancelled_client', 'Annulé par le client'),
@@ -350,7 +358,7 @@ class Reservation(models.Model):
             # Un agenda par barbier : un seul RDV actif par barbier et par créneau.
             models.UniqueConstraint(
                 fields=['barber', 'date', 'time'],
-                condition=models.Q(status__in=['pending', 'confirmed']),
+                condition=models.Q(status__in=SLOT_BLOCKING_STATUSES),
                 name='unique_active_reservation_slot_per_barber',
             ),
         ]
@@ -622,3 +630,36 @@ class UserSession(models.Model):
 
     def __str__(self):
         return f"{self.user} — {self.device or 'Appareil inconnu'}"
+
+
+class WilloConversation(models.Model):
+    """Conversation entre un client et l'assistant Willo."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='willo_conversations')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at']
+
+    def __str__(self):
+        return f"Willo #{self.pk} — {self.user}"
+
+
+class WilloMessage(models.Model):
+    ROLE_CHOICES = [
+        ('user', 'Client'),
+        ('assistant', 'Willo'),
+    ]
+    conversation = models.ForeignKey(WilloConversation, on_delete=models.CASCADE, related_name='messages')
+    role = models.CharField(max_length=20, choices=ROLE_CHOICES)
+    content = models.TextField()
+    # Appels d'outils faits par le modèle pendant ce tour, et leurs résultats.
+    tool_calls = models.JSONField(default=list, blank=True)
+    tool_results = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at']
+
+    def __str__(self):
+        return f"{self.get_role_display()} — {self.content[:40]}"
