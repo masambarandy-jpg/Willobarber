@@ -10,6 +10,7 @@ import CoiffeurScreen from '@/components/coiffeur/CoiffeurScreen';
 import Avatar from '@/components/coiffeur/Avatar';
 import { DownloadIcon, UsersIcon, ListIcon, PersonIcon, CalendarIcon, ChevronDownIcon, BagIcon, ChevronRightIcon, QrIcon } from '@/components/coiffeur/Icons';
 import ClientScanModal from '@/components/coiffeur/ClientScanModal';
+import { API_BASE_URL } from '@/constants';
 import { CC, SERIF } from '@/components/coiffeur/theme';
 import { useIsTablet } from '@/components/coiffeur/useIsTablet';
 import { useCoiffeurNotifications } from '@/contexts/CoiffeurNotificationsContext';
@@ -34,7 +35,6 @@ type Period = 'jour' | 'semaine' | 'mois';
 const PERIODS: Period[] = ['jour', 'semaine', 'mois'];
 const PERIOD_LABELS: Record<Period, string> = { jour: 'Jour', semaine: 'Semaine', mois: 'Mois' };
 
-const API_BASE_URL = 'https://willobarber-production-6951.up.railway.app';
 const JOURS_SEMAINE = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
 const JOURS_SEMAINE_LONG = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 const MOIS_LABELS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sept', 'Oct', 'Nov', 'Déc'];
@@ -213,7 +213,6 @@ function useDashboardData() {
     let cancelled = false;
     (async () => {
       const t = await AsyncStorage.getItem('coiffeur_token');
-      console.log('TOKEN DASHBOARD:', t);
       if (!cancelled) setToken(t);
     })();
     return () => { cancelled = true; };
@@ -236,12 +235,12 @@ function useDashboardData() {
         // barbershops/, auth/*, appointments/check-client/, recommendations/, boutique/).
         // Le nombre de clients est donc dérivé des clients distincts dans /api/reservations/.
         const [resReservations, resServices] = await Promise.all([
-          fetch(`${API_BASE_URL}/api/reservations/`, { headers }),
-          fetch(`${API_BASE_URL}/api/services/`, { headers }),
+          fetch(`${API_BASE_URL}/reservations/`, { headers }),
+          fetch(`${API_BASE_URL}/services/`, { headers }),
         ]);
 
-        console.log('RESERVATIONS:', resReservations.status, await resReservations.clone().text());
-        console.log('SERVICES:', resServices.status, await resServices.clone().text());
+        console.log('RESERVATIONS:', resReservations.status);
+        console.log('SERVICES:', resServices.status);
 
         if (!resReservations.ok || !resServices.ok) {
           throw new Error('dashboard-fetch-failed');
@@ -485,7 +484,7 @@ function useProductStock() {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(`${API_BASE_URL}/api/boutique/produits/`);
+        const res = await fetch(`${API_BASE_URL}/boutique/produits/`);
         if (!res.ok) throw new Error(`products-fetch-failed-${res.status}`);
         const data: ApiProduct[] = await res.json();
         if (!cancelled) setProducts(data);
@@ -505,7 +504,7 @@ function useProductStock() {
 
     setUpdatingProductId(product.id);
     try {
-      const res = await fetch(`${API_BASE_URL}/api/boutique/produits/${product.id}/stock/`, {
+      const res = await fetch(`${API_BASE_URL}/boutique/produits/${product.id}/stock/`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ stock: nextStock }),
@@ -523,8 +522,8 @@ function useProductStock() {
   return { products, loadingProducts, updatingProductId, ajusterStock };
 }
 
-const EXPORT_PDF_URL = 'https://willobarber-production-6951.up.railway.app/api/export/pdf/';
-const EXPORT_EXCEL_URL = 'https://willobarber-production-6951.up.railway.app/api/export/excel/';
+const EXPORT_PDF_URL = `${API_BASE_URL}/export/pdf/`;
+const EXPORT_EXCEL_URL = `${API_BASE_URL}/export/excel/`;
 
 // Natif : le JWT doit partir dans le header de la requête de téléchargement
 // elle-même (WebBrowser ne peut pas y attacher de header), donc on télécharge

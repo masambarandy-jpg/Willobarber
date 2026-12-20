@@ -533,7 +533,7 @@ export default function BookScreen() {
         // apparaissent immédiatement sur l'onglet "Mon espace"
         refreshUser().catch(() => {});
       } catch (e: any) {
-        console.error('[RESERVATION] Erreur création après paiement Stripe:', e);
+        console.error('[RESERVATION] Erreur création après paiement Stripe:', e?.response?.status ?? e?.message);
 
         if (e?.response?.status === 409) {
           const message = e.response?.data?.error

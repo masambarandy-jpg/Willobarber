@@ -31,7 +31,7 @@ import * as Google from 'expo-auth-session/providers/google';
 import { authApi, TokenStorage } from '@/services/api';
 import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { Fonts } from '@/constants';
+import { API_BASE_URL, Fonts } from '@/constants';
 import { ForgotPasswordModal } from '@/components/ForgotPasswordModal';
 import { LegalModal, LegalModalType } from '@/components/LegalModal';
 
@@ -219,7 +219,7 @@ export function AuthModalProvider({ children }: { children: React.ReactNode }) {
     setGerantError('');
     try {
       const response = await fetch(
-        'https://willobarber-production-6951.up.railway.app/api/auth/login/',
+        `${API_BASE_URL}/auth/login/`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -271,7 +271,7 @@ export function AuthModalProvider({ children }: { children: React.ReactNode }) {
       await refreshUser();
       handleSuccess();
     } catch (error: any) {
-      console.log('Login error:', error?.response?.data || error?.message);
+      console.log('Login error:', error?.response?.status ?? error?.message);
       setError(t('authModal.errorGeneric'));
     } finally {
       setLoading(false);
@@ -308,7 +308,7 @@ export function AuthModalProvider({ children }: { children: React.ReactNode }) {
       await refreshUser();
       handleSuccess();
     } catch (err: any) {
-      console.log('Register error:', err?.response?.data || err?.message);
+      console.log('Register error:', err?.response?.status ?? err?.message);
       setRegisterError(t('authModal.errorGeneric'));
     } finally {
       setRegisterLoading(false);
@@ -345,7 +345,7 @@ export function AuthModalProvider({ children }: { children: React.ReactNode }) {
       await refreshUser();
       handleSuccess();
     } catch (err: any) {
-      console.log('OAuth login error:', err?.response?.data || err?.message);
+      console.log('OAuth login error:', err?.response?.status ?? err?.message);
       setError(t('authModal.errorGeneric'));
     } finally {
       setOauthLoading(null);

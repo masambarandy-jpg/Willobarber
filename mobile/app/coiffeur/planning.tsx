@@ -12,6 +12,7 @@ import {
   ScissorsIcon,
   UsersIcon,
 } from '@/components/coiffeur/Icons';
+import { API_BASE_URL } from '@/constants';
 import { CC, SERIF } from '@/components/coiffeur/theme';
 import { isCancelledStatus } from '@/utils/reservationTime';
 import { useIsTablet } from '@/components/coiffeur/useIsTablet';
@@ -22,7 +23,6 @@ import type { SlotWaitlistEntry } from '@/services/api';
 const HOUR_HEIGHT = 66;
 const START_HOUR = 11;
 const END_HOUR = 21;
-const API_BASE_URL = 'https://willobarber-production-6951.up.railway.app';
 
 type Barber = 'Willo' | 'Malik' | 'Idris';
 
@@ -375,7 +375,7 @@ export default function CoiffeurPlanningScreen() {
       const headers: Record<string, string> = {};
       if (token) headers.Authorization = `Bearer ${token}`;
 
-      const res = await fetch(`${API_BASE_URL}/api/checkin/${encodeURIComponent(uuid)}/`, {
+      const res = await fetch(`${API_BASE_URL}/checkin/${encodeURIComponent(uuid)}/`, {
         method: 'POST',
         headers,
       });
@@ -412,7 +412,6 @@ export default function CoiffeurPlanningScreen() {
     let cancelled = false;
     (async () => {
       const t = await AsyncStorage.getItem('coiffeur_token');
-      console.log('TOKEN PLANNING:', t);
       if (!cancelled) setToken(t);
     })();
     return () => { cancelled = true; };
@@ -428,13 +427,11 @@ export default function CoiffeurPlanningScreen() {
     const attemptFetch = async (): Promise<'ok' | 'empty' | 'error'> => {
       try {
         const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-        console.log('TOKEN PLANNING:', token);
 
-        const res = await fetch(`${API_BASE_URL}/api/reservations/`, { headers });
+        const res = await fetch(`${API_BASE_URL}/reservations/`, { headers });
         console.log('RESERVATIONS STATUS:', res.status);
 
         const raw = await res.json().catch(() => null);
-        console.log('RESERVATIONS DATA:', JSON.stringify(raw));
 
         if (!res.ok) return 'error';
 
@@ -512,7 +509,7 @@ export default function CoiffeurPlanningScreen() {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (token) headers.Authorization = `Bearer ${token}`;
 
-      const res = await fetch(`${API_BASE_URL}/api/reservations/${selectedRdv.id}/`, {
+      const res = await fetch(`${API_BASE_URL}/reservations/${selectedRdv.id}/`, {
         method: 'PATCH',
         headers,
         body: JSON.stringify({
@@ -536,7 +533,7 @@ export default function CoiffeurPlanningScreen() {
       // (endpoint SendGrid côté backend — voir send_final_invoice).
       let invoiceSent = false;
       try {
-        const invoiceRes = await fetch(`${API_BASE_URL}/api/reservations/${selectedRdv.id}/send-final-invoice/`, {
+        const invoiceRes = await fetch(`${API_BASE_URL}/reservations/${selectedRdv.id}/send-final-invoice/`, {
           method: 'POST',
           headers,
         });
@@ -579,7 +576,7 @@ export default function CoiffeurPlanningScreen() {
       const headers: Record<string, string> = {};
       if (token) headers.Authorization = `Bearer ${token}`;
 
-      const res = await fetch(`${API_BASE_URL}/api/reservations/${selectedRdv.id}/invoice/`, { headers });
+      const res = await fetch(`${API_BASE_URL}/reservations/${selectedRdv.id}/invoice/`, { headers });
       if (!res.ok) throw new Error(`invoice-download-failed-${res.status}`);
 
       const blob = await res.blob();
@@ -605,7 +602,7 @@ export default function CoiffeurPlanningScreen() {
 
     setSendingReminders(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/api/reminders/send/`, {
+      const res = await fetch(`${API_BASE_URL}/reminders/send/`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -624,7 +621,7 @@ export default function CoiffeurPlanningScreen() {
   const fetchClosedPeriods = async () => {
     setLoadingClosedPeriods(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/api/closed-periods/`);
+      const res = await fetch(`${API_BASE_URL}/closed-periods/`);
       if (!res.ok) throw new Error(`closed-periods-fetch-failed-${res.status}`);
       const data: ClosedPeriod[] = await res.json();
       setClosedPeriods(data);
@@ -638,7 +635,7 @@ export default function CoiffeurPlanningScreen() {
   const fetchBarberLeaves = async () => {
     setLoadingBarberLeaves(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/api/barber-leaves/`);
+      const res = await fetch(`${API_BASE_URL}/barber-leaves/`);
       if (!res.ok) throw new Error(`barber-leaves-fetch-failed-${res.status}`);
       const data: BarberLeave[] = await res.json();
       setBarberLeaves(data);
@@ -687,7 +684,7 @@ export default function CoiffeurPlanningScreen() {
             reason: congeReasonInput.trim(),
           };
 
-      const res = await fetch(`${API_BASE_URL}/api/${endpoint}/`, {
+      const res = await fetch(`${API_BASE_URL}/${endpoint}/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(body),
@@ -745,7 +742,7 @@ export default function CoiffeurPlanningScreen() {
     }
     setDeletingCongeId(id);
     try {
-      const res = await fetch(`${API_BASE_URL}/api/closed-periods/${id}/`, {
+      const res = await fetch(`${API_BASE_URL}/closed-periods/${id}/`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -770,7 +767,7 @@ export default function CoiffeurPlanningScreen() {
     }
     setDeletingBarberLeaveId(id);
     try {
-      const res = await fetch(`${API_BASE_URL}/api/barber-leaves/${id}/`, {
+      const res = await fetch(`${API_BASE_URL}/barber-leaves/${id}/`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });

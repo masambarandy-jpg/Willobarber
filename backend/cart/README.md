@@ -163,7 +163,7 @@ Paiement / 3DS dans l'app ──────────────────
 
 | Variable | Rôle |
 |---|---|
-| `EXPO_PUBLIC_API_URL` | URL de l'API, suffixe `/api` inclus. **Si elle n'est pas définie, l'app vise la production.** Elle est inscrite dans le bundle au moment du build : un `mobile/.env` qui pointe vers `localhost` ne doit pas être présent lors d'un build de prod |
+| `EXPO_PUBLIC_API_URL` | URL de l'API, suffixe `/api` inclus. **Si elle n'est pas définie, un build publié vise la production et le serveur de développement (`expo start`) vise `http://localhost:8000/api`.** Elle est inscrite dans le bundle au moment du build : un `mobile/.env` qui pointe vers `localhost` ne doit pas être présent lors d'un build de prod |
 
 La clé publique Stripe est en dur dans `mobile/constants/index.ts`
 (`STRIPE_PUBLISHABLE_KEY`, actuellement `pk_test_…`). Elle doit être du **même

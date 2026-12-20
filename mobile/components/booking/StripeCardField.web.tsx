@@ -136,8 +136,7 @@ const StripeCardFieldInner = forwardRef<StripeCardFieldHandle, StripeCardFieldPr
             throw e;
           }
 
-          console.log('CONFIRM RESULT:', JSON.stringify(result, null, 2));
-          console.log('CONFIRM ERROR:', result.error?.message, result.error?.code, result.error?.decline_code);
+          if (result.error) console.log('CONFIRM ERROR:', result.error.code, result.error.decline_code);
 
           const { paymentIntent, error } = result;
 
