@@ -4,14 +4,25 @@ from .loyalty import reservation_points
 from .models import BarberCancellationLog, User, Barbershop, Barber, Service, Reservation, ClientMedia, ClosedPeriod, OpeningHours, Review, WaitlistEntry, BarberLeave, Notification, NotificationPreference, PaymentCard
 
 
-class UserSerializer(serializers.ModelSerializer):
+class UniquePhoneMixin:
+    def validate_phone(self, value):
+        # L'app renvoie tout le profil à chaque modification : un numéro
+        # inchangé reste accepté, même pour un doublon historique.
+        if self.instance and value == self.instance.phone:
+            return value
+        if User.phone_is_taken(value, exclude_pk=self.instance.pk if self.instance else None):
+            raise serializers.ValidationError(User.PHONE_TAKEN_MESSAGE)
+        return value
+
+
+class UserSerializer(UniquePhoneMixin, serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ['id', 'username', 'email', 'first_name', 'last_name', 'role', 'phone', 'profile_picture', 'ai_recommendations', 'loyalty_points']
         read_only_fields = ['role', 'email', 'username', 'loyalty_points']
 
 
-class RegisterSerializer(serializers.ModelSerializer):
+class RegisterSerializer(UniquePhoneMixin, serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, min_length=8)
     password2 = serializers.CharField(write_only=True)
 

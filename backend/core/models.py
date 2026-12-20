@@ -1,8 +1,15 @@
+import hashlib
+import secrets
 import uuid
+from datetime import timedelta
 
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.contrib.auth.models import AbstractUser
 from django.conf import settings
+from django.utils import timezone
+
+from .phone import normalize_phone
 
 
 class User(AbstractUser):
@@ -19,9 +26,24 @@ class User(AbstractUser):
         ('inactif', 'Inactif'),
         ('a_risque', 'À risque'),
     ]
+    # Cycle de vie du compte, sans rapport avec le statut CRM ci-dessus.
+    ACCOUNT_STATUS_CHOICES = [
+        ('walk_in', 'Walk-in (compte léger)'),
+        ('active', 'Actif'),
+    ]
+    ACTIVATION_TOKEN_LIFETIME = timedelta(days=7)
+    PHONE_TAKEN_MESSAGE = 'Ce numéro est déjà utilisé par un autre compte.'
 
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='client')
     phone = models.CharField(max_length=20, blank=True, null=True)
+    # Forme canonique de phone, calculée par save() : sert à dédupliquer.
+    # NULL (jamais '') si le numéro est vide, invalide ou est un doublon
+    # historique (cf. migration 0044) : l'unicité ignore les NULL.
+    phone_e164 = models.CharField(max_length=16, unique=True, null=True, blank=True, editable=False)
+    account_status = models.CharField(max_length=20, choices=ACCOUNT_STATUS_CHOICES, default='active')
+    # SHA-256 du token : le token brut n'est jamais stocké.
+    activation_token = models.CharField(max_length=64, unique=True, null=True, blank=True, editable=False)
+    activation_token_expires_at = models.DateTimeField(null=True, blank=True, editable=False)
     profile_picture = models.URLField(max_length=500, blank=True, default='')
     ai_recommendations = models.BooleanField(default=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='nouveau')
@@ -44,6 +66,75 @@ class User(AbstractUser):
 
     def __str__(self):
         return f"{self.username} ({self.role})"
+
+    @classmethod
+    def from_db(cls, db, field_names, values):
+        user = super().from_db(db, field_names, values)
+        if 'phone' in user.__dict__:
+            user._saved_phone = user.phone
+        return user
+
+    def _phone_changed(self):
+        # Un téléphone inchangé n'est jamais recalculé : sinon un doublon
+        # historique (phone_e164 NULL) planterait à chaque save().
+        if 'phone' not in self.__dict__:  # champ différé (.only / .defer)
+            return False
+        return not hasattr(self, '_saved_phone') or self.phone != self._saved_phone
+
+    @classmethod
+    def phone_is_taken(cls, phone, exclude_pk=None):
+        phone_e164 = normalize_phone(phone)
+        return phone_e164 is not None and (
+            cls.objects.filter(phone_e164=phone_e164).exclude(pk=exclude_pk).exists()
+        )
+
+    def clean(self):
+        super().clean()
+        if self._phone_changed() and self.phone_is_taken(self.phone, exclude_pk=self.pk):
+            raise ValidationError(self.PHONE_TAKEN_MESSAGE)
+
+    def save(self, *args, **kwargs):
+        update_fields = kwargs.get('update_fields')
+        saves_phone = update_fields is None or 'phone' in update_fields
+        if saves_phone and self._phone_changed():
+            self.phone_e164 = normalize_phone(self.phone)
+            if update_fields is not None:
+                # Sans ça, effacer phone (suppression RGPD) laisserait le
+                # numéro normalisé en base.
+                kwargs['update_fields'] = {*update_fields, 'phone_e164'}
+        super().save(*args, **kwargs)
+        if saves_phone and 'phone' in self.__dict__:
+            self._saved_phone = self.phone
+
+    def is_walk_in(self):
+        return self.account_status == 'walk_in'
+
+    @staticmethod
+    def hash_activation_token(raw_token):
+        return hashlib.sha256(raw_token.encode()).hexdigest()
+
+    def generate_activation_token(self):
+        """Retourne le token brut, récupérable uniquement ici. Remplace le précédent."""
+        if not self.is_walk_in():
+            raise ValueError('Seul un compte walk-in peut être activé.')
+        raw_token = secrets.token_urlsafe(32)
+        self.activation_token = self.hash_activation_token(raw_token)
+        self.activation_token_expires_at = timezone.now() + self.ACTIVATION_TOKEN_LIFETIME
+        self.save(update_fields=['activation_token', 'activation_token_expires_at'])
+        return raw_token
+
+    def activate(self, password):
+        """Passe le compte à active. L'appelant doit avoir vérifié le token et
+        son expiration, ainsi que la robustesse du mot de passe."""
+        if not self.is_walk_in():
+            raise ValueError('Seul un compte walk-in peut être activé.')
+        self.set_password(password)
+        self.account_status = 'active'
+        self.activation_token = None
+        self.activation_token_expires_at = None
+        self.save(update_fields=[
+            'password', 'account_status', 'activation_token', 'activation_token_expires_at',
+        ])
 
 
 class Barbershop(models.Model):
