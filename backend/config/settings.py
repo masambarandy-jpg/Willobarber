@@ -191,6 +191,15 @@ STRIPE_WEBHOOK_SECRET = os.environ.get('STRIPE_WEBHOOK_SECRET')
 # Endpoint distinct /api/cart/webhook/ : Stripe lui attribue son propre secret de signature.
 STRIPE_CART_WEBHOOK_SECRET = os.environ.get('STRIPE_CART_WEBHOOK_SECRET')
 
+# ─── Assistant Willo (API Anthropic) ─────────────────────────────────────────
+# Sans clé, l'endpoint /api/willo/ répond 503 : le reste de l'app fonctionne.
+ANTHROPIC_API_KEY = os.environ.get('ANTHROPIC_API_KEY')
+WILLO_MODEL = os.environ.get('WILLO_MODEL', 'claude-haiku-4-5-20251001')
+WILLO_MAX_ITERATIONS = int(os.environ.get('WILLO_MAX_ITERATIONS', '5'))
+WILLO_MAX_MESSAGES_PER_HOUR = int(os.environ.get('WILLO_MAX_MESSAGES_PER_HOUR', '60'))
+# Pré-réservations non payées simultanées par client (chacune bloque un créneau).
+WILLO_MAX_PENDING_PER_USER = int(os.environ.get('WILLO_MAX_PENDING_PER_USER', '2'))
+
 # Client IDs Google OAuth (iOS, Android, Web — séparés par des virgules) :
 # audiences acceptées pour les id_token vérifiés par OAuthLoginView.
 GOOGLE_OAUTH_CLIENT_IDS = [

@@ -58,7 +58,7 @@ from .comments import client_name as client_display_name
 from .email_verification import send_verification_link
 from .loyalty import reservation_points
 from .models import (
-    BARBER_CHOICES, CANCELLED_STATUSES, DEFAULT_BARBER,
+    BARBER_CHOICES, CANCELLED_STATUSES, DEFAULT_BARBER, SLOT_BLOCKING_STATUSES,
     Barbershop, Barber, Service, Reservation, User, ClientMedia, ClosedPeriod, OpeningHours, Review,
     WaitlistEntry, BarberLeave, Notification, NotificationPreference, PaymentCard, UserSession,
 )
@@ -721,7 +721,7 @@ class ReservationViewSet(viewsets.ModelViewSet):
                 barber=request.data.get('barber') or DEFAULT_BARBER,
                 date=date,
                 time=time,
-                status__in=['pending', 'confirmed'],
+                status__in=SLOT_BLOCKING_STATUSES,
             ).exists()
 
             if conflict:

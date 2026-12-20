@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 from django.db.models import Q
 from django.utils import timezone
 
-from core.models import BarberLeave, ClosedPeriod, Reservation
+from core.models import SLOT_BLOCKING_STATUSES, BarberLeave, ClosedPeriod, Reservation
 from core.slots import slot_times_for
 
 from .models import Cart, CartItem
@@ -27,7 +27,6 @@ SALON_TZ = ZoneInfo('Europe/Brussels')  # comme core.recommendations.SALON_TZ
 HOLD_MINUTES = 15
 # Délai laissé au paiement avant qu'expire_carts n'interroge Stripe.
 CHECKOUT_MINUTES = 10
-ACTIVE_RESERVATION_STATUSES = ('pending', 'confirmed')
 
 
 def hold_deadline(now=None):
@@ -73,7 +72,7 @@ def release_stale_holds(barber, day, at, now=None):
 
 
 def reservation_on_slot(barber, day, at, lock=False):
-    qs = Reservation.objects.filter(barber=barber, date=day, time=at, status__in=ACTIVE_RESERVATION_STATUSES)
+    qs = Reservation.objects.filter(barber=barber, date=day, time=at, status__in=SLOT_BLOCKING_STATUSES)
     if lock:
         qs = qs.select_for_update()
     return qs.exists()

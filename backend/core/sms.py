@@ -66,7 +66,10 @@ def send_reminders_for_tomorrow() -> dict:
     from .models import CANCELLED_STATUSES, Reservation
 
     tomorrow = timezone.localdate() + timedelta(days=1)
-    reservations = Reservation.objects.filter(date=tomorrow).exclude(status__in=CANCELLED_STATUSES)
+    # Pré-réservation Willo non payée : pas de rappel tant qu'elle n'est pas confirmée.
+    reservations = Reservation.objects.filter(date=tomorrow).exclude(
+        status__in=(*CANCELLED_STATUSES, 'pending_payment'),
+    )
 
     sent = 0
     failed = 0
