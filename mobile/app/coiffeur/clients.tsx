@@ -5,10 +5,12 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { API_BASE_URL } from '@/constants';
-import { clientsApi } from '@/services/api';
-import type { ClientStatus, CoiffeurClient } from '@/types';
+import { clientsApi, CoiffeurApiError } from '@/services/api';
+import { useLanguage } from '@/contexts/LanguageContext';
+import type { ClientBanStatus, ClientStatus, CoiffeurClient } from '@/types';
 import CoiffeurScreen from '@/components/coiffeur/CoiffeurScreen';
 import Avatar from '@/components/coiffeur/Avatar';
+import { BanDialog, BannedBadge, ClientBanSection } from '@/components/coiffeur/ClientBan';
 import { EditIcon, MailIcon, PhoneIcon, PersonIcon, CloseIcon } from '@/components/coiffeur/Icons';
 import { CC, SERIF } from '@/components/coiffeur/theme';
 import { useIsTablet } from '@/components/coiffeur/useIsTablet';
@@ -41,6 +43,7 @@ type Client = {
   last: string;
   total: string;
   dateJoined: string;
+  ban: ClientBanStatus;
 };
 
 type ApiClient = CoiffeurClient;
@@ -75,6 +78,12 @@ const DEMO_ARCHIVED_CLIENTS: ArchivedClient[] = [
   { id: -3, name: 'Client supprimé', email: 'deleted_20260420100000_ahmed@willobarber.fr', phone: '', deletedAt: '2026-04-20T10:00:00Z', deletedByClient: true },
 ];
 
+const NOT_BANNED: ClientBanStatus = { is_banned: false, ban_reason: '', banned_at: null, banned_by_name: null };
+
+const banStatus = ({ is_banned, ban_reason, banned_at, banned_by_name }: ApiClient): ClientBanStatus => ({
+  is_banned, ban_reason, banned_at, banned_by_name,
+});
+
 function mapApiClient(c: ApiClient): Client {
   const firstName = (c.first_name ?? '').trim();
   const lastName = (c.last_name ?? '').trim();
@@ -92,6 +101,7 @@ function mapApiClient(c: ApiClient): Client {
     last: c.last_visit ? format(new Date(c.last_visit), 'd MMM', { locale: fr }) : '—',
     total: `${Math.round(c.total_spent)}€`,
     dateJoined: c.date_joined,
+    ban: banStatus(c),
   };
 }
 
@@ -125,6 +135,7 @@ function confirmer(title: string, message: string, confirmLabel: string): Promis
 
 export default function CoiffeurClientsScreen() {
   const isTablet = useIsTablet();
+  const { t } = useLanguage();
   // ?clientId=… : ouverture directe d'une fiche (« Voir l'historique complet »
   // depuis le scan QR du dashboard).
   const { clientId } = useLocalSearchParams<{ clientId?: string }>();
@@ -146,6 +157,8 @@ export default function CoiffeurClientsScreen() {
   const [selectedStatus, setSelectedStatus] = useState<ClientStatus>('nouveau');
   const [isSavingStatus, setIsSavingStatus] = useState(false);
   const [archivingId, setArchivingId] = useState<number | null>(null);
+  const [banDialogVisible, setBanDialogVisible] = useState(false);
+  const [isSavingBan, setIsSavingBan] = useState(false);
 
   const [archivedModalVisible, setArchivedModalVisible] = useState(false);
   const [archivedClients, setArchivedClients] = useState<ArchivedClient[]>(DEMO_ARCHIVED_CLIENTS);
@@ -323,6 +336,7 @@ export default function CoiffeurClientsScreen() {
       last: '—',
       total: '0€',
       dateJoined: new Date().toISOString(),
+      ban: NOT_BANNED,
     };
 
     setClients((prev) => [newClient, ...prev]);
@@ -411,6 +425,28 @@ export default function CoiffeurClientsScreen() {
     }
   };
 
+  const fermerBan = () => {
+    if (!isSavingBan) setBanDialogVisible(false);
+  };
+
+  const changerBan = async (action: () => Promise<ApiClient>, successMessage: string) => {
+    if (isSavingBan) return;
+    setIsSavingBan(true);
+    try {
+      const updated = await action();
+      const ban = banStatus(updated);
+      setClients((prev) => prev.map((c) => (c.id === updated.id ? { ...c, ban } : c)));
+      setClientEnEdition((prev) => (prev?.id === updated.id ? { ...prev, ban } : prev));
+      showToast(successMessage);
+    } catch (e) {
+      const code = e instanceof CoiffeurApiError ? e.data?.code : undefined;
+      showToast(t(code === 'no_relationship' ? 'coiffeur.ban.noRelationship' : 'coiffeur.ban.error'));
+    } finally {
+      setIsSavingBan(false);
+      setBanDialogVisible(false);
+    }
+  };
+
   const updateEditField = (key: 'name' | 'email' | 'phone', value: string) => {
     setEditForm((prev) => ({ ...prev, [key]: value }));
   };
@@ -469,6 +505,32 @@ export default function CoiffeurClientsScreen() {
         sharingId={sharingId}
       />
     </>
+  );
+
+  const banSection = clientEnEdition && (
+    <ClientBanSection
+      ban={clientEnEdition.ban}
+      busy={isSavingBan}
+      onBan={() => setBanDialogVisible(true)}
+      onUnban={() => changerBan(() => clientsApi.unban(clientEnEdition.id), t('coiffeur.ban.unbanned'))}
+    />
+  );
+
+  const banDialog = banDialogVisible && clientEnEdition && (
+    <BanDialog
+      clientName={clientEnEdition.name}
+      busy={isSavingBan}
+      onCancel={fermerBan}
+      onConfirm={(reason) => changerBan(() => clientsApi.ban(clientEnEdition.id, reason), t('coiffeur.ban.banned'))}
+    />
+  );
+
+  const toast = toastMessage && (
+    <View style={styles.toastContainer} pointerEvents="none">
+      <View style={styles.toast} testID="clients-toast">
+        <Text style={styles.toastText}>{toastMessage}</Text>
+      </View>
+    </View>
   );
 
   const editFields = (
@@ -596,9 +658,11 @@ export default function CoiffeurClientsScreen() {
             <View style={styles.clientTopRow}>
               <Avatar letter={c.letter} size={42} />
               <Text style={styles.clientName}>{c.name}</Text>
-              <View style={[styles.badge, badgeStyle(c.badge)]}>
-                <Text style={[styles.badgeText, badgeTextStyle(c.badge)]}>{badgeLabel(c.badge)}</Text>
-              </View>
+              {c.ban.is_banned ? <BannedBadge /> : (
+                <View style={[styles.badge, badgeStyle(c.badge)]}>
+                  <Text style={[styles.badgeText, badgeTextStyle(c.badge)]}>{badgeLabel(c.badge)}</Text>
+                </View>
+              )}
               <TouchableOpacity
                 style={styles.editBtn}
                 onPress={() => ouvrirStatut(c)}
@@ -677,6 +741,7 @@ export default function CoiffeurClientsScreen() {
                         {badgeLabel(clientEnEdition.badge)}
                       </Text>
                     </View>
+                    {clientEnEdition.ban.is_banned && <View style={[styles.detailBadge, { marginTop: 6 }]}><BannedBadge /></View>}
 
                     <View style={styles.detailDivider} />
 
@@ -719,6 +784,8 @@ export default function CoiffeurClientsScreen() {
                         <PhoneIcon size={18} color={CC.black} />
                       </TouchableOpacity>
                     </View>
+
+                    {banSection}
 
                     {mediaSection}
                   </>
@@ -842,7 +909,7 @@ export default function CoiffeurClientsScreen() {
         visible={detailModalVisible}
         transparent
         animationType="slide"
-        onRequestClose={() => setDetailModalVisible(false)}
+        onRequestClose={() => (banDialogVisible ? fermerBan() : setDetailModalVisible(false))}
       >
         <View style={styles.editOverlay}>
           <ScrollView style={[styles.editCard, { maxHeight: '85%' }]}>
@@ -857,6 +924,7 @@ export default function CoiffeurClientsScreen() {
                     {badgeLabel(clientEnEdition.badge)}
                   </Text>
                 </View>
+                {clientEnEdition.ban.is_banned && <View style={[styles.detailBadge, { marginTop: 6 }]}><BannedBadge /></View>}
 
                 <View style={styles.detailDivider} />
 
@@ -871,6 +939,8 @@ export default function CoiffeurClientsScreen() {
                   </View>
                 </View>
 
+                {banSection}
+
                 {mediaSection}
 
                 <TouchableOpacity
@@ -882,7 +952,13 @@ export default function CoiffeurClientsScreen() {
               </>
             )}
           </ScrollView>
+          {banDialog}
+          {toast}
         </View>
+      </Modal>
+
+      <Modal visible={isTablet && banDialogVisible} transparent animationType="fade" onRequestClose={fermerBan}>
+        {banDialog}
       </Modal>
 
       <Modal
@@ -962,13 +1038,8 @@ export default function CoiffeurClientsScreen() {
         </View>
       </Modal>
 
-      {toastMessage && (
-        <View style={styles.toastContainer} pointerEvents="none">
-          <View style={styles.toast}>
-            <Text style={styles.toastText}>{toastMessage}</Text>
-          </View>
-        </View>
-      )}
+      {/* Fiche ouverte (téléphone) : le toast est rendu dans son Modal, sinon caché derrière. */}
+      {!detailModalVisible && toast}
     </>
   );
 }

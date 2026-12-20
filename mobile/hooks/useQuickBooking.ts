@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { coiffeurBookingApi, CoiffeurApiError } from '@/services/api';
 import type { ActivationLinkResponse, QuickBookingResponse, QuickBookingSlot } from '@/types/reservation';
 
@@ -36,6 +37,7 @@ async function sendLinkTo(email: string, booking: QuickBookingResponse): Promise
 }
 
 export function useQuickBooking({ slot, onCreated, onSlotTaken, onError }: Options) {
+  const { t } = useLanguage();
   const [values, setValues] = useState<Values>({ firstName: '', phone: '', email: '', serviceId: null });
   const [errors, setErrors] = useState<Partial<Record<QuickBookingField, string>>>({});
   // Prénom du client déjà enregistré sous ce numéro : non null = étape de confirmation.
@@ -75,6 +77,9 @@ export function useQuickBooking({ slot, onCreated, onSlotTaken, onError }: Optio
         break;
       case 'staff_phone':
         onError('Ce numéro appartient à un membre du salon');
+        break;
+      case 'user_banned':
+        onError(t('coiffeur.ban.bookingRefused').replace('{reason}', () => data?.ban_reason ?? ''));
         break;
       default:
         onError(data?.error ?? "Réponse du serveur non reçue. Vérifiez le planning avant de réessayer.");

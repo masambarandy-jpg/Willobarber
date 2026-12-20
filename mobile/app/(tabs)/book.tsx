@@ -480,7 +480,9 @@ export default function BookScreen() {
         paymentIntentId = await step4Ref.current?.pay();
       } catch (e: any) {
         setIsPaying(false);
-        const message = e?.message || t('step4.cardIncomplete');
+        const message = e?.response?.data?.code === 'user_banned'
+          ? t('book.userBanned')
+          : e?.message || t('step4.cardIncomplete');
         if (Platform.OS === 'web') {
           window.alert(message);
         } else {
@@ -546,6 +548,13 @@ export default function BookScreen() {
           setBooking(prev => ({ ...prev, time: null }));
           setStep(3);
           step3Ref.current?.refresh();
+          return;
+        }
+
+        // Après un paiement, garder le message ci-dessous : il y a un débit à régler.
+        if (e?.response?.data?.code === 'user_banned' && !paymentIntentId) {
+          if (Platform.OS === 'web') window.alert(t('book.userBanned'));
+          else Alert.alert(t('common.error'), t('book.userBanned'));
           return;
         }
 
