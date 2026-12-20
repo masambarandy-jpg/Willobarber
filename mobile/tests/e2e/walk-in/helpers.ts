@@ -5,7 +5,7 @@ export const WILLO = { username: 'willo', password: 'Willo-E2E-2026' };
 
 export type E2eUser = {
   id: number; username: string; email: string; first_name: string; phone_e164: string | null;
-  account_status: 'walk_in' | 'active'; has_activation_token: boolean; loyalty_points: number;
+  account_status: 'walk_in' | 'pending_verification' | 'active'; has_activation_token: boolean; loyalty_points: number;
 };
 export type E2eReservation = {
   id: number; user_id: number; service: string; barber: string; date: string; time: string; status: string;

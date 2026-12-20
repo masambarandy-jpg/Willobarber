@@ -12,7 +12,8 @@ import {
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useAuth } from '@/hooks/useAuth';
+import { useAuthModal } from '@/contexts/AuthModalContext';
+import { authApi } from '@/services/api';
 import { Fonts } from '@/constants';
 import { LegalModal, LegalModalType } from '@/components/LegalModal';
 import { goBackOr } from '@/services/navigation';
@@ -22,7 +23,6 @@ const { height: SCREEN_H } = Dimensions.get('window');
 interface FormErrors {
   first_name?: string;
   last_name?: string;
-  username?: string;
   email?: string;
   password?: string;
   password2?: string;
@@ -76,11 +76,10 @@ function FieldInput({
 }
 
 export default function RegisterScreen() {
-  const { register } = useAuth();
+  const { showVerifyEmail } = useAuthModal();
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
@@ -94,7 +93,6 @@ export default function RegisterScreen() {
     const e: FormErrors = {};
     if (!firstName.trim()) e.first_name = 'Prénom requis';
     if (!lastName.trim()) e.last_name = 'Nom requis';
-    if (!username.trim()) e.username = "Nom d'utilisateur requis";
     if (!email.trim()) e.email = 'Email requis';
     if (!password) e.password = 'Mot de passe requis (min. 8 caractères)';
     else if (password.length < 8) e.password = 'Min. 8 caractères';
@@ -109,23 +107,25 @@ export default function RegisterScreen() {
     setLoading(true);
     setErrors({});
     try {
-      await register({
+      const pending = await authApi.register({
         first_name: firstName.trim(),
         last_name: lastName.trim(),
-        username: username.trim(),
+        // La connexion se fait par email : il sert d'identifiant.
+        username: email.trim(),
         email: email.trim(),
         phone: phone.trim() || undefined,
         password,
         password2,
       });
+      showVerifyEmail(pending.email);
     } catch (err: unknown) {
       const data = (err as { response?: { data?: Record<string, string[]> } })?.response?.data;
       if (data) {
         const mapped: FormErrors = {};
         if (data.first_name) mapped.first_name = data.first_name[0];
         if (data.last_name) mapped.last_name = data.last_name[0];
-        if (data.username) mapped.username = data.username[0];
-        if (data.email) mapped.email = data.email[0];
+        const emailError = data.email ?? data.username;
+        if (emailError) mapped.email = emailError[0];
         if (data.password) mapped.password = data.password[0];
         if (data.non_field_errors) mapped.general = data.non_field_errors[0];
         setErrors(mapped);
@@ -185,9 +185,6 @@ export default function RegisterScreen() {
               <FieldInput value={lastName} onChangeText={setLastName} placeholder="Dupont" autoCapitalize="words" error={errors.last_name} returnKeyType="next" />
             </View>
           </View>
-
-          <FieldLabel label="Nom d'utilisateur" />
-          <FieldInput value={username} onChangeText={setUsername} placeholder="jean.dupont" error={errors.username} returnKeyType="next" />
 
           <FieldLabel label="Adresse email" />
           <FieldInput value={email} onChangeText={setEmail} placeholder="jean@email.com" keyboardType="email-address" error={errors.email} returnKeyType="next" />

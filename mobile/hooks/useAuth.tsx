@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { authApi, onSessionExpired, TokenStorage } from '@/services/api';
-import type { LoginPayload, RegisterPayload, User } from '@/types';
+import type { LoginPayload, User } from '@/types';
 
 interface AuthState {
   user: User | null;
@@ -10,7 +10,6 @@ interface AuthState {
 
 interface AuthContextValue extends AuthState {
   login: (payload: LoginPayload) => Promise<void>;
-  register: (payload: RegisterPayload) => Promise<void>;
   logout: () => Promise<void>;
   deleteAccount: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -59,12 +58,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setState({ user, isAuthenticated: true, isLoading: false });
   }, []);
 
-  const register = useCallback(async (payload: RegisterPayload) => {
-    const { access, refresh, user } = await authApi.register(payload);
-    await TokenStorage.save(access, refresh);
-    setState({ user, isAuthenticated: true, isLoading: false });
-  }, []);
-
   const logout = useCallback(async () => {
     try {
       const refresh = await TokenStorage.getRefresh();
@@ -88,7 +81,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ ...state, login, register, logout, deleteAccount, refreshUser }}>
+    <AuthContext.Provider value={{ ...state, login, logout, deleteAccount, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

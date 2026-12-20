@@ -29,6 +29,12 @@ export interface AuthResponse {
   user: User;
 }
 
+// Pas de JWT : le compte attend la vérification de son email.
+export interface RegisterResponse {
+  message: string;
+  email: string;
+}
+
 export interface LoginPayload {
   username: string;
   password: string;

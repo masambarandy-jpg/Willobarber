@@ -488,6 +488,15 @@ const fr = {
   'authModal.errorInvalid': 'Veuillez saisir un email ou un numéro de téléphone valide.',
   'authModal.errorNotFound': 'Aucun compte trouvé pour cet email ou ce numéro.',
   'authModal.errorGeneric': 'Connexion impossible. Vérifiez votre connexion et réessayez.',
+  'authModal.errorEmailTaken': "Cet email est déjà utilisé. Connectez-vous ou réinitialisez votre mot de passe.",
+  'verifyEmail.title': "Vérifiez votre email",
+  'verifyEmail.linkSent': "Un lien vous a été envoyé à :",
+  'verifyEmail.loginRefused': "Vérifiez votre email avant de vous connecter. Un lien vous a été envoyé à :",
+  'verifyEmail.instructions': "Ouvrez-le et saisissez le mot de passe choisi à l'inscription. Le lien est valable 24 heures. Pensez à regarder dans vos spams.",
+  'verifyEmail.resent': "Nouveau lien envoyé. Les liens précédents ne fonctionnent plus.",
+  'verifyEmail.resendError': "Envoi impossible. Réessayez dans un instant.",
+  'verifyEmail.resend': "Renvoyer le lien",
+  'verifyEmail.backToLogin': "Email vérifié ? Se connecter",
 
   // ── Booking wizard shared ────────────────────────────────────────────────
   'booking.kicker': 'RÉSERVATION',
@@ -1211,6 +1220,15 @@ const nl: Record<TranslationKey, string> = {
   'authModal.errorInvalid': 'Voer een geldig e-mailadres of telefoonnummer in.',
   'authModal.errorNotFound': 'Geen account gevonden voor dit e-mailadres of nummer.',
   'authModal.errorGeneric': 'Inloggen mislukt. Controleer uw verbinding en probeer opnieuw.',
+  'authModal.errorEmailTaken': "Dit e-mailadres is al in gebruik. Log in of stel uw wachtwoord opnieuw in.",
+  'verifyEmail.title': "Bevestig uw e-mailadres",
+  'verifyEmail.linkSent': "Er is een link verstuurd naar:",
+  'verifyEmail.loginRefused': "Bevestig uw e-mailadres voordat u inlogt. Er is een link verstuurd naar:",
+  'verifyEmail.instructions': "Open de link en voer het wachtwoord in dat u bij de registratie koos. De link is 24 uur geldig. Kijk ook in uw spam.",
+  'verifyEmail.resent': "Nieuwe link verstuurd. Eerdere links werken niet meer.",
+  'verifyEmail.resendError': "Versturen mislukt. Probeer het zo opnieuw.",
+  'verifyEmail.resend': "Link opnieuw versturen",
+  'verifyEmail.backToLogin': "E-mail bevestigd? Inloggen",
 
   // ── Booking wizard shared ────────────────────────────────────────────────
   'booking.kicker': 'RESERVERING',
@@ -1932,6 +1950,15 @@ const en: Record<TranslationKey, string> = {
   'authModal.errorInvalid': 'Please enter a valid email or phone number.',
   'authModal.errorNotFound': 'No account found for this email or number.',
   'authModal.errorGeneric': 'Unable to log in. Check your connection and try again.',
+  'authModal.errorEmailTaken': "This email is already in use. Log in or reset your password.",
+  'verifyEmail.title': "Verify your email",
+  'verifyEmail.linkSent': "A link was sent to:",
+  'verifyEmail.loginRefused': "Verify your email before logging in. A link was sent to:",
+  'verifyEmail.instructions': "Open it and enter the password you chose when signing up. The link is valid for 24 hours. Check your spam folder too.",
+  'verifyEmail.resent': "New link sent. Previous links no longer work.",
+  'verifyEmail.resendError': "Could not send the link. Try again in a moment.",
+  'verifyEmail.resend': "Resend the link",
+  'verifyEmail.backToLogin': "Email verified? Log in",
 
   // ── Booking wizard shared ────────────────────────────────────────────────
   'booking.kicker': 'BOOKING',
