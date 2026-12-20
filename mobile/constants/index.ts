@@ -3,7 +3,7 @@ export * from './Fonts';
 export * from './Typography';
 export * from './Spacing';
 
-const PRODUCTION_API_URL = 'https://willobarber-production-6951.up.railway.app/api';
+const PRODUCTION_API_URL = 'https://willobarber-production.up.railway.app/api';
 
 // Seule définition de l'URL de l'API (suffixe /api inclus) : ne pas la réécrire
 // ailleurs. Sans EXPO_PUBLIC_API_URL (voir .env.example), le développement vise un
