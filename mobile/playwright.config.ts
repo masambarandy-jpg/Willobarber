@@ -2,6 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests/e2e',
+  // Vrai backend local : npm run test:e2e:walk-in (playwright.walk-in.config.ts).
+  testIgnore: '**/walk-in/**',
   timeout: 60_000,
   fullyParallel: false,
   retries: 0,

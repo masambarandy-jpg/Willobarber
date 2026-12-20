@@ -1,17 +1,28 @@
 from django.utils import timezone
 from rest_framework import serializers
 from .loyalty import reservation_points
-from .models import BarberCancellationLog, User, Barbershop, Barber, Service, Reservation, ClientMedia, ClosedPeriod, OpeningHours, Review, WaitlistEntry, BarberLeave, Notification, NotificationPreference, PaymentCard
+from .models import BARBER_CHOICES, BarberCancellationLog, User, Barbershop, Barber, Service, Reservation, ClientMedia, ClosedPeriod, OpeningHours, Review, WaitlistEntry, BarberLeave, Notification, NotificationPreference, PaymentCard
 
 
-class UserSerializer(serializers.ModelSerializer):
+class UniquePhoneMixin:
+    def validate_phone(self, value):
+        # L'app renvoie tout le profil à chaque modification : un numéro
+        # inchangé reste accepté, même pour un doublon historique.
+        if self.instance and value == self.instance.phone:
+            return value
+        if User.phone_is_taken(value, exclude_pk=self.instance.pk if self.instance else None):
+            raise serializers.ValidationError(User.PHONE_TAKEN_MESSAGE)
+        return value
+
+
+class UserSerializer(UniquePhoneMixin, serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ['id', 'username', 'email', 'first_name', 'last_name', 'role', 'phone', 'profile_picture', 'ai_recommendations', 'loyalty_points']
         read_only_fields = ['role', 'email', 'username', 'loyalty_points']
 
 
-class RegisterSerializer(serializers.ModelSerializer):
+class RegisterSerializer(UniquePhoneMixin, serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, min_length=8)
     password2 = serializers.CharField(write_only=True)
 
@@ -62,7 +73,10 @@ class ReservationSerializer(serializers.ModelSerializer):
     client_phone = serializers.CharField(source='user.phone', read_only=True)
 
     def get_client_display_name(self, obj):
-        return 'Client supprimé' if obj.user.is_deleted else obj.user.username
+        user = obj.user
+        if user.is_deleted:
+            return 'Client supprimé'
+        return f'{user.first_name} {user.last_name}'.strip() or user.username
 
     def get_loyalty_points(self, obj):
         return reservation_points(obj)
@@ -123,6 +137,33 @@ class ReservationSerializer(serializers.ModelSerializer):
             'refund_amount', 'refunded_at', 'refund_confirmed_at',
             'cancelled_at', 'cancelled_by', 'cancellation_reason',
         ]
+
+
+class QuickReservationSerializer(serializers.Serializer):
+    first_name = serializers.CharField(max_length=150)
+    phone = serializers.CharField(max_length=40)
+    service_id = serializers.IntegerField()
+    date = serializers.DateField()
+    time = serializers.TimeField()
+    barber = serializers.ChoiceField(choices=BARBER_CHOICES, required=False)
+    # Rattacher le RDV au compte trouvé même si son prénom est différent.
+    confirm_existing = serializers.BooleanField(default=False)
+
+    def validate_time(self, value):
+        # L'unicité du créneau porte sur l'heure exacte.
+        return value.replace(second=0, microsecond=0)
+
+
+class ActivationLinkSerializer(serializers.Serializer):
+    email = serializers.EmailField(required=False, allow_blank=True, default='')
+
+
+class ActivateAccountSerializer(serializers.Serializer):
+    user_id = serializers.IntegerField()
+    token = serializers.CharField(max_length=100)
+    # Sert aussi de username, limité à 150 caractères.
+    email = serializers.EmailField(max_length=150)
+    password = serializers.CharField(max_length=128, trim_whitespace=False)
 
 
 class CancelReservationSerializer(serializers.Serializer):

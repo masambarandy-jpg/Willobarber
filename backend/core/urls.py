@@ -1,7 +1,7 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView
-from . import sse, views
+from . import sse, views, walk_in
 from .views import (
     BarbershopViewSet, BarberViewSet, ServiceViewSet, ReservationViewSet, ClosedPeriodViewSet,
     BarberLeaveViewSet, NotificationViewSet, ClientNotificationViewSet,
@@ -34,6 +34,8 @@ urlpatterns = [
     path('waitlist/mine/', views.waitlist_mine, name='waitlist-mine'),
     path('waitlist/for-slot/', views.waitlist_for_slot, name='waitlist-for-slot'),
     path('waitlist/<int:pk>/', views.waitlist_delete, name='waitlist-delete'),
+    # Avant le router : sinon 'quick-create' serait pris pour un pk de /reservations/<pk>/.
+    path('reservations/quick-create/', walk_in.QuickReservationView.as_view(), name='reservation-quick-create'),
     path('', include(router.urls)),
     path('auth/register/', views.RegisterView.as_view(), name='register'),
     path('auth/login/', views.LoginView.as_view(), name='login'),
@@ -51,6 +53,8 @@ urlpatterns = [
         views.password_reset_confirm_page,
         name='password-reset-confirm-page',
     ),
+    path('auth/activate/', walk_in.ActivateAccountView.as_view(), name='activate-account'),
+    path('auth/activate/page/', walk_in.activation_page, name='activation-page'),
     path('auth/oauth-login/', views.OAuthLoginView.as_view(), name='oauth-login'),
     path('auth/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('appointments/check-client/', views.CheckClientView.as_view(), name='check-client'),
@@ -70,6 +74,11 @@ urlpatterns = [
     path('clients/<int:pk>/restore/', views.restore_client, name='client-restore'),
     path('clients/<int:pk>/archive/', views.archive_client, name='client-archive'),
     path('clients/<int:pk>/unarchive/', views.unarchive_client, name='client-unarchive'),
+    path(
+        'clients/<int:pk>/send-activation-link/',
+        walk_in.SendActivationLinkView.as_view(),
+        name='client-send-activation-link',
+    ),
     path('clients/<int:pk>/status/', views.update_client_status, name='client-status'),
     path('clients/<int:pk>/', views.delete_client, name='client-delete'),
     path('reminders/send/', views.send_reminders, name='reminders-send'),

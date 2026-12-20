@@ -297,6 +297,24 @@ def queue_waitlist_email(entry, cta_url):
     ).start())
 
 
+def render_activation_email(client, url):
+    """(sujet, html) : lien d'activation d'un compte walk-in."""
+    subject = 'Activez votre compte WilloBarber'
+    return subject, _render_layout(
+        subject,
+        kicker='VOTRE COMPTE',
+        title='Activez votre compte.',
+        first_name=escape(client.first_name),
+        intro='Merci de votre visite ! Choisissez un mot de passe pour retrouver votre compte dans l’app.',
+        rows=[_row('Points fidélité', client.loyalty_points), _row('Historique', 'Toutes vos coupes'),
+              _row('Réservation', 'En quelques secondes')],
+        note=f'Ce lien est personnel et valable {client.ACTIVATION_TOKEN_LIFETIME.days} jours.',
+        cta_label='Activer mon compte',
+        cta_url=url,
+        policy="Si vous n'êtes pas venu chez WilloBarber, ignorez cet email.",
+    )
+
+
 def send_html_email(to_email, subject, html):
     """Envoi SendGrid. Lève une exception si SendGrid refuse (clé absente,
     expéditeur non vérifié → 403, etc.)."""

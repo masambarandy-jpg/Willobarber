@@ -27,7 +27,14 @@ import type {
   BoutiqueOrderStatus,
   BarberName,
 } from '@/types';
-import type { CancelByBarberRequest, CancelResponse } from '@/types/reservation';
+import type {
+  ActivationLinkResponse,
+  CancelByBarberRequest,
+  CancelResponse,
+  QuickBookingRequest,
+  QuickBookingResponse,
+  WalkInErrorBody,
+} from '@/types/reservation';
 import type {
   AddBookingCartItemPayload,
   AddBookingCartItemResponse,
@@ -499,7 +506,7 @@ export const boutiqueApi = {
 // factices, onglet Commandes en erreur, SSE refusé).
 
 export class CoiffeurApiError extends Error {
-  constructor(public status: number) {
+  constructor(public status: number, public data: WalkInErrorBody | null = null) {
     super(`HTTP ${status}`);
   }
 }
@@ -558,7 +565,7 @@ export async function coiffeurAuthFetch(path: string, init: RequestInit = {}): P
 
 async function coiffeurFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await coiffeurAuthFetch(path, init);
-  if (!res.ok) throw new CoiffeurApiError(res.status);
+  if (!res.ok) throw new CoiffeurApiError(res.status, await res.json().catch(() => null));
   return res.json() as Promise<T>;
 }
 
@@ -604,6 +611,26 @@ export const coiffeurWaitlistApi = {
 
 export const coiffeurTeamApi = {
   weekAvailability: () => coiffeurFetch<WeekAvailability>('/barbers/availability/'),
+};
+
+// RDV rapide depuis le planning. Erreurs : CoiffeurApiError dont data.code vaut
+// 'slot_taken', 'name_mismatch', 'invalid_phone', 'staff_phone'…
+export const coiffeurBookingApi = {
+  daySlots: (barber: BarberName, date: string) =>
+    coiffeurFetch<AvailableSlotsResponse>(`/slots/available/?barber=${barber}&date=${date}`),
+
+  quickCreate: (payload: QuickBookingRequest) =>
+    coiffeurFetch<QuickBookingResponse>('/reservations/quick-create/', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // Avec email : envoi à cette adresse. Sans : SMS au numéro du client.
+  sendActivationLink: (clientId: number, email = '') =>
+    coiffeurFetch<ActivationLinkResponse>(`/clients/${clientId}/send-activation-link/`, {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
 };
 
 export const coiffeurReservationsApi = {
