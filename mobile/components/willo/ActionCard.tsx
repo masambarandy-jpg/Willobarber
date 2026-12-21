@@ -7,13 +7,13 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Language } from '@/i18n/translations';
 import { reservationsApi } from '@/services/api';
-import type { WilloAction } from '@/services/willo';
+import type { WilloReservationCreatedAction } from '@/services/willo';
 import type { Reservation } from '@/types';
 
 const DATE_LOCALES = { fr, nl: nlBE, en: enGB } as const;
 
 type Props = {
-  action: WilloAction;
+  action: WilloReservationCreatedAction;
   /** Payé depuis cette carte : affiché tout de suite, sans attendre le webhook Stripe. */
   paid?: boolean;
   onPayDeposit: (reservation: Reservation) => void;

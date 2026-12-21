@@ -44,7 +44,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "WilloBarber utilise l'appareil photo pour scanner le QR code de réservation de vos clients.",
+          "cameraPermission": "WilloBarber utilise l'appareil photo pour scanner les QR codes de réservation et pour l'analyse morphologique dans le chat Willo.",
           "recordAudioAndroid": false
         }
       ],
@@ -53,6 +53,13 @@
         {
           "photosPermission": "WilloBarber a besoin d'accéder à vos photos pour sauvegarder vos coupes téléchargées.",
           "savePhotosPermission": "WilloBarber a besoin d'enregistrer vos photos et vidéos dans votre galerie."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "WilloBarber utilise l'appareil photo pour analyser votre morphologie et vous proposer des coupes adaptées.",
+          "photosPermission": "WilloBarber a besoin d'accéder à vos photos pour analyser votre morphologie et vous proposer des coupes adaptées."
         }
       ]
     ],

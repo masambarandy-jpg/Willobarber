@@ -788,6 +788,19 @@ const fr = {
   'willo.payment.cancelled': "Paiement annulé. Votre créneau n'est pas encore confirmé.",
   'willo.payment.failed': "Le paiement n'a pas abouti. Veuillez réessayer.",
   'willo.payment.expired': "Cette réservation a expiré. Demandez un nouveau créneau à Willo.",
+  'willo.vision.camera.button': "Analyser une photo",
+  'willo.vision.sheet.title': "Photo pour analyse",
+  'willo.vision.sheet.camera': "Prendre une photo",
+  'willo.vision.sheet.library': "Choisir dans la galerie",
+  'willo.vision.sheet.cancel': "Annuler",
+  'willo.vision.permission.title': "Permission requise",
+  'willo.vision.permission.message': "Autorisez l'accès à l'appareil photo ou à vos photos depuis les réglages de votre téléphone pour utiliser cette fonction.",
+  'willo.vision.kicker': "Analyse morphologique",
+  'willo.vision.summary': "Visage {face} · cheveux {hair} ({density})",
+  'willo.vision.recos.title': "Coupes suggérées",
+  'willo.vision.recos.choose': "Choisir {name}",
+  'willo.vision.recos.chooseShort': "Choisir cette coupe",
+  'willo.vision.recos.chatPrompt': "Je voudrais {name}, pouvez-vous me proposer un créneau ?",
 } as const;
 
 export type TranslationKey = keyof typeof fr;
@@ -1570,6 +1583,19 @@ const nl: Record<TranslationKey, string> = {
   'willo.payment.cancelled': "Betaling geannuleerd. Uw tijdslot is nog niet bevestigd.",
   'willo.payment.failed': "De betaling is niet gelukt. Probeer het opnieuw.",
   'willo.payment.expired': "Deze reservering is verlopen. Vraag Willo om een nieuw tijdslot.",
+  'willo.vision.camera.button': "Een foto analyseren",
+  'willo.vision.sheet.title': "Foto voor analyse",
+  'willo.vision.sheet.camera': "Een foto maken",
+  'willo.vision.sheet.library': "Uit de galerij kiezen",
+  'willo.vision.sheet.cancel': "Annuleren",
+  'willo.vision.permission.title': "Toestemming vereist",
+  'willo.vision.permission.message': "Sta toegang tot de camera of uw foto's toe via de instellingen van uw telefoon om deze functie te gebruiken.",
+  'willo.vision.kicker': "Morfologische analyse",
+  'willo.vision.summary': "Gezicht {face} · haar {hair} ({density})",
+  'willo.vision.recos.title': "Voorgestelde kapsels",
+  'willo.vision.recos.choose': "{name} kiezen",
+  'willo.vision.recos.chooseShort': "Deze stijl kiezen",
+  'willo.vision.recos.chatPrompt': "Ik zou graag {name} willen, heeft u een vrij tijdslot?",
 };
 
 const en: Record<TranslationKey, string> = {
@@ -2350,6 +2376,19 @@ const en: Record<TranslationKey, string> = {
   'willo.payment.cancelled': "Payment cancelled. Your slot is not confirmed yet.",
   'willo.payment.failed': "The payment did not go through. Please try again.",
   'willo.payment.expired': "This booking has expired. Ask Willo for a new slot.",
+  'willo.vision.camera.button': "Analyze a photo",
+  'willo.vision.sheet.title': "Photo for analysis",
+  'willo.vision.sheet.camera': "Take a photo",
+  'willo.vision.sheet.library': "Choose from library",
+  'willo.vision.sheet.cancel': "Cancel",
+  'willo.vision.permission.title': "Permission needed",
+  'willo.vision.permission.message': "Please allow access to the camera or your photos in your phone settings to use this feature.",
+  'willo.vision.kicker': "Morphological analysis",
+  'willo.vision.summary': "Face {face} · hair {hair} ({density})",
+  'willo.vision.recos.title': "Suggested cuts",
+  'willo.vision.recos.choose': "Choose {name}",
+  'willo.vision.recos.chooseShort': "Choose this cut",
+  'willo.vision.recos.chatPrompt': "I'd like {name}, could you suggest a time slot?",
 };
 
 export const translations: Record<Language, Record<TranslationKey, string>> = { fr, nl, en };

@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActionSheetIOS,
   ActivityIndicator,
+  Alert,
   FlatList,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -14,6 +17,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { useFocusEffect, useRouter } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '@/hooks/useAuth';
 import { useReservations } from '@/hooks/useReservations';
 import { useWilloChat, type WilloChatMessage } from '@/hooks/useWilloChat';
@@ -22,8 +26,9 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { NotificationToast, type ToastData } from '@/components/NotificationToast';
 import { ActionCard } from '@/components/willo/ActionCard';
 import { MessageBubble } from '@/components/willo/MessageBubble';
+import { PhotoAnalysisCard } from '@/components/willo/PhotoAnalysisCard';
 import { TypingIndicator } from '@/components/willo/TypingIndicator';
-import { ArrowUpIcon, ChevronLeftIcon, WilloAvatar } from '@/components/willo/WilloIcons';
+import { ArrowUpIcon, CameraIcon, ChevronLeftIcon, WilloAvatar } from '@/components/willo/WilloIcons';
 import { WilloPaymentSheet, type WilloPaymentRequest } from '@/components/willo/WilloPaymentSheet';
 import { reservationsApi } from '@/services/api';
 import { goBackOr } from '@/services/navigation';
@@ -174,25 +179,42 @@ function Chat() {
     refreshUser().catch(() => {}); // points fidélité
   };
 
+  const sendRef = useRef(chat.send);
+  sendRef.current = chat.send;
+  const pickRecommendation = useCallback(
+    (serviceName: string) => {
+      const prompt = t('willo.vision.recos.chatPrompt').replace('{name}', serviceName);
+      void sendRef.current(prompt);
+    },
+    [t],
+  );
+
   const renderItem = useCallback<ListRenderItem<ChatItem>>(
-    ({ item }) =>
-      item.kind === 'message' ? (
-        <MessageBubble
-          id={item.message.id}
-          role={item.message.role}
-          content={item.message.content}
-          failed={item.message.status === 'failed'}
-          onRetry={handleRetry}
-        />
-      ) : (
+    ({ item }) => {
+      if (item.kind === 'message') {
+        return (
+          <MessageBubble
+            id={item.message.id}
+            role={item.message.role}
+            content={item.message.content}
+            failed={item.message.status === 'failed'}
+            onRetry={handleRetry}
+          />
+        );
+      }
+      if (item.action.type === 'photo_analysis_result') {
+        return <PhotoAnalysisCard action={item.action} onPickRecommendation={pickRecommendation} />;
+      }
+      return (
         <ActionCard
           action={item.action}
           paid={paidIds.includes(item.action.reservation_id)}
           onPayDeposit={payDeposit}
           onPayFull={payFull}
         />
-      ),
-    [handleRetry, paidIds, payDeposit, payFull],
+      );
+    },
+    [handleRetry, paidIds, payDeposit, payFull, pickRecommendation],
   );
 
   const trimmed = input.trim();
@@ -203,6 +225,54 @@ function Chat() {
     setInput('');
     void chat.send(trimmed);
   }, [canSend, chat, trimmed]);
+
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const launch = useCallback(
+    async (source: 'camera' | 'library') => {
+      setSheetOpen(false);
+      const permission =
+        source === 'camera'
+          ? await ImagePicker.requestCameraPermissionsAsync()
+          : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert(t('willo.vision.permission.title'), t('willo.vision.permission.message'));
+        return;
+      }
+      const picker = source === 'camera' ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync;
+      const result = await picker({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.7,
+      });
+      if (result.canceled) return;
+      const asset = result.assets?.[0];
+      if (!asset?.uri) return;
+      void chat.sendPhoto(asset.uri);
+    },
+    [chat, t],
+  );
+
+  const openSheet = useCallback(() => {
+    if (chat.isTyping || chat.isRateLimited) return;
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          title: t('willo.vision.sheet.title'),
+          options: [t('willo.vision.sheet.camera'), t('willo.vision.sheet.library'), t('willo.vision.sheet.cancel')],
+          cancelButtonIndex: 2,
+        },
+        (index) => {
+          if (index === 0) void launch('camera');
+          else if (index === 1) void launch('library');
+        },
+      );
+    } else {
+      setSheetOpen(true);
+    }
+  }, [chat.isRateLimited, chat.isTyping, launch, t]);
+
+  const canOpenCamera = !chat.isTyping && !chat.isRateLimited;
 
   const toast = localToast ?? chat.toast;
   const hideToast = useCallback(() => {
@@ -246,6 +316,17 @@ function Chat() {
       )}
 
       <View style={styles.inputBar}>
+        <Pressable
+          onPress={openSheet}
+          disabled={!canOpenCamera}
+          accessibilityRole="button"
+          accessibilityLabel={t('willo.vision.camera.button')}
+          accessibilityState={{ disabled: !canOpenCamera }}
+          style={[styles.cameraBtn, !canOpenCamera && styles.cameraBtnDisabled]}
+          testID="willo-camera"
+        >
+          <CameraIcon size={20} color="#EFEFEF" strokeWidth={2} />
+        </Pressable>
         <TextInput
           value={input}
           onChangeText={setInput}
@@ -276,6 +357,42 @@ function Chat() {
     {/* Hors du KeyboardAvoidingView : positionné depuis le haut de l'écran */}
     <NotificationToast toast={toast} onHide={hideToast} />
     {payment && <WilloPaymentSheet request={payment} onCancel={handlePaymentCancel} onPaid={handlePaid} />}
+    {sheetOpen && (
+      <Modal
+        transparent
+        animationType="fade"
+        visible={sheetOpen}
+        onRequestClose={() => setSheetOpen(false)}
+      >
+        <Pressable style={styles.sheetBackdrop} onPress={() => setSheetOpen(false)}>
+          <View style={styles.sheet} onStartShouldSetResponder={() => true}>
+            <Text style={styles.sheetTitle}>{t('willo.vision.sheet.title')}</Text>
+            <Pressable
+              onPress={() => launch('camera')}
+              style={styles.sheetBtn}
+              testID="willo-camera-sheet-camera"
+            >
+              <Text style={styles.sheetBtnLabel}>{t('willo.vision.sheet.camera')}</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => launch('library')}
+              style={styles.sheetBtn}
+              testID="willo-camera-sheet-library"
+            >
+              <Text style={styles.sheetBtnLabel}>{t('willo.vision.sheet.library')}</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setSheetOpen(false)}
+              style={[styles.sheetBtn, styles.sheetBtnCancel]}
+            >
+              <Text style={[styles.sheetBtnLabel, styles.sheetBtnCancelLabel]}>
+                {t('willo.vision.sheet.cancel')}
+              </Text>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Modal>
+    )}
     </>
   );
 }
@@ -343,4 +460,48 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sendBtnDisabled: { opacity: 0.35 },
+
+  cameraBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#1E1E1E',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 0.5,
+    borderColor: '#333',
+  },
+  cameraBtnDisabled: { opacity: 0.4 },
+
+  sheetBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.55)',
+  },
+  sheet: {
+    backgroundColor: '#1A1A1A',
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 24,
+    gap: 6,
+  },
+  sheetTitle: {
+    color: '#8A8A8A',
+    fontSize: 12,
+    textAlign: 'center',
+    textTransform: 'uppercase',
+    letterSpacing: 0.9,
+    marginBottom: 6,
+  },
+  sheetBtn: {
+    paddingVertical: 14,
+    alignItems: 'center',
+    borderRadius: 12,
+    backgroundColor: '#242424',
+  },
+  sheetBtnLabel: { color: '#EFEFEF', fontSize: 15 },
+  sheetBtnCancel: { marginTop: 6, backgroundColor: 'transparent' },
+  sheetBtnCancelLabel: { color: '#B5B5B5' },
 });
