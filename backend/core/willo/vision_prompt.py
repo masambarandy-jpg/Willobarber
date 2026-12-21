@@ -1,7 +1,7 @@
 """Prompt système pour l'analyse morphologique photo (étape 4/5 Willo).
 
 L'image client arrive dans un user turn, accompagnée du catalogue de services
-actifs (voir views.VisionAnalysisView). La réponse attendue est un JSON strict,
+actifs (voir views.PhotoAnalysisView). La réponse attendue est un JSON strict,
 sans commentaires ni Markdown : parser côté serveur se charge du reste.
 """
 

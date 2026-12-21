@@ -266,14 +266,31 @@ def test_parses_json_wrapped_in_text(api, salon, cloudinary_ok):
 
 # ─── Normalisation image ────────────────────────────────────────────────────
 
-def test_large_image_rejected(api, salon, cloudinary_ok):
-    oversize = b'x' * (vision_module.MAX_IMAGE_BYTES + 1)
+def test_large_image_rejected(api, salon, cloudinary_ok, settings):
+    oversize = b'x' * (settings.WILLO_MAX_IMAGE_BYTES + 1)
     from django.core.files.uploadedfile import SimpleUploadedFile
     uploaded = SimpleUploadedFile('big.jpg', oversize, content_type='image/jpeg')
     response = api.post(VISION_URL, {'image': uploaded}, format='multipart')
     assert response.status_code == 413
     assert response.json()['code'] == 'image_too_large'
     cloudinary_ok.assert_not_called()
+
+
+def test_image_too_large_returns_413(api, salon, cloudinary_ok, settings):
+    """Garde-fou de régression : si DATA_UPLOAD_MAX_MEMORY_SIZE repasse sous
+    WILLO_MAX_IMAGE_BYTES, un 11 Mo déclenche RequestDataTooBig avant la vue
+    et renvoie un 400 muet au lieu de notre 413 image_too_large. Ce test
+    prouve que la limite Django couvre bien notre seuil métier.
+    """
+    assert settings.DATA_UPLOAD_MAX_MEMORY_SIZE > settings.WILLO_MAX_IMAGE_BYTES
+    assert settings.FILE_UPLOAD_MAX_MEMORY_SIZE > settings.WILLO_MAX_IMAGE_BYTES
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    payload = b'x' * (11 * 1024 * 1024)  # 11 Mo > WILLO_MAX_IMAGE_BYTES (10 Mo)
+    uploaded = SimpleUploadedFile('huge.jpg', payload, content_type='image/jpeg')
+    response = api.post(VISION_URL, {'image': uploaded}, format='multipart')
+    # Si Django court-circuitait, on aurait un 400 sans body JSON de notre code.
+    assert response.status_code == 413
+    assert response.json()['code'] == 'image_too_large'
 
 
 def test_normalize_image_downsizes():

@@ -22,7 +22,6 @@ from .vision_prompt import RETRY_INSTRUCTION, VISION_SYSTEM_PROMPT, build_vision
 
 logger = logging.getLogger(__name__)
 
-MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_DIMENSION = 1024
 JPEG_QUALITY = 85
 VISION_MAX_TOKENS = 1024
@@ -47,10 +46,11 @@ def normalize_image(raw_bytes):
 
     Raises VisionError si l'image est illisible.
     """
-    if len(raw_bytes) > MAX_IMAGE_BYTES:
+    max_bytes = settings.WILLO_MAX_IMAGE_BYTES
+    if len(raw_bytes) > max_bytes:
         raise VisionError(
             'image_too_large',
-            f"Image trop volumineuse (max {MAX_IMAGE_BYTES // (1024 * 1024)} Mo).",
+            f"Image trop volumineuse (max {max_bytes // (1024 * 1024)} Mo).",
             http_status=413,
         )
     try:
