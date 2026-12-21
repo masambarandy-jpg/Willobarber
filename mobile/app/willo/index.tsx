@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
+import { useReservations } from '@/hooks/useReservations';
 import { useWilloChat, type WilloChatMessage } from '@/hooks/useWilloChat';
 import { useAuthModal } from '@/contexts/AuthModalContext';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -23,8 +24,11 @@ import { ActionCard } from '@/components/willo/ActionCard';
 import { MessageBubble } from '@/components/willo/MessageBubble';
 import { TypingIndicator } from '@/components/willo/TypingIndicator';
 import { ArrowUpIcon, ChevronLeftIcon, WilloAvatar } from '@/components/willo/WilloIcons';
+import { WilloPaymentSheet, type WilloPaymentRequest } from '@/components/willo/WilloPaymentSheet';
+import { reservationsApi } from '@/services/api';
 import { goBackOr } from '@/services/navigation';
 import type { WilloAction } from '@/services/willo';
+import type { Reservation } from '@/types';
 
 const BG = '#121212';
 const GOLD = '#C9A14D';
@@ -32,6 +36,15 @@ const GOLD = '#C9A14D';
 const REMAINING_BADGE_THRESHOLD = 5;
 /** Limite du backend (MAX_MESSAGE_LENGTH). */
 const MAX_MESSAGE_LENGTH = 2000;
+
+/** Attend que le webhook Stripe ait confirmé le RDV (10 s au plus). */
+async function waitForConfirmation(reservationId: number) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const reservation = await reservationsApi.get(reservationId).catch(() => null);
+    if (reservation && reservation.status !== 'pending_payment') return;
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+}
 
 type ChatItem =
   | { kind: 'message'; key: string; message: WilloChatMessage }
@@ -105,7 +118,8 @@ function Header({ onBack }: { onBack: () => void }) {
 // ─── Fil de discussion + saisie ──────────────────────────────────────────────
 
 function Chat() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
+  const { refetch } = useReservations();
   const { t } = useLanguage();
   const chat = useWilloChat();
   const [input, setInput] = useState('');
@@ -142,9 +156,23 @@ function Chat() {
   const handleRetry = useCallback((id: string) => {
     void retryRef.current(id);
   }, []);
-  const handlePaymentSoon = useCallback(() => {
-    setLocalToast({ message: t('willo.action.paymentSoon') });
-  }, [t]);
+
+  const [payment, setPayment] = useState<WilloPaymentRequest | null>(null);
+  const [paidIds, setPaidIds] = useState<number[]>([]);
+  const payDeposit = useCallback((reservation: Reservation) => setPayment({ reservation, type: 'deposit' }), []);
+  const payFull = useCallback((reservation: Reservation) => setPayment({ reservation, type: 'full' }), []);
+  const handlePaymentCancel = () => {
+    setPayment(null);
+    setLocalToast({ message: t('willo.payment.cancelled'), color: '#C0392B' });
+  };
+  const handlePaid = async (reservationId: number) => {
+    setPayment(null);
+    setPaidIds((ids) => [...ids, reservationId]);
+    setLocalToast({ message: t('willo.payment.success'), color: '#3FB950' });
+    await waitForConfirmation(reservationId);
+    void refetch();
+    refreshUser().catch(() => {}); // points fidélité
+  };
 
   const renderItem = useCallback<ListRenderItem<ChatItem>>(
     ({ item }) =>
@@ -157,9 +185,14 @@ function Chat() {
           onRetry={handleRetry}
         />
       ) : (
-        <ActionCard action={item.action} onPaymentSoon={handlePaymentSoon} />
+        <ActionCard
+          action={item.action}
+          paid={paidIds.includes(item.action.reservation_id)}
+          onPayDeposit={payDeposit}
+          onPayFull={payFull}
+        />
       ),
-    [handlePaymentSoon, handleRetry],
+    [handleRetry, paidIds, payDeposit, payFull],
   );
 
   const trimmed = input.trim();
@@ -242,6 +275,7 @@ function Chat() {
 
     {/* Hors du KeyboardAvoidingView : positionné depuis le haut de l'écran */}
     <NotificationToast toast={toast} onHide={hideToast} />
+    {payment && <WilloPaymentSheet request={payment} onCancel={handlePaymentCancel} onPaid={handlePaid} />}
     </>
   );
 }

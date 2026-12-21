@@ -31,6 +31,7 @@ export const SERVICE_CATEGORIES = {
 
 export const RESERVATION_STATUS = {
   pending: { label: 'En attente', color: '#FF9800' },
+  pending_payment: { label: 'Paiement en attente', color: '#FF9800' },
   confirmed: { label: 'Confirmé', color: '#4CAF50' },
   completed: { label: 'Terminé', color: '#2196F3' },
   cancelled_client: { label: 'Annulé', color: '#EF5350' },

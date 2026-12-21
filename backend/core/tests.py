@@ -159,6 +159,14 @@ def _card(pm_id, fingerprint, last4='4242', customer='cus_1'):
     )
 
 
+def paid_intent(amount=500, user_id=None, status='succeeded', currency='eur', **metadata):
+    """PaymentIntent tel que renvoyé par stripe.PaymentIntent.retrieve."""
+    return stripe.PaymentIntent.construct_from({
+        'id': 'pi_1', 'status': status, 'amount_received': amount, 'currency': currency,
+        'metadata': {'user_id': str(user_id), **metadata},
+    }, 'sk_test_dummy')
+
+
 def _intent(status='requires_payment_method'):
     return SimpleNamespace(id='pi_1', client_secret='pi_1_secret', status=status)
 
@@ -232,6 +240,50 @@ class SavedPaymentMethodTests(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(intent_create.call_args.kwargs['amount'], 5295)
 
+    def reservation(self, user=None, status='pending_payment'):
+        owner = User.objects.create_user('owner', role='admin')
+        shop = Barbershop.objects.create(name='WB', address='x', phone='x', owner=owner)
+        service = Service.objects.create(name='Coupe', price=25, duration=30, barbershop=shop)
+        return Reservation.objects.create(
+            user=user or self.user, service=service, date=date(2030, 3, 5), time=time(15, 30), status=status,
+        )
+
+    def pay_reservation(self, reservation, **extra):
+        return self.client.post('/api/payments/create-payment-intent/', {
+            'reservation_id': reservation.id, 'payment_type': 'full', **extra,
+        }, format='json')
+
+    @patch('core.views.stripe.PaymentIntent.create', return_value=_intent())
+    @patch('core.views.stripe.Customer.create', return_value=SimpleNamespace(id='cus_new'))
+    def test_create_payment_intent_ignores_client_amount_for_reservation(self, _customer, intent_create):
+        reservation = self.reservation()
+        for payment_type, cents in (('full', 2500), ('deposit', 500)):
+            r = self.pay_reservation(reservation, payment_type=payment_type, amount=1, currency='jpy')
+            self.assertEqual(r.status_code, 200, r.data)
+            kwargs = intent_create.call_args.kwargs
+            self.assertEqual((kwargs['amount'], kwargs['currency']), (cents, 'eur'))
+            self.assertEqual(kwargs['metadata']['reservation_id'], str(reservation.id))
+            self.assertEqual(kwargs['metadata']['payment_type'], payment_type)
+        reservation.refresh_from_db()
+        self.assertEqual((reservation.payment_intent_id, reservation.status), ('pi_1', 'pending_payment'))
+
+    @patch('core.views.stripe.PaymentIntent.create')
+    def test_create_payment_intent_rejects_reservation_not_in_pending_payment(self, intent_create):
+        r = self.pay_reservation(self.reservation(status='pending'))
+        self.assertEqual((r.status_code, r.data['code']), (400, 'reservation_not_payable'))
+        intent_create.assert_not_called()
+
+    @patch('core.views.stripe.PaymentIntent.create')
+    def test_create_payment_intent_rejects_other_users_reservation(self, intent_create):
+        r = self.pay_reservation(self.reservation(user=User.objects.create_user('other')))
+        self.assertEqual(r.status_code, 404)
+        intent_create.assert_not_called()
+
+    @patch('core.views.stripe.PaymentIntent.create')
+    def test_create_payment_intent_rejects_unknown_payment_type(self, intent_create):
+        self.assertEqual(self.pay_reservation(self.reservation(), payment_type='free').status_code, 400)
+        intent_create.assert_not_called()
+
     def test_boutique_payment_refused_for_invalid_order(self):
         r = self.client.post('/api/payments/create-payment-intent/', {
             'amount': 22, 'order': {'items': [{'product_id': 999, 'quantite': 1}]},
@@ -268,7 +320,71 @@ class SyncThread:
         self.target(*self.args, **self.kwargs)
 
 
-@override_settings(SENDGRID_API_KEY='SG.test', SENDGRID_FROM_EMAIL='contact@willobarber.be', APP_URL='https://app.willobarber.be/')
+@override_settings(STRIPE_SECRET_KEY='sk_test_dummy')
+@patch('core.views.send_online_payment_invoice')
+@patch('core.views.queue_reservation_email')
+class BookingPaymentTests(TestCase):
+    """POST /reservations/ : le paiement enregistré vient de Stripe, pas du client."""
+
+    def setUp(self):
+        self.staff = User.objects.create_user('owner', role='admin')
+        shop = Barbershop.objects.create(name='WB', address='x', phone='x', owner=self.staff)
+        self.service = Service.objects.create(name='Coupe', price=25, duration=30, barbershop=shop)
+        self.user = User.objects.create_user('randy')
+        self.api = APIClient()
+        self.api.force_authenticate(self.user)
+
+    def book(self, intent=None, error=None, **extra):
+        with patch('core.views.stripe.PaymentIntent.retrieve', return_value=intent, side_effect=error):
+            return self.api.post('/api/reservations/', {
+                'service': self.service.id, 'date': '2030-03-05', 'time': '15:30', **extra,
+            }, format='json')
+
+    def paid(self):
+        reservation = Reservation.objects.get()
+        return reservation.payment_status, reservation.payment_method, reservation.amount_paid
+
+    def test_perform_create_strips_staff_only_fields(self, _mail, _invoice):
+        r = self.book(amount_paid=9999, payment_status='paid_onsite', payment_method='cash')
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(self.paid(), ('unpaid', '', 0))
+
+    def test_staff_can_still_set_payment_fields(self, _mail, _invoice):
+        self.api.force_authenticate(self.staff)
+        self.book(amount_paid=25, payment_status='paid_onsite', payment_method='cash')
+        self.assertEqual(self.paid(), ('paid_onsite', 'cash', 25))
+
+    def test_amount_paid_comes_from_stripe(self, _mail, _invoice):
+        r = self.book(paid_intent(500, self.user.id), payment_intent_id='pi_1', amount_paid=9999)
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(self.paid(), ('paid_online', '', 5))
+
+    def test_invalid_payment_is_refused(self, _mail, _invoice):
+        for intent in (
+            paid_intent(user_id=999),
+            paid_intent(user_id=self.user.id, status='requires_payment_method'),
+            paid_intent(user_id=self.user.id, currency='jpy'),
+            paid_intent(user_id=self.user.id, kind='boutique'),
+        ):
+            self.assertEqual(self.book(intent, payment_intent_id='pi_1').status_code, 400)
+        unknown = stripe.error.InvalidRequestError('No such payment_intent', 'id')
+        self.assertEqual(self.book(error=unknown, payment_intent_id='pi_x').status_code, 400)
+        self.assertFalse(Reservation.objects.exists())
+
+    def test_payment_cannot_be_used_twice(self, _mail, _invoice):
+        intent = paid_intent(user_id=self.user.id)
+        self.assertEqual(self.book(intent, payment_intent_id='pi_1').status_code, 201)
+        self.assertEqual(self.book(intent, payment_intent_id='pi_1', time='16:00').status_code, 400)
+
+    def test_stripe_outage_keeps_booking_but_not_the_claimed_amount(self, _mail, _invoice):
+        with self.assertLogs('core.views', level='ERROR'):
+            r = self.book(error=stripe.error.APIConnectionError('down'), payment_intent_id='pi_1', amount_paid=25)
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(self.paid(), ('unpaid', '', 0))
+
+
+@override_settings(STRIPE_SECRET_KEY='sk_test_dummy', SENDGRID_API_KEY='SG.test',
+                   SENDGRID_FROM_EMAIL='contact@willobarber.be', APP_URL='https://app.willobarber.be/')
 @patch('core.emails.threading.Thread', SyncThread)
 @patch('core.emails.sendgrid.SendGridAPIClient')
 class ReservationEmailTests(TestCase):
@@ -287,7 +403,9 @@ class ReservationEmailTests(TestCase):
     def book(self, **extra):
         body = {'service': self.service.id, 'date': '2026-11-20', 'time': '15:30',
                 'payment_intent_id': 'pi_1', 'amount_paid': 5, **extra}
-        with self.captureOnCommitCallbacks(execute=True):
+        intent = paid_intent(int(body['amount_paid'] * 100), self.client_user.id)
+        with patch('core.views.stripe.PaymentIntent.retrieve', return_value=intent), \
+                self.captureOnCommitCallbacks(execute=True):
             response = self.api.post('/api/reservations/', body, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         return Reservation.objects.get(pk=response.data['id'])
@@ -319,10 +437,15 @@ class ReservationEmailTests(TestCase):
 
     @patch('core.views.send_online_payment_invoice')
     def test_secondary_child_bookings_send_no_duplicate(self, _invoice, sg):
-        self.book(child_count=2, amount_paid=10)
-        self.book(time='16:00', payment_intent_id='', amount_paid=0, child_count=1)
+        parent = self.book(child_count=2, amount_paid=10)
+        self.book(time='16:00', payment_intent_id='', amount_paid=0, child_count=1, parent_reservation=parent.id)
         [mail] = self.sent(sg)
         self.assertIn('Signature × 2', mail['content'][0]['value'])
+
+    def test_booking_paid_at_salon_is_still_confirmed_by_email(self, sg):
+        self.book(payment_intent_id='')
+        [mail] = self.sent(sg)
+        self.assertIn('se fait au salon', mail['content'][0]['value'])
 
     @patch('core.views.send_online_payment_invoice')
     def test_sendgrid_failure_never_blocks_booking(self, _invoice, sg):

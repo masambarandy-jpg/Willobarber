@@ -14,22 +14,28 @@ const DATE_LOCALES = { fr, nl: nlBE, en: enGB } as const;
 
 type Props = {
   action: WilloAction;
-  /** Paiement inline pas encore livré (étape paiement) : toast « bientôt ». */
-  onPaymentSoon: () => void;
+  /** Payé depuis cette carte : affiché tout de suite, sans attendre le webhook Stripe. */
+  paid?: boolean;
+  onPayDeposit: (reservation: Reservation) => void;
+  onPayFull: (reservation: Reservation) => void;
 };
 
-function ActionCardBase({ action, onPaymentSoon }: Props) {
+function ActionCardBase({ action, ...payment }: Props) {
   switch (action.type) {
     case 'reservation_created':
-      return <ReservationCard reservationId={action.reservation_id} onPaymentSoon={onPaymentSoon} />;
+      return <ReservationCard reservationId={action.reservation_id} {...payment} />;
     default:
       return null; // type inconnu : rien à afficher
   }
 }
 
+// Callbacks ignorés : l'écran de chat les garde stables.
 export const ActionCard = memo(
   ActionCardBase,
-  (prev, next) => prev.action.type === next.action.type && prev.action.reservation_id === next.action.reservation_id,
+  (prev, next) =>
+    prev.action.type === next.action.type &&
+    prev.action.reservation_id === next.action.reservation_id &&
+    prev.paid === next.paid,
 );
 
 // ─── Réservation créée par Willo (pending_payment) ───────────────────────────
@@ -60,7 +66,7 @@ function formatPrice(price: string | undefined): string | null {
   return Number.isInteger(value) ? `${value} €` : `${value.toFixed(2).replace('.', ',')} €`;
 }
 
-function ReservationCard({ reservationId, onPaymentSoon }: { reservationId: number; onPaymentSoon: () => void }) {
+function ReservationCard({ reservationId, paid, onPayDeposit, onPayFull }: Omit<Props, 'action'> & { reservationId: number }) {
   const { t, language } = useLanguage();
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
@@ -91,6 +97,8 @@ function ReservationCard({ reservationId, onPaymentSoon }: { reservationId: numb
   }
 
   const { reservation } = state;
+  const payable = reservation.status === 'pending_payment' && !paid;
+  const confirmed = paid || reservation.status === 'pending' || reservation.status === 'confirmed';
   const price = formatPrice(reservation.service_price);
   const when = [formatDate(reservation.date, language), formatTime(reservation.time ?? reservation.start_time, language)]
     .filter(Boolean)
@@ -101,32 +109,39 @@ function ReservationCard({ reservationId, onPaymentSoon }: { reservationId: numb
 
   return (
     <View style={styles.card} testID="willo-action-reservation">
-      <Text style={styles.kicker}>{t('willo.action.reservation.kicker')}</Text>
+      <Text style={styles.kicker}>
+        {t(
+          payable
+            ? 'willo.action.reservation.kicker'
+            : confirmed
+              ? 'willo.action.reservation.confirmed'
+              : 'willo.action.reservation.cancelled',
+        )}
+      </Text>
       <Text style={styles.title}>{reservation.service_name}</Text>
       <Text style={styles.details}>{when}</Text>
       <Text style={styles.details}>{who}</Text>
 
-      <View style={styles.ctaRow}>
-        {/* Désactivés jusqu'à l'étape paiement : le tap explique pourquoi */}
-        <Pressable
-          onPress={onPaymentSoon}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: true }}
-          accessibilityLabel={`${t('willo.action.reservation.payDeposit')}, ${t('willo.action.paymentSoon')}`}
-          style={[styles.cta, styles.ctaGold, styles.ctaDisabled]}
-        >
-          <Text style={styles.ctaGoldText}>{t('willo.action.reservation.payDeposit')}</Text>
-        </Pressable>
-        <Pressable
-          onPress={onPaymentSoon}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: true }}
-          accessibilityLabel={`${t('willo.action.reservation.payFull')}, ${t('willo.action.paymentSoon')}`}
-          style={[styles.cta, styles.ctaGhost, styles.ctaDisabled]}
-        >
-          <Text style={styles.ctaGhostText}>{t('willo.action.reservation.payFull')}</Text>
-        </Pressable>
-      </View>
+      {payable && (
+        <View style={styles.ctaRow}>
+          <Pressable
+            onPress={() => onPayDeposit(reservation)}
+            accessibilityRole="button"
+            style={[styles.cta, styles.ctaGold]}
+            testID="willo-pay-deposit"
+          >
+            <Text style={styles.ctaGoldText}>{t('willo.action.reservation.payDeposit')}</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => onPayFull(reservation)}
+            accessibilityRole="button"
+            style={[styles.cta, styles.ctaGhost]}
+            testID="willo-pay-full"
+          >
+            <Text style={styles.ctaGhostText}>{t('willo.action.reservation.payFull')}</Text>
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 }
@@ -201,7 +216,6 @@ const styles = StyleSheet.create({
   cta: { flex: 1, height: 40, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   ctaGold: { backgroundColor: '#C9A14D' },
   ctaGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: '#555' },
-  ctaDisabled: { opacity: 0.5 },
   ctaGoldText: { color: '#1A1200', fontSize: 14, fontWeight: '700' },
   ctaGhostText: { color: '#EFEFEF', fontSize: 14, fontWeight: '600' },
   skeleton: { overflow: 'hidden' },

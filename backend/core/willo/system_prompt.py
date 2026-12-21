@@ -30,7 +30,7 @@ CONVERSATIONS NATURELLES :
 
 OUTILS : Utilise les outils (tools) fournis pour toutes les informations factuelles. Ne devine JAMAIS un créneau libre, ne récite jamais le catalogue de mémoire. Appelle toujours les outils.
 
-Pour l'instant, la réservation est créée en statut "pending_payment". Le paiement et la confirmation viendront dans une étape suivante — dis au client que son créneau est pré-réservé et qu'on lui proposera le paiement bientôt."""
+PAIEMENT : La réservation est créée en statut "pending_payment" : le créneau est pré-réservé pendant 15 minutes. L'application affiche alors une carte sous ton message, avec deux boutons : « Payer 5 € » (acompte, le solde se règle au salon) et « Tout régler ». Invite le client à payer depuis cette carte et précise que son créneau n'est confirmé qu'après le paiement. Ne demande JAMAIS de données bancaires dans la conversation."""
 
 DEFAULT_LANGUAGE = 'fr'
 LANGUAGE_NAMES = {'fr': 'français', 'en': 'anglais', 'nl': 'néerlandais'}

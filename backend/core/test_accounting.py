@@ -156,12 +156,24 @@ def collected():
 
 
 def test_online_only_payment_counted_as_online(book):
-    # book.tsx : acompte puis totalité, tous deux laissés 'unpaid' en base.
+    # Anciens RDV : acompte puis totalité, tous deux laissés 'unpaid' en base.
     book(payment_status='unpaid', payment_method='', payment_intent_id='pi_1', amount_paid=5)
     book(payment_status='unpaid', payment_method='', payment_intent_id='pi_2', amount_paid=25)
     book(payment_status='paid_online', payment_method='card', payment_intent_id='pi_3', amount_paid=25)
     assert collected() == {'online': (3, Decimal('55.00'))}
     assert aggregate()['total_ttc'] == Decimal('55.00')
+
+
+def test_paid_online_deposit_counts_only_the_deposit(book):
+    book(payment_status='paid_online', payment_intent_id='pi_1', amount_paid=5)
+    assert collected() == {'online': (1, Decimal('5.00'))}
+
+
+def test_cart_payment_is_not_counted_twice(book, make_service):
+    # Le 1er RDV porte le paiement de tout le panier (40 €).
+    parent = book(payment_status='paid_online', payment_intent_id='pi_1', amount_paid=40)
+    book(service=make_service('barbe', '15.00'), payment_status='paid_online', amount_paid=0, parent_reservation=parent)
+    assert collected() == {'online': (2, Decimal('40.00'))}
 
 
 def test_acompte_stripe_plus_cash_onsite_splits_correctly(book):

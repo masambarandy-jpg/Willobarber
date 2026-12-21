@@ -33,7 +33,8 @@ date du paiement). `total` = prix du service × `child_count`.
 |---|---|---|
 | `unpaid` | oui | `amount_paid` en ligne |
 | `paid_onsite` | oui | 5 € (`ACOMPTE_FIXE`) en ligne, `total` − 5 € en espèces ou carte |
-| `paid_online` | peu importe | `total` en ligne |
+| `paid_online` | oui | `amount_paid` en ligne (acompte ou totalité), plafonné à `total` |
+| `paid_online` | non | `total` en ligne (RDV rattaché à un panier) |
 | `paid_onsite` | non | `total` en espèces ou carte |
 | `unpaid` | non | rien |
 
@@ -118,9 +119,8 @@ n'y a pas de nouvel essai automatique. Corriger la cause, puis relancer avec
 
 ## TODO
 
-- [ ] `mobile/app/(tabs)/book.tsx` n'envoie pas `payment_status` : un rendez-vous
-  payé en ligne reste `unpaid`. La règle ci-dessus compense, le bug est à
-  corriger séparément.
+- [x] Un rendez-vous payé en ligne passe `paid_online`, d'après Stripe. Les
+  anciens restent `unpaid` : la règle ci-dessus les couvre toujours.
 - [ ] V2 : agréger les commandes boutique (`boutique.Order`) dans
   `aggregate_orders_for_period`, qui renvoie zéro pour l'instant.
 

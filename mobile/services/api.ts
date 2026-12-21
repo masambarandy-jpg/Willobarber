@@ -356,7 +356,20 @@ export interface BoutiqueOrderPayload {
   delivery_address: string;
 }
 
+// RDV déjà créé (pré-réservation Willo) : acompte de 5 € ou prix complet.
+export type ReservationPaymentType = 'deposit' | 'full';
+
 export const paymentsApi = {
+  // Le montant est calculé par le backend ; le webhook Stripe confirme le RDV.
+  createReservationPayment: (reservationId: number, type: ReservationPaymentType, paymentMethodId?: string) =>
+    http
+      .post<PaymentIntentResponse>('/payments/create-payment-intent/', {
+        reservation_id: reservationId,
+        payment_type: type,
+        ...(paymentMethodId ? { payment_method: paymentMethodId } : {}),
+      })
+      .then((r) => r.data),
+
   createPaymentIntent: (amount: number, currency: string = 'eur', paymentMethodId?: string, order?: BoutiqueOrderPayload) =>
     http
       .post<PaymentIntentResponse>('/payments/create-payment-intent/', {

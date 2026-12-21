@@ -27,6 +27,9 @@ jest.mock('@/services/api', () => ({
   SessionExpiredError: class SessionExpiredError extends Error {},
 }));
 
+// Module natif Stripe absent sous Jest
+jest.mock('@/components/booking/StripeCardField', () => ({ StripeCardField: () => null }));
+
 const mockAuth = { isAuthenticated: true, isLoading: false, user: { first_name: 'Thomas' } };
 jest.mock('@/hooks/useAuth', () => ({ useAuth: () => mockAuth }));
 
