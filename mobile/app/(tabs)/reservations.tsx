@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -37,6 +37,8 @@ import ClientMediaGrid from '@/components/media/ClientMediaGrid';
 import ReservationComment from '@/components/client/ReservationComment';
 import { HistoryErrorBanner } from '@/components/client/HistoryErrorBanner';
 import { WaitlistAlerts } from '@/components/client/WaitlistAlerts';
+import { WILLO_FAB_SAFE_AREA, WilloFab } from '@/components/willo/WilloFab';
+import { chainScrollHandlers, useScrollDirection } from '@/hooks/useScrollDirection';
 import { NotificationToast, type ToastData } from '@/components/NotificationToast';
 import {
   HISTORY_PREVIEW_COUNT, HistoryToggleButton, useListAccordion, useTrackedScroll,
@@ -445,6 +447,17 @@ export default function ReservationsScreen() {
   // dans l'unique ScrollView sur téléphone.
   const leftColScroll = useTrackedScroll();
   const upcomingAccordion = useListAccordion(isTablet ? leftColScroll : historyScroll);
+  // Bulle Willo : escamotée au défilement de la liste principale (ou de l'une
+  // des deux colonnes sur tablette), en plus du suivi d'offset des accordéons.
+  const willoFab = useScrollDirection();
+  const onHistoryScroll = useMemo(
+    () => chainScrollHandlers(historyScroll.onScroll, willoFab.onScroll),
+    [historyScroll.onScroll, willoFab.onScroll],
+  );
+  const onLeftColScroll = useMemo(
+    () => chainScrollHandlers(leftColScroll.onScroll, willoFab.onScroll),
+    [leftColScroll.onScroll, willoFab.onScroll],
+  );
   const [cancelTarget, setCancelTarget] = useState<Reservation | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [qrTarget, setQrTarget] = useState<(Reservation & { time: string }) | null>(null);
@@ -729,6 +742,9 @@ export default function ReservationsScreen() {
         >
           <Text style={{ color: '#1A1208', fontWeight: '700', fontSize: 15 }}>{t('common.login')}</Text>
         </TouchableOpacity>
+
+        {/* Pas de scroll ici : bulle toujours visible */}
+        <WilloFab />
       </View>
     );
   }
@@ -1164,8 +1180,10 @@ export default function ReservationsScreen() {
             // gauche/droit local à ce ScrollView plutôt que hérité de tabletContainer, pour
             // qu'il ne dépende pas de la propagation du padding parent sur le web.
             <ScrollView
+              onScroll={willoFab.onScroll}
+              scrollEventThrottle={16}
               style={{ flex: 1, marginHorizontal: -TABLET_CONTAINER_PADDING_H }}
-              contentContainerStyle={{ paddingHorizontal: TABLET_CONTAINER_PADDING_H, paddingBottom: 40 }}
+              contentContainerStyle={{ paddingHorizontal: TABLET_CONTAINER_PADDING_H, paddingBottom: WILLO_FAB_SAFE_AREA }}
               showsVerticalScrollIndicator={false}
             >
               {mesCoupesGallery}
@@ -1177,7 +1195,7 @@ export default function ReservationsScreen() {
             {/* ═══ COLONNE GAUCHE (40%) ═══════════════════════════════ */}
             <ScrollView
               ref={leftColScroll.ref}
-              onScroll={leftColScroll.onScroll}
+              onScroll={onLeftColScroll}
               scrollEventThrottle={16}
               style={styles.tabletLeftCol}
               contentContainerStyle={styles.tabletColContent}
@@ -1324,7 +1342,7 @@ export default function ReservationsScreen() {
             {/* ═══ COLONNE DROITE (60%) ═══════════════════════════════ */}
             <ScrollView
               ref={historyScroll.ref}
-              onScroll={historyScroll.onScroll}
+              onScroll={onHistoryScroll}
               scrollEventThrottle={16}
               style={styles.tabletRightCol}
               contentContainerStyle={styles.tabletColContent}
@@ -1554,7 +1572,7 @@ export default function ReservationsScreen() {
       ) : (
       <ScrollView
         ref={historyScroll.ref}
-        onScroll={historyScroll.onScroll}
+        onScroll={onHistoryScroll}
         scrollEventThrottle={16}
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
@@ -1910,6 +1928,8 @@ export default function ReservationsScreen() {
       </ScrollView>
       )}
 
+      <WilloFab hidden={willoFab.hidden} />
+
       <CancelModal
         reservation={cancelTarget}
         reservations={reservations}
@@ -2008,7 +2028,7 @@ const styles = StyleSheet.create({
   headerBrand: { fontFamily: Fonts.semiBold, fontSize: 19, fontWeight: '600', color: '#fff' },
 
   scroll:        { flex: 1 },
-  scrollContent: { paddingHorizontal: 22, paddingTop: 10, paddingBottom: 56 },
+  scrollContent: { paddingHorizontal: 22, paddingTop: 10, paddingBottom: WILLO_FAB_SAFE_AREA },
 
   mainTabsRow: {
     flexDirection: 'row',
@@ -2056,7 +2076,7 @@ const styles = StyleSheet.create({
     flex: 3,
   },
   tabletColContent: {
-    paddingBottom: 56,
+    paddingBottom: WILLO_FAB_SAFE_AREA,
   },
 
   kicker:    { fontSize: 11, fontWeight: '600', letterSpacing: 2, color: '#C9A84C', textTransform: 'uppercase', marginBottom: 6 },

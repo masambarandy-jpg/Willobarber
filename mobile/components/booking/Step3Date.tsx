@@ -21,6 +21,8 @@ import {
   type BookingState,
 } from './data';
 import type { TranslationKey } from '@/i18n/translations';
+import type { ScrollHandler } from '@/hooks/useScrollDirection';
+import { WILLO_FAB_SAFE_AREA } from '@/components/willo/WilloFab';
 
 const GOLD       = '#C9A84C';
 const CARD       = '#1A1814';
@@ -261,6 +263,8 @@ interface Props {
   onTimeSelect: (t: string) => void;
   titleOverride?: string;
   footerHeight?: number;
+  /** Défilement de la liste (escamote la bulle Willo). */
+  onScroll?: ScrollHandler;
 }
 
 export interface Step3DateHandle {
@@ -269,7 +273,7 @@ export interface Step3DateHandle {
 }
 
 export const Step3Date = forwardRef<Step3DateHandle, Props>(function Step3Date(
-  { booking, onDateSelect, onTimeSelect, titleOverride },
+  { booking, onDateSelect, onTimeSelect, titleOverride, onScroll },
   ref
 ) {
   const { date: selectedDate, time: selectedTime, service } = booking;
@@ -432,8 +436,10 @@ export const Step3Date = forwardRef<Step3DateHandle, Props>(function Step3Date(
     <>
     <ScrollView
       style={styles.scroll}
-      contentContainerStyle={[styles.content, { paddingBottom: 24 }]}
+      contentContainerStyle={[styles.content, { paddingBottom: WILLO_FAB_SAFE_AREA }]}
       showsVerticalScrollIndicator={false}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
     >
       <Text style={styles.title}>{titleOverride ?? t('step3.title')}</Text>
       <Text style={styles.subtitle}>

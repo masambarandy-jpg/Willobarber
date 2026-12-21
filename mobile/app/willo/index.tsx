@@ -1,0 +1,312 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type ListRenderItem,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { setStatusBarStyle } from 'expo-status-bar';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useAuth } from '@/hooks/useAuth';
+import { useWilloChat, type WilloChatMessage } from '@/hooks/useWilloChat';
+import { useAuthModal } from '@/contexts/AuthModalContext';
+import { useLanguage } from '@/contexts/LanguageContext';
+import { NotificationToast, type ToastData } from '@/components/NotificationToast';
+import { ActionCard } from '@/components/willo/ActionCard';
+import { MessageBubble } from '@/components/willo/MessageBubble';
+import { TypingIndicator } from '@/components/willo/TypingIndicator';
+import { ArrowUpIcon, ChevronLeftIcon, WilloAvatar } from '@/components/willo/WilloIcons';
+import { goBackOr } from '@/services/navigation';
+import type { WilloAction } from '@/services/willo';
+
+const BG = '#121212';
+const GOLD = '#C9A14D';
+/** Au-delà, le badge « N restants » s'affiche (transparence, pas de blocage). */
+const REMAINING_BADGE_THRESHOLD = 5;
+/** Limite du backend (MAX_MESSAGE_LENGTH). */
+const MAX_MESSAGE_LENGTH = 2000;
+
+type ChatItem =
+  | { kind: 'message'; key: string; message: WilloChatMessage }
+  | { kind: 'action'; key: string; action: WilloAction };
+
+export default function WilloScreen() {
+  const router = useRouter();
+  const { isAuthenticated, isLoading } = useAuth();
+  const { showLoginModal } = useAuthModal();
+  const { t } = useLanguage();
+
+  // Garde-fou : le bouton flottant ouvre déjà la connexion pour un visiteur,
+  // mais l'URL /willo peut être ouverte directement (web, lien profond).
+  useEffect(() => {
+    if (isLoading || isAuthenticated) return;
+    goBackOr('/(tabs)');
+    showLoginModal(() => router.push('/willo'), t('willo.auth.prompt'));
+  }, [isAuthenticated, isLoading, router, showLoginModal, t]);
+
+  useFocusEffect(
+    useCallback(() => {
+      setStatusBarStyle('light');
+    }, []),
+  );
+
+  return (
+    <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
+      <Header onBack={() => goBackOr('/(tabs)')} />
+      {/* Le chat (et ses appels API) ne démarre qu'une fois la session confirmée */}
+      {isAuthenticated ? (
+        <Chat />
+      ) : (
+        <View style={styles.center}>
+          <ActivityIndicator color={GOLD} />
+        </View>
+      )}
+    </SafeAreaView>
+  );
+}
+
+// ─── Header ──────────────────────────────────────────────────────────────────
+
+function Header({ onBack }: { onBack: () => void }) {
+  const { t } = useLanguage();
+  return (
+    <View style={styles.header}>
+      <Pressable
+        onPress={onBack}
+        hitSlop={12}
+        accessibilityRole="button"
+        accessibilityLabel={t('willo.header.back')}
+        style={styles.backBtn}
+        testID="willo-back"
+      >
+        <ChevronLeftIcon size={24} color="#EFEFEF" />
+      </Pressable>
+      <WilloAvatar size={28} />
+      <View style={styles.headerText}>
+        <Text style={styles.headerTitle} accessibilityRole="header">
+          {t('willo.header.title')}
+        </Text>
+        <View style={styles.subtitleRow}>
+          <View style={styles.onlineDot} />
+          <Text style={styles.headerSubtitle}>{t('willo.header.subtitle')}</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+// ─── Fil de discussion + saisie ──────────────────────────────────────────────
+
+function Chat() {
+  const { user } = useAuth();
+  const { t } = useLanguage();
+  const chat = useWilloChat();
+  const [input, setInput] = useState('');
+  const [localToast, setLocalToast] = useState<ToastData | null>(null);
+
+  // Accueil local (non persisté) : affiché pour une conversation neuve et
+  // gardé en tête de fil une fois l'échange commencé, pour ne pas disparaître
+  // au premier conversation_id reçu.
+  const [freshStart, setFreshStart] = useState(false);
+  const wasLoading = useRef(true);
+  useEffect(() => {
+    if (wasLoading.current && !chat.isLoadingHistory) setFreshStart(chat.conversationId == null);
+    wasLoading.current = chat.isLoadingHistory;
+  }, [chat.isLoadingHistory, chat.conversationId]);
+  const showWelcome = !chat.isLoadingHistory && (freshStart || chat.messages.length === 0);
+
+  const firstName = user?.first_name?.trim();
+  const welcome = firstName ? t('willo.welcome').replace('{name}', firstName) : t('willo.welcomeNoName');
+
+  // FlatList inversée : l'élément 0 est affiché en bas, d'où l'ordre du plus
+  // récent au plus ancien. Les actions suivent le message qui les a produites.
+  const items = useMemo<ChatItem[]>(() => {
+    const out: ChatItem[] = [];
+    for (const message of chat.messages) {
+      out.push({ kind: 'message', key: message.id, message });
+      message.actions.forEach((action, i) => out.push({ kind: 'action', key: `${message.id}-action-${i}`, action }));
+    }
+    return out.reverse();
+  }, [chat.messages]);
+
+  // Callbacks stables pour les items mémoïsés
+  const retryRef = useRef(chat.retry);
+  retryRef.current = chat.retry;
+  const handleRetry = useCallback((id: string) => {
+    void retryRef.current(id);
+  }, []);
+  const handlePaymentSoon = useCallback(() => {
+    setLocalToast({ message: t('willo.action.paymentSoon') });
+  }, [t]);
+
+  const renderItem = useCallback<ListRenderItem<ChatItem>>(
+    ({ item }) =>
+      item.kind === 'message' ? (
+        <MessageBubble
+          id={item.message.id}
+          role={item.message.role}
+          content={item.message.content}
+          failed={item.message.status === 'failed'}
+          onRetry={handleRetry}
+        />
+      ) : (
+        <ActionCard action={item.action} onPaymentSoon={handlePaymentSoon} />
+      ),
+    [handlePaymentSoon, handleRetry],
+  );
+
+  const trimmed = input.trim();
+  const canSend = trimmed.length > 0 && !chat.isTyping && !chat.isRateLimited;
+
+  const submit = useCallback(() => {
+    if (!canSend) return;
+    setInput('');
+    void chat.send(trimmed);
+  }, [canSend, chat, trimmed]);
+
+  const toast = localToast ?? chat.toast;
+  const hideToast = useCallback(() => {
+    setLocalToast(null);
+    chat.hideToast();
+  }, [chat]);
+
+  return (
+    <>
+    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      {chat.isLoadingHistory ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={GOLD} />
+        </View>
+      ) : (
+        <FlatList
+          inverted
+          data={items}
+          keyExtractor={(item) => item.key}
+          renderItem={renderItem}
+          style={styles.flex}
+          contentContainerStyle={styles.listContent}
+          keyboardDismissMode="interactive"
+          keyboardShouldPersistTaps="handled"
+          // Inversée : le header s'affiche en bas (sous le dernier message),
+          // le footer en haut (avant le premier).
+          ListHeaderComponent={chat.isTyping ? <TypingIndicator /> : null}
+          ListFooterComponent={
+            showWelcome ? <MessageBubble id="willo-welcome" role="assistant" content={welcome} /> : null
+          }
+          testID="willo-messages"
+        />
+      )}
+
+      {chat.remainingHour <= REMAINING_BADGE_THRESHOLD && (
+        <View style={styles.remainingRow}>
+          <Text style={styles.remainingBadge} testID="willo-remaining">
+            {t('willo.remaining').replace('{n}', String(chat.remainingHour))}
+          </Text>
+        </View>
+      )}
+
+      <View style={styles.inputBar}>
+        <TextInput
+          value={input}
+          onChangeText={setInput}
+          placeholder={t('willo.input.placeholder')}
+          placeholderTextColor="#666"
+          style={styles.input}
+          maxLength={MAX_MESSAGE_LENGTH}
+          returnKeyType="send"
+          submitBehavior="submit"
+          onSubmitEditing={submit}
+          accessibilityLabel={t('willo.input.placeholder')}
+          testID="willo-input"
+        />
+        <Pressable
+          onPress={submit}
+          disabled={!canSend}
+          accessibilityRole="button"
+          accessibilityLabel={t('willo.input.send')}
+          accessibilityState={{ disabled: !canSend }}
+          style={[styles.sendBtn, !canSend && styles.sendBtnDisabled]}
+          testID="willo-send"
+        >
+          <ArrowUpIcon size={18} color="#1A1200" strokeWidth={2.5} />
+        </Pressable>
+      </View>
+    </KeyboardAvoidingView>
+
+    {/* Hors du KeyboardAvoidingView : positionné depuis le haut de l'écran */}
+    <NotificationToast toast={toast} onHide={hideToast} />
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: BG },
+  flex: { flex: 1, backgroundColor: BG },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: BG },
+
+  header: {
+    height: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#222',
+  },
+  backBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  headerText: { flex: 1 },
+  headerTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
+  subtitleRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 1 },
+  onlineDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#3FB950' },
+  headerSubtitle: { color: '#8A8A8A', fontSize: 12 },
+
+  listContent: { paddingVertical: 12 },
+
+  remainingRow: { alignItems: 'center', paddingBottom: 6 },
+  remainingBadge: {
+    color: '#C9A14D',
+    fontSize: 11,
+    backgroundColor: 'rgba(201,161,77,0.12)',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    overflow: 'hidden',
+  },
+
+  inputBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    backgroundColor: BG,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#222',
+  },
+  input: {
+    flex: 1,
+    backgroundColor: '#1E1E1E',
+    borderWidth: 0.5,
+    borderColor: '#333',
+    borderRadius: 999,
+    paddingVertical: 11,
+    paddingHorizontal: 16,
+    color: '#FFFFFF',
+    fontSize: 15,
+  },
+  sendBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: GOLD,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sendBtnDisabled: { opacity: 0.35 },
+});

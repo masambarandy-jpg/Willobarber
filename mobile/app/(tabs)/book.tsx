@@ -28,6 +28,8 @@ import { BeneficiaryModal } from '@/components/booking-cart/BeneficiaryModal';
 import { notify } from '@/components/booking-cart/ui';
 import { useBookingCart } from '@/contexts/BookingCartContext';
 import { apiErrorMessage, apiErrorStatus } from '@/services/api';
+import { WilloFab } from '@/components/willo/WilloFab';
+import { useScrollDirection } from '@/hooks/useScrollDirection';
 
 import {
   ACOMPTE_FIXE,
@@ -309,6 +311,10 @@ export default function BookScreen() {
   // mesurée via onLayout et transmise aux Steps pour que leur ScrollView réserve
   // exactement l'espace nécessaire, sans zone vide ni contenu masqué dessous.
   const [footerHeight, setFooterHeight] = useState(100);
+  // Bulle Willo : posée au-dessus des barres du bas (CTA + « Ajouter au panier »),
+  // masquée à l'étape 4 (paiement en cours).
+  const [cartBarHeight, setCartBarHeight] = useState(0);
+  const willoFab = useScrollDirection();
   const step4Ref = useRef<Step4PaymentHandle>(null);
   const step3Ref = useRef<Step3DateHandle>(null);
 
@@ -773,6 +779,7 @@ export default function BookScreen() {
           onSelect={selectService}
           onChildCountChange={changeChildCount}
           footerHeight={footerHeight}
+          onScroll={willoFab.onScroll}
         />
       )}
       {step === 2 && (
@@ -780,6 +787,7 @@ export default function BookScreen() {
           booking={booking}
           onSelect={selectBarber}
           footerHeight={footerHeight}
+          onScroll={willoFab.onScroll}
         />
       )}
       {step === 3 && (
@@ -790,6 +798,7 @@ export default function BookScreen() {
           onTimeSelect={selectTime}
           titleOverride={isRescheduleMode ? t('book.rescheduleTitle') : undefined}
           footerHeight={footerHeight}
+          onScroll={willoFab.onScroll}
         />
       )}
       {step === 4 && (
@@ -813,7 +822,7 @@ export default function BookScreen() {
           cartes en bas de liste. Le step 4 a son bouton "Payer" intégré en
           dernier élément du ScrollView de Step4Payment, sans footer partagé. */}
       {showAddToCart && (
-        <View style={styles.addToCartBar}>
+        <View style={styles.addToCartBar} onLayout={(e) => setCartBarHeight(e.nativeEvent.layout.height)}>
           <TouchableOpacity
             style={[styles.addToCartBtn, !slotChosen && styles.ctaDisabled]}
             onPress={openCartModal}
@@ -850,6 +859,13 @@ export default function BookScreen() {
             </Text>
           </TouchableOpacity>
         </View>
+      )}
+
+      {step !== 4 && (
+        <WilloFab
+          hidden={willoFab.hidden}
+          bottomOffset={footerHeight + (showAddToCart ? cartBarHeight : 0)}
+        />
       )}
       </View>
 

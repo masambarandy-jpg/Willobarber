@@ -11,6 +11,8 @@ import { Fonts } from '@/constants';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { BARBERS, type BookingState, type StaticBarber } from './data';
 import type { TranslationKey } from '@/i18n/translations';
+import type { ScrollHandler } from '@/hooks/useScrollDirection';
+import { WILLO_FAB_SAFE_AREA } from '@/components/willo/WilloFab';
 
 const GOLD       = '#C9A84C';
 const CARD       = '#1A1814';
@@ -21,9 +23,11 @@ interface Props {
   booking: BookingState;
   onSelect: (b: StaticBarber) => void;
   footerHeight?: number;
+  /** Défilement de la liste (escamote la bulle Willo). */
+  onScroll?: ScrollHandler;
 }
 
-export function Step2Barber({ booking, onSelect }: Props) {
+export function Step2Barber({ booking, onSelect, onScroll }: Props) {
   const selected = booking.barber;
   const { t } = useLanguage();
 
@@ -42,8 +46,10 @@ export function Step2Barber({ booking, onSelect }: Props) {
   return (
     <ScrollView
       style={styles.scroll}
-      contentContainerStyle={[styles.content, { paddingBottom: 24 }]}
+      contentContainerStyle={[styles.content, { paddingBottom: WILLO_FAB_SAFE_AREA }]}
       showsVerticalScrollIndicator={false}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
     >
       <Text style={styles.kicker}>{t('booking.kicker')}</Text>
       <Text style={styles.title}>{t('step2.title')}</Text>

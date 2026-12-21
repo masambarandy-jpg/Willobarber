@@ -46,7 +46,9 @@ import type {
 const SECURE_KEY_ACCESS = 'wb_access_token';
 const SECURE_KEY_REFRESH = 'wb_refresh_token';
 
-const http: AxiosInstance = axios.create({
+// Exporté pour les clients d'API dédiés (services/willo.ts) : mêmes intercepteurs
+// (token, refresh sur 401).
+export const http: AxiosInstance = axios.create({
   baseURL: API_BASE_URL,
   timeout: 15000,
   headers: { 'Content-Type': 'application/json' },
@@ -263,6 +265,10 @@ export const reservationsApi = {
 
   create: (payload: CreateReservationPayload) =>
     http.post<Reservation>('/reservations/', payload).then((r) => r.data),
+
+  // Un RDV du client (404 si ce n'est pas le sien) — ex. carte d'action Willo.
+  get: (id: number) =>
+    http.get<Reservation>(`/reservations/${id}/`).then((r) => r.data),
 
   // Remboursement Stripe si l'annulation a lieu plus de 24h avant le RDV (côté serveur).
   cancel: (id: number, reason?: string) =>
