@@ -1,0 +1,10 @@
+[build]
+builder = "nixpacks"
+
+[deploy]
+# Service cron Railway `expire-pending-payments`. Pointer la config-as-code sur
+# ce fichier dans les Settings du service : il remplace `backend/railway.toml`
+# (prévu pour le web) et ne lance que la commande d'expiration, qui doit se
+# terminer pour que Railway marque l'exécution Completed et planifie la suivante.
+# PYTHONUNBUFFERED : flush immédiat des logs en cas d'erreur avant la sortie.
+startCommand = "PYTHONUNBUFFERED=1 python manage.py expire_pending_payments"
