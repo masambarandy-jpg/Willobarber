@@ -69,6 +69,7 @@ from .emails import (
 )
 from .oauth import InvalidOAuthToken, OAuthNotConfigured, verify_google_id_token
 from .permissions import IsAdmin, IsBarber, IsReservationClientOwner, IsStaffRole
+from .reservation_payments import confirm_reservation_payment
 from .recommendations import SALON_TZ, build_recommendation, create_client_notification, run_daily_recommendations
 from .slots import day_hours, minutes_to_hhmm, slot_times_for, weekly_hours
 from .sms import send_reminders_for_tomorrow
@@ -775,12 +776,7 @@ class ReservationViewSet(viewsets.ModelViewSet):
         # Paiement Stripe confirmé côté app avant la création (cf. book.tsx) :
         # seule la 1re réservation d'un groupe enfants porte le payment_intent_id.
         if reservation.payment_intent_id:
-            site_root = self.request.build_absolute_uri('/')
-            transaction.on_commit(lambda: threading.Thread(
-                target=send_online_payment_invoice,
-                args=(reservation.id, site_root),
-                daemon=True,
-            ).start())
+            _queue_online_payment_invoice(reservation.id, self.request.build_absolute_uri('/'))
 
         # Points fidélité : 2 pts/€ (adultes) ou 10 pts par coupe enfant.
         points_earned = reservation_points(reservation)
@@ -891,7 +887,8 @@ class CancelReservationByBarberView(APIView):
 
 
 class StripeWebhookView(APIView):
-    """Événements Stripe : suivi des remboursements. Authentifié par la signature HMAC."""
+    """Événements Stripe : paiement d'une pré-réservation Willo et suivi des
+    remboursements. Authentifié par la signature HMAC."""
     authentication_classes = []
     permission_classes = [AllowAny]
     # charge.refund.updated ne couvre que certains moyens de paiement ; les
@@ -911,6 +908,16 @@ class StripeWebhookView(APIView):
 
         if event.type in self.REFUND_EVENTS:
             handle_refund_webhook(event.data.object)
+        elif event.type == 'payment_intent.succeeded':
+            try:
+                reservation = confirm_reservation_payment(event.data.object)
+            except stripe.error.StripeError:
+                # Remboursement impossible : une réponse en erreur fait renvoyer l'événement par Stripe.
+                return Response({'error': 'Remboursement à réessayer.'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+            if reservation:
+                site_root = request.build_absolute_uri('/')
+                _queue_online_payment_invoice(reservation.id, site_root)
+                queue_reservation_email(reservation, 'confirmed', settings.APP_URL or site_root)
         return Response({'received': True})
 
 
@@ -1601,10 +1608,10 @@ def _payable_reservation(request):
 
 
 def _attach_payment_intent(reservation, payment_intent_id):
-    """Mémorise le PaymentIntent sur le RDV pour que le webhook le retrouve."""
+    """Mémorise le PaymentIntent sur le RDV pour l'annuler si le RDV expire."""
     if reservation is not None:
-        # update() et non save() : ne pas écraser un statut changé entre-temps.
-        Reservation.objects.filter(pk=reservation.pk).update(payment_intent_id=payment_intent_id)
+        # Sauf si le RDV a changé de statut entre-temps (déjà payé, expiré).
+        Reservation.objects.filter(pk=reservation.pk, status='pending_payment').update(payment_intent_id=payment_intent_id)
 
 
 @api_view(['POST'])
@@ -1651,7 +1658,7 @@ def create_payment_intent(request):
             return error
         currency = 'eur'
         metadata.update(
-            kind='reservation', reservation_id=reservation.id, payment_type=request.data['payment_type'],
+            kind='reservation', reservation_id=str(reservation.id), payment_type=request.data['payment_type'],
         )
     elif order is not None:
         if not isinstance(order, dict):
@@ -1946,6 +1953,12 @@ def _payment_intent_succeeded(payment_intent_id):
         return True
     stripe.api_key = settings.STRIPE_SECRET_KEY
     return stripe.PaymentIntent.retrieve(payment_intent_id).status == 'succeeded'
+
+
+def _queue_online_payment_invoice(reservation_id, site_root):
+    transaction.on_commit(lambda: threading.Thread(
+        target=send_online_payment_invoice, args=(reservation_id, site_root), daemon=True,
+    ).start())
 
 
 def send_online_payment_invoice(reservation_id, site_root):

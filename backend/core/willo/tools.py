@@ -436,7 +436,7 @@ def execute_create_pending_reservation(user, service_id, barber, date, time):
                 'date': day.isoformat(),
                 'date_label': format_date_fr(day),
                 'time': hhmm,
-                'message': "Créneau pré-réservé : le paiement sera proposé au client prochainement.",
+                'message': "Créneau pré-réservé 15 minutes : le client doit payer depuis la carte affichée dans le chat pour le confirmer.",
             }
 
     who = 'aucun barbier' if wanted == ANY_BARBER else wanted

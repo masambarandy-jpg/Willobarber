@@ -2,6 +2,8 @@ import type { BarberName } from '@/types';
 
 export type ReservationStatus =
   | 'pending'
+  // Pré-réservation Willo : créneau bloqué 15 min en attendant le paiement.
+  | 'pending_payment'
   | 'confirmed'
   | 'completed'
   | 'cancelled'

@@ -778,7 +778,16 @@ const fr = {
   'willo.action.reservation.loadError': "Les détails de cette réservation sont indisponibles.",
   'willo.action.reservation.payDeposit': "Payer 5 €",
   'willo.action.reservation.payFull': "Tout régler",
-  'willo.action.paymentSoon': "Paiement bientôt disponible",
+  'willo.action.reservation.confirmed': "Rendez-vous confirmé",
+  'willo.action.reservation.cancelled': "Réservation annulée",
+  'willo.payment.titleDeposit': "Acompte",
+  'willo.payment.titleFull': "Paiement complet",
+  'willo.payment.balance': "Solde à régler au salon : {amount}",
+  'willo.payment.pay': "Payer {amount}",
+  'willo.payment.success': "Paiement reçu, créneau confirmé",
+  'willo.payment.cancelled': "Paiement annulé. Votre créneau n'est pas encore confirmé.",
+  'willo.payment.failed': "Le paiement n'a pas abouti. Veuillez réessayer.",
+  'willo.payment.expired': "Cette réservation a expiré. Demandez un nouveau créneau à Willo.",
 } as const;
 
 export type TranslationKey = keyof typeof fr;
@@ -1551,7 +1560,16 @@ const nl: Record<TranslationKey, string> = {
   'willo.action.reservation.loadError': "De details van deze reservering zijn niet beschikbaar.",
   'willo.action.reservation.payDeposit': "5 € betalen",
   'willo.action.reservation.payFull': "Alles betalen",
-  'willo.action.paymentSoon': "Betalen binnenkort beschikbaar",
+  'willo.action.reservation.confirmed': "Afspraak bevestigd",
+  'willo.action.reservation.cancelled': "Reservering geannuleerd",
+  'willo.payment.titleDeposit': "Voorschot",
+  'willo.payment.titleFull': "Volledige betaling",
+  'willo.payment.balance': "Saldo te betalen in het salon: {amount}",
+  'willo.payment.pay': "{amount} betalen",
+  'willo.payment.success': "Betaling ontvangen, uw afspraak is bevestigd",
+  'willo.payment.cancelled': "Betaling geannuleerd. Uw tijdslot is nog niet bevestigd.",
+  'willo.payment.failed': "De betaling is niet gelukt. Probeer het opnieuw.",
+  'willo.payment.expired': "Deze reservering is verlopen. Vraag Willo om een nieuw tijdslot.",
 };
 
 const en: Record<TranslationKey, string> = {
@@ -2322,7 +2340,16 @@ const en: Record<TranslationKey, string> = {
   'willo.action.reservation.loadError': "The details of this booking are unavailable.",
   'willo.action.reservation.payDeposit': "Pay €5",
   'willo.action.reservation.payFull': "Pay in full",
-  'willo.action.paymentSoon': "Payment coming soon",
+  'willo.action.reservation.confirmed': "Appointment confirmed",
+  'willo.action.reservation.cancelled': "Booking cancelled",
+  'willo.payment.titleDeposit': "Deposit",
+  'willo.payment.titleFull': "Full payment",
+  'willo.payment.balance': "Balance due at the salon: {amount}",
+  'willo.payment.pay': "Pay {amount}",
+  'willo.payment.success': "Payment received, your slot is confirmed",
+  'willo.payment.cancelled': "Payment cancelled. Your slot is not confirmed yet.",
+  'willo.payment.failed': "The payment did not go through. Please try again.",
+  'willo.payment.expired': "This booking has expired. Ask Willo for a new slot.",
 };
 
 export const translations: Record<Language, Record<TranslationKey, string>> = { fr, nl, en };

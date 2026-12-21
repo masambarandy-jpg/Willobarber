@@ -3,13 +3,16 @@ import inspect
 import json
 from datetime import datetime, time as time_cls, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 from unittest import mock
 
 import anthropic
 import httpx
 import pytest
+import stripe
 from anthropic.types import Message, TextBlock, ToolUseBlock, Usage
 from django.core.cache import cache
+from django.core.management import call_command
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -476,6 +479,146 @@ def test_pending_payment_cancellation_is_silent_but_frees_waitlist(salon, client
         reservation.save()
     assert not Notification.objects.filter(type__in=['rdv', 'annulation']).exists()
     freed.assert_called_once_with('Willo', tuesday, time_cls(15, 0))
+
+
+# ─── Paiement et expiration des pré-réservations ─────────────────────────────
+
+WEBHOOK_URL = '/api/payments/stripe-webhook/'
+
+
+@pytest.fixture
+def hold(salon, client_user, tuesday):
+    """Pré-réservation Willo (25 €), avec un paiement ouvert."""
+    reservation = Reservation.objects.get(pk=_create(client_user, salon['coupe'], day=tuesday)['reservation_id'])
+    reservation.payment_intent_id = 'pi_1'
+    reservation.save()
+    return reservation
+
+
+@pytest.fixture
+def refund():
+    with mock.patch('stripe.Refund.create', return_value=SimpleNamespace(id='re_1')) as create:
+        yield create
+
+
+@pytest.fixture
+def stripe_paid(settings):
+    """Envoie payment_intent.succeeded au webhook ; emails et facture sont mockés."""
+    settings.STRIPE_WEBHOOK_SECRET = 'whsec_test'
+    settings.STRIPE_SECRET_KEY = 'sk_test_dummy'
+
+    def send(reservation_id, pi_id='pi_1', amount=500):
+        metadata = {'reservation_id': str(reservation_id)} if reservation_id else {}
+        event = stripe.Event.construct_from({
+            'type': 'payment_intent.succeeded',
+            'data': {'object': {
+                'id': pi_id, 'object': 'payment_intent', 'amount_received': amount, 'metadata': metadata,
+            }},
+        }, 'sk_test_dummy')
+        with mock.patch('core.views.stripe.Webhook.construct_event', return_value=event), \
+                mock.patch('core.views._queue_online_payment_invoice') as send.invoice, \
+                mock.patch('core.views.queue_reservation_email') as send.email:
+            return APIClient().post(WEBHOOK_URL, {}, format='json')
+    return send
+
+
+def _age(reservation, minutes):
+    Reservation.objects.filter(pk=reservation.pk).update(created_at=timezone.now() - timedelta(minutes=minutes))
+
+
+@pytest.mark.parametrize('amount', [500, 2500])
+def test_webhook_confirms_paid_hold(hold, client_user, refund, stripe_paid, amount):
+    assert stripe_paid(hold.pk, amount=amount).status_code == 200
+
+    hold.refresh_from_db()
+    assert (hold.status, hold.payment_status, hold.amount_paid) == ('pending', 'paid_online', Decimal(amount) / 100)
+    assert Notification.objects.filter(type='rdv').count() == 1
+    client_user.refresh_from_db()
+    assert client_user.loyalty_points == 50  # 2 points par euro
+    stripe_paid.invoice.assert_called_once()
+    stripe_paid.email.assert_called_once()
+    refund.assert_not_called()
+
+
+def test_webhook_replay_changes_nothing(hold, client_user, refund, stripe_paid):
+    stripe_paid(hold.pk)
+    stripe_paid(hold.pk)
+
+    client_user.refresh_from_db()
+    assert client_user.loyalty_points == 50
+    assert Notification.objects.filter(type='rdv').count() == 1
+    stripe_paid.email.assert_not_called()  # mock du 2e envoi
+    refund.assert_not_called()
+
+
+def test_webhook_refunds_second_payment_and_keeps_the_first(hold, refund, stripe_paid):
+    # Acompte (pi_1) puis « Tout régler » (pi_2) : pi_2 est le dernier mémorisé.
+    Reservation.objects.filter(pk=hold.pk).update(payment_intent_id='pi_2')
+    stripe_paid(hold.pk, 'pi_1', 500)
+    stripe_paid(hold.pk, 'pi_2', 2500)
+
+    refund.assert_called_once_with(payment_intent='pi_2', idempotency_key='reservation-refund-pi_2')
+    hold.refresh_from_db()
+    assert (hold.payment_intent_id, hold.amount_paid, hold.status) == ('pi_1', 5, 'pending')
+
+
+def test_webhook_refunds_payment_received_after_expiration(hold, refund, stripe_paid):
+    Reservation.objects.filter(pk=hold.pk).update(status='cancelled')
+    assert stripe_paid(hold.pk).status_code == 200
+
+    refund.assert_called_once_with(payment_intent='pi_1', idempotency_key='reservation-refund-pi_1')
+    hold.refresh_from_db()
+    assert (hold.status, hold.payment_status) == ('cancelled', 'unpaid')
+
+
+def test_webhook_asks_stripe_to_retry_when_refund_fails(hold, refund, stripe_paid):
+    Reservation.objects.filter(pk=hold.pk).update(status='cancelled')
+    refund.side_effect = stripe.error.APIConnectionError('down')
+    assert stripe_paid(hold.pk).status_code == 503
+    refund.side_effect = stripe.error.InvalidRequestError('done', None, code='charge_already_refunded')
+    assert stripe_paid(hold.pk).status_code == 200
+
+
+def test_webhook_ignores_payments_without_reservation(hold, refund, stripe_paid):
+    # Panier, boutique et book.tsx : le même endpoint reçoit leurs paiements.
+    assert stripe_paid(None).status_code == 200
+    hold.refresh_from_db()
+    assert hold.status == 'pending_payment'
+    refund.assert_not_called()
+
+
+def test_expire_pending_payments_cancels_old_holds(hold, salon, client_user, tuesday):
+    _age(hold, 16)
+    with mock.patch('stripe.PaymentIntent.cancel') as cancel:
+        call_command('expire_pending_payments')
+
+    hold.refresh_from_db()
+    assert hold.status == 'cancelled'
+    cancel.assert_called_once_with('pi_1')
+    assert not Notification.objects.exists()  # le barbier n'a jamais vu ce RDV
+    assert 'reservation_id' in _create(client_user, salon['coupe'], day=tuesday)  # créneau libéré
+
+
+def test_expire_pending_payments_keeps_fresh_holds(hold, other_user, salon, tuesday):
+    _age(hold, 14)
+    paid = book(other_user, salon['coupe'], 'Malik', tuesday, '15:00', status='pending')
+    _age(paid, 60)
+    with mock.patch('stripe.PaymentIntent.cancel') as cancel:
+        call_command('expire_pending_payments')
+
+    hold.refresh_from_db()
+    paid.refresh_from_db()
+    assert (hold.status, paid.status) == ('pending_payment', 'pending')
+    cancel.assert_not_called()
+
+
+def test_expire_pending_payments_survives_stripe_errors(hold):
+    _age(hold, 16)
+    error = stripe.error.InvalidRequestError('already succeeded', None)
+    with mock.patch('stripe.PaymentIntent.cancel', side_effect=error):
+        call_command('expire_pending_payments')
+    hold.refresh_from_db()
+    assert hold.status == 'cancelled'
 
 
 # ─── Endpoint /api/willo/ ────────────────────────────────────────────────────

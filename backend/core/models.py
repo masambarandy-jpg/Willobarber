@@ -348,6 +348,9 @@ class Reservation(models.Model):
     cancelled_at = models.DateTimeField(null=True, blank=True)
     cancelled_by = models.CharField(max_length=10, choices=CANCELLED_BY_CHOICES, null=True, blank=True)
     cancellation_reason = models.TextField(null=True, blank=True)
+    # Expiration des pré-réservations non payées (cf. expire_pending_payments).
+    # RDV antérieurs à la migration 0048 : date de la migration.
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         # Un seul créneau actif (pending/confirmed) par date+heure — le salon

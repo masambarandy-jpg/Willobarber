@@ -262,7 +262,8 @@ class SavedPaymentMethodTests(TestCase):
             self.assertEqual(r.status_code, 200, r.data)
             kwargs = intent_create.call_args.kwargs
             self.assertEqual((kwargs['amount'], kwargs['currency']), (cents, 'eur'))
-            self.assertEqual(kwargs['metadata']['reservation_id'], reservation.id)
+            self.assertEqual(kwargs['metadata']['reservation_id'], str(reservation.id))
+            self.assertEqual(kwargs['metadata']['payment_type'], payment_type)
         reservation.refresh_from_db()
         self.assertEqual((reservation.payment_intent_id, reservation.status), ('pi_1', 'pending_payment'))
 
