@@ -529,6 +529,8 @@ export default function BookScreen() {
             time: slotTimes[i],
             notes: `Barbier: ${booking.barber?.name || 'Willo'}${noteSuffix}`,
             payment_intent_id: i === 0 ? paymentIntentId : undefined,
+            // Indicatif : le backend enregistre ce que Stripe confirme.
+            payment_status: i === 0 && paymentIntentId ? 'paid_online' : undefined,
             amount_paid: i === 0 ? amountPaid : 0,
             child_count: i === 0 ? count : 1,
             parent_reservation: i === 0 ? undefined : createdReservations[0].id,

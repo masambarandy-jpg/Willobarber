@@ -114,7 +114,7 @@ export interface OpeningHoursDay {
 
 export type { ReservationStatus } from './reservation';
 
-export type PaymentStatus = 'unpaid' | 'deposit_paid' | 'fully_paid' | 'refunded';
+export type PaymentStatus = 'unpaid' | 'paid_onsite' | 'paid_online';
 
 export interface Reservation {
   id: number;
@@ -165,6 +165,7 @@ export interface CreateReservationPayload {
   time: string;
   notes?: string;
   payment_intent_id?: string;
+  payment_status?: PaymentStatus;
   amount_paid?: number;
   child_count?: number;
   parent_reservation?: number;

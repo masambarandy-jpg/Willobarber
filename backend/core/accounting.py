@@ -30,11 +30,15 @@ def collected_by_method(reservation):
     À appeler sur un RDV de collected_reservations_for_period.
     """
     if reservation.payment_status == 'unpaid':
-        # book.tsx n'envoie pas payment_status : un paiement Stripe y reste 'unpaid'.
+        # RDV antérieurs à la vérification Stripe : payés en ligne mais restés 'unpaid'.
         return {'online': reservation.amount_paid}
 
     total = reservation.service.price * reservation.child_count
     if reservation.payment_status == 'paid_online':
+        # Acompte : seul le montant réglé compte. min() car le 1er RDV d'un
+        # panier porte le paiement de tout le panier.
+        if reservation.payment_intent_id and reservation.amount_paid is not None:
+            return {'online': min(reservation.amount_paid, total)}
         return {'online': total}
 
     method = reservation.payment_method or 'unspecified'

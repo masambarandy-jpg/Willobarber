@@ -78,10 +78,20 @@ type ApiReservation = {
   payment_status: PaymentStatus;
   payment_method: PaymentMethodType;
   amount_paid: string | null;
+  payment_intent_id?: string;
+  child_count?: number;
   // Agenda par barbier (Reservation.barber) ; absent des réponses d'un backend
   // antérieur → Willo, comme le défaut côté serveur.
   barber?: Barber;
 };
+
+// Acompte réglé en ligne ('paid_online' aussi) : le solde reste à encaisser au
+// salon, le RDV s'affiche donc « Non payé » avec les boutons d'encaissement.
+function displayedPaymentStatus(r: ApiReservation): PaymentStatus {
+  if (r.payment_status !== 'paid_online' || !r.payment_intent_id) return r.payment_status;
+  const total = (parseFloat(r.service_price) || 0) * (r.child_count ?? 1);
+  return parseFloat(r.amount_paid ?? '0') < total ? 'unpaid' : 'paid_online';
+}
 
 // L'API des RDV n'expose pas account_status. Un compte walk-in porte ce préfixe
 // jusqu'à son activation, où l'email devient le username (backend/core/walk_in.py).
@@ -470,7 +480,7 @@ export default function CoiffeurPlanningScreen() {
               status: r.status,
               barber: r.barber && r.barber in BARBER_STYLE ? r.barber : 'Willo',
               amount: parseFloat(r.service_price) || 0,
-              paymentStatus: r.payment_status,
+              paymentStatus: displayedPaymentStatus(r),
               paymentMethod: r.payment_method,
             };
             if (!map[key]) map[key] = [];

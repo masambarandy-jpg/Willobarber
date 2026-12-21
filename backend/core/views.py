@@ -6,6 +6,7 @@ import os
 import random
 import threading
 from datetime import datetime, timedelta
+from decimal import Decimal
 
 import cloudinary.uploader
 import openpyxl
@@ -646,6 +647,8 @@ class ReservationViewSet(viewsets.ModelViewSet):
     # Seule la reprogrammation reste ouverte à un client par PATCH (cf.
     # reservationsApi.reschedule()) ; l'annulation passe par POST .../cancel/.
     CLIENT_ALLOWED_FIELDS = {'date', 'time'}
+    # Paiement vérifié auprès de Stripe par create(), enregistré par perform_create().
+    online_payment = None
 
     def _app_url(self):
         return settings.APP_URL or self.request.build_absolute_uri('/')
@@ -710,6 +713,11 @@ class ReservationViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
+            if payment_intent_id:
+                self.online_payment, payment_error = _verified_booking_payment(payment_intent_id, user)
+                if payment_error:
+                    return Response({'error': payment_error}, status=status.HTTP_400_BAD_REQUEST)
+
         with transaction.atomic():
             # select_for_update ferme la fenêtre de course quand une réservation
             # active existe déjà sur ce créneau. Elle ne verrouille rien sur un
@@ -726,6 +734,14 @@ class ReservationViewSet(viewsets.ModelViewSet):
 
             if conflict:
                 return conflict_response
+
+            if payment_intent_id:
+                from boutique.views import _payment_intent_used  # import circulaire
+                # Verrou client : deux requêtes simultanées ne peuvent pas
+                # régler deux RDV avec le même paiement.
+                User.objects.select_for_update().get(pk=user.pk)
+                if _payment_intent_used(payment_intent_id):
+                    return Response({'error': 'Ce paiement a déjà été utilisé.'}, status=status.HTTP_400_BAD_REQUEST)
 
             # cart: exclude held slots
             if is_slot_held(request.data.get('barber') or DEFAULT_BARBER, date, time, exclude_user=request.user):
@@ -746,7 +762,14 @@ class ReservationViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         print(f"[RESERVATION] data: {self.request.data}")
         print(f"[RESERVATION] user: {self.request.user}")
-        reservation = serializer.save(user=self.request.user)
+        user = self.request.user
+        payment = {}
+        if not (user.is_superuser or getattr(user, 'role', None) == 'admin'):
+            # Un client ne déclare pas ce qu'il a payé : ces champs viennent de Stripe.
+            for field in self.STAFF_ONLY_FIELDS:
+                serializer.validated_data.pop(field, None)
+            payment = self.online_payment or {'amount_paid': 0}
+        reservation = serializer.save(user=user, **payment)
         print(f"[RESERVATION] sauvegardée: id={reservation.id}")
 
         # Paiement Stripe confirmé côté app avant la création (cf. book.tsx) :
@@ -1526,10 +1549,71 @@ def _customer_payment_method(user, payment_method_id):
     return payment_method if payment_method.customer == user.stripe_customer_id else None
 
 
+def _verified_booking_payment(payment_intent_id, user):
+    """(champs de paiement du RDV, message d'erreur) d'après Stripe.
+
+    Stripe injoignable : le client a peut-être déjà été débité, on garde donc
+    son RDV, sans rien enregistrer comme payé (à vérifier par le salon)."""
+    from boutique.views import _intent_user_id  # import circulaire
+    if not settings.STRIPE_SECRET_KEY:
+        logger.error("[PAYMENT] STRIPE_SECRET_KEY absent : paiement %r non vérifié", payment_intent_id)
+        return None, None
+    stripe.api_key = settings.STRIPE_SECRET_KEY
+    try:
+        intent = stripe.PaymentIntent.retrieve(payment_intent_id)
+    except stripe.error.InvalidRequestError:
+        return None, 'Paiement introuvable.'
+    except stripe.error.StripeError:
+        logger.exception("[PAYMENT] Paiement %r non vérifié (client %s)", payment_intent_id, user.pk)
+        return None, None
+    if _intent_user_id(intent) != str(user.id):
+        return None, 'Ce paiement ne vous appartient pas.'
+    # 'kind' : paiement d'un panier, d'une commande boutique ou d'un RDV Willo.
+    if 'kind' in intent.metadata or intent.currency != 'eur':
+        return None, 'Ce paiement ne correspond pas à une réservation.'
+    if intent.status != 'succeeded':
+        return None, "Le paiement n'a pas abouti."
+    return {'payment_status': 'paid_online', 'amount_paid': Decimal(intent.amount_received) / 100}, None
+
+
+def _payable_reservation(request):
+    """(réservation, montant en centimes, réponse d'erreur) d'un paiement de RDV
+    déjà créé. Le montant vient de la base, jamais de la requête."""
+    try:
+        reservation = Reservation.objects.select_related('service').get(pk=request.data['reservation_id'])
+    except (Reservation.DoesNotExist, TypeError, ValueError):
+        reservation = None
+    is_staff = request.user.is_superuser or getattr(request.user, 'role', None) == 'admin'
+    # Même réponse pour le RDV d'un autre : ne pas révéler qu'il existe.
+    if reservation is None or not (is_staff or reservation.user_id == request.user.id):
+        return None, None, Response({'error': 'Réservation introuvable.'}, status=status.HTTP_404_NOT_FOUND)
+    if reservation.status != 'pending_payment':
+        return None, None, Response(
+            {'error': 'Cette réservation ne peut pas être payée.', 'code': 'reservation_not_payable'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    payment_type = request.data.get('payment_type')
+    if payment_type == 'full':
+        return reservation, to_cents(reservation.service.price), None
+    if payment_type == 'deposit':
+        return reservation, to_cents(ACOMPTE_FIXE), None
+    return None, None, Response({'error': 'Type de paiement invalide.'}, status=status.HTTP_400_BAD_REQUEST)
+
+
+def _attach_payment_intent(reservation, payment_intent_id):
+    """Mémorise le PaymentIntent sur le RDV pour que le webhook le retrouve."""
+    if reservation is not None:
+        # update() et non save() : ne pas écraser un statut changé entre-temps.
+        Reservation.objects.filter(pk=reservation.pk).update(payment_intent_id=payment_intent_id)
+
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def create_payment_intent(request):
-    """Deux cas :
+    """Montant : recalculé ici pour un RDV déjà créé (reservation_id +
+    payment_type 'deposit' | 'full') et pour une commande boutique (order).
+
+    Deux cas :
 
     - Nouvelle carte (pas de payment_method) : PaymentIntent rattaché au
       customer avec setup_future_usage='on_session' — l'app le confirme avec la
@@ -1557,7 +1641,19 @@ def create_payment_intent(request):
     # Commande boutique : le montant est recalculé ici depuis les prix en base,
     # exactement comme à la création de la commande — jamais celui du client.
     order = request.data.get('order')
-    if order is not None:
+    reservation = None
+    if request.data.get('reservation_id') is not None:
+        refused = banned_client_response(request.user, 'Paiement de RDV')
+        if refused:
+            return refused
+        reservation, amount, error = _payable_reservation(request)
+        if error:
+            return error
+        currency = 'eur'
+        metadata.update(
+            kind='reservation', reservation_id=reservation.id, payment_type=request.data['payment_type'],
+        )
+    elif order is not None:
         if not isinstance(order, dict):
             return Response({'error': 'Commande invalide.'}, status=status.HTTP_400_BAD_REQUEST)
         try:
@@ -1608,6 +1704,7 @@ def create_payment_intent(request):
         except stripe.error.CardError as e:
             pending = getattr(e.error, 'payment_intent', None)
             if e.code == 'authentication_required' and pending:
+                _attach_payment_intent(reservation, pending['id'])
                 return Response({
                     'clientSecret': pending['client_secret'],
                     'status': 'requires_action',
@@ -1616,6 +1713,7 @@ def create_payment_intent(request):
             return Response({'error': e.user_message or str(e)}, status=status.HTTP_400_BAD_REQUEST)
         except stripe.error.StripeError as e:
             return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        _attach_payment_intent(reservation, intent.id)
         return Response({'clientSecret': intent.client_secret, 'status': intent.status, 'paymentIntentId': intent.id})
 
     try:
@@ -1630,6 +1728,7 @@ def create_payment_intent(request):
     except stripe.error.StripeError as e:
         return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
+    _attach_payment_intent(reservation, intent.id)
     return Response({'clientSecret': intent.client_secret, 'status': intent.status, 'paymentIntentId': intent.id})
 
 

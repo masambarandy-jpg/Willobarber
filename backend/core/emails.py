@@ -52,10 +52,11 @@ LATE_CANCELLATION_FEE = Decimal('5.00')
 
 def is_secondary_child(reservation):
     """Réservations « enfants » : book.tsx crée une résa par enfant ; seule la
-    1re porte le paiement et child_count. Les suivantes (sans PaymentIntent,
-    amount_paid=0 explicite) ne déclenchent pas d'email en double."""
+    1re porte le paiement et child_count. Les suivantes (rattachées à la 1re,
+    sans PaymentIntent, amount_paid=0) ne déclenchent pas d'email en double."""
     return (
-        not reservation.payment_intent_id
+        reservation.parent_reservation_id is not None
+        and not reservation.payment_intent_id
         and reservation.amount_paid is not None
         and float(reservation.amount_paid) == 0
         and (reservation.child_count or 1) == 1
