@@ -199,6 +199,8 @@ WILLO_MAX_ITERATIONS = int(os.environ.get('WILLO_MAX_ITERATIONS', '5'))
 WILLO_MAX_MESSAGES_PER_HOUR = int(os.environ.get('WILLO_MAX_MESSAGES_PER_HOUR', '60'))
 # Pré-réservations non payées simultanées par client (chacune bloque un créneau).
 WILLO_MAX_PENDING_PER_USER = int(os.environ.get('WILLO_MAX_PENDING_PER_USER', '2'))
+WILLO_VISION_MODEL = os.environ.get('WILLO_VISION_MODEL', 'claude-haiku-4-5-20251001')
+WILLO_MAX_ANALYSES_PER_USER_PER_DAY = int(os.environ.get('WILLO_MAX_ANALYSES_PER_USER_PER_DAY', '3'))
 
 # Client IDs Google OAuth (iOS, Android, Web — séparés par des virgules) :
 # audiences acceptées pour les id_token vérifiés par OAuthLoginView.

@@ -659,6 +659,9 @@ class WilloMessage(models.Model):
     # Appels d'outils faits par le modèle pendant ce tour, et leurs résultats.
     tool_calls = models.JSONField(default=list, blank=True)
     tool_results = models.JSONField(default=list, blank=True)
+    # Actions UI rattachées au message (ex: reservation_created, photo_analysis_result)
+    # pour que le mobile reconstruise les cartes au rechargement de la conversation.
+    actions = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -666,3 +669,26 @@ class WilloMessage(models.Model):
 
     def __str__(self):
         return f"{self.get_role_display()} — {self.content[:40]}"
+
+
+class PhotoAnalysis(models.Model):
+    """Analyse morphologique d'une photo client via Claude Vision (étape 4/5 chatbot)."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='photo_analyses')
+    conversation = models.ForeignKey(
+        WilloConversation, on_delete=models.SET_NULL, null=True, blank=True, related_name='photo_analyses',
+    )
+    # Média Cloudinary partagé avec le barbier via ClientMedia.media_items.
+    media = models.OneToOneField(
+        ClientMedia, on_delete=models.SET_NULL, null=True, blank=True, related_name='photo_analysis',
+    )
+    cloudinary_url = models.URLField(max_length=500)
+    cloudinary_public_id = models.CharField(max_length=255)
+    # {face_shape, hair_type, density, recommendations:[{service_id, service_name, justification}]}
+    result = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"PhotoAnalysis #{self.pk} — {self.user} ({self.created_at:%Y-%m-%d})"
