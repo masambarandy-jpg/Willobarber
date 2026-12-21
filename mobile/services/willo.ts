@@ -3,13 +3,45 @@ import { http, SessionExpiredError } from '@/services/api';
 
 // ─── Types (contrat de /api/willo/, cf. backend/core/willo/views.py) ─────────
 
-/** Seule action renvoyée aujourd'hui : un RDV `pending_payment` créé par Willo. */
+/** RDV `pending_payment` créé par Willo. */
 export interface WilloReservationCreatedAction {
   type: 'reservation_created';
   reservation_id: number;
 }
 
-export type WilloAction = WilloReservationCreatedAction;
+export interface WilloPhotoAnalysisResult {
+  face_shape: string;
+  hair_type: string;
+  density: string;
+  recommendations: Array<{
+    service_id: number;
+    service_name: string;
+    justification: string;
+  }>;
+}
+
+export interface WilloPhotoAnalysisAction {
+  type: 'photo_analysis_result';
+  analysis_id: number;
+  photo_url: string;
+  result: WilloPhotoAnalysisResult;
+}
+
+export type WilloAction = WilloReservationCreatedAction | WilloPhotoAnalysisAction;
+
+export interface WilloPhotoAnalysisResponse {
+  analysis_id: number;
+  photo_url: string;
+  result: WilloPhotoAnalysisResult;
+  conversation_id?: number;
+  message?: {
+    id: number;
+    role: WilloRole;
+    content: string;
+    actions: WilloAction[];
+    created_at: string;
+  };
+}
 
 export interface WilloChatResponse {
   conversation_id: number;
@@ -28,9 +60,11 @@ export interface WilloConversationSummary {
 export type WilloRole = 'user' | 'assistant';
 
 export interface WilloMessage {
+  id?: number;
   role: WilloRole;
   content: string;
   created_at: string;
+  actions?: WilloAction[];
 }
 
 export interface WilloConversationDetail {
@@ -110,13 +144,58 @@ export function toWilloError(error: unknown): WilloError {
 
 // Une action inconnue (backend plus récent que l'app) est ignorée plutôt que
 // de casser le rendu du message.
+function parsePhotoAnalysisAction(a: unknown): WilloPhotoAnalysisAction | null {
+  if (typeof a !== 'object' || a === null) return null;
+  const c = a as {
+    type?: unknown;
+    analysis_id?: unknown;
+    photo_url?: unknown;
+    result?: unknown;
+  };
+  if (c.type !== 'photo_analysis_result') return null;
+  if (typeof c.analysis_id !== 'number' || typeof c.photo_url !== 'string') return null;
+  const r = c.result as Partial<WilloPhotoAnalysisResult> | undefined;
+  if (!r || typeof r.face_shape !== 'string' || typeof r.hair_type !== 'string' || typeof r.density !== 'string') {
+    return null;
+  }
+  const recs = Array.isArray(r.recommendations)
+    ? r.recommendations.filter(
+        (x): x is WilloPhotoAnalysisResult['recommendations'][number] =>
+          typeof x === 'object' &&
+          x !== null &&
+          typeof (x as { service_id?: unknown }).service_id === 'number' &&
+          typeof (x as { service_name?: unknown }).service_name === 'string' &&
+          typeof (x as { justification?: unknown }).justification === 'string',
+      )
+    : [];
+  if (recs.length === 0) return null;
+  return {
+    type: 'photo_analysis_result',
+    analysis_id: c.analysis_id,
+    photo_url: c.photo_url,
+    result: {
+      face_shape: r.face_shape,
+      hair_type: r.hair_type,
+      density: r.density,
+      recommendations: recs,
+    },
+  };
+}
+
 function parseActions(raw: unknown): WilloAction[] {
   if (!Array.isArray(raw)) return [];
-  return raw.filter((a): a is WilloAction => {
-    if (typeof a !== 'object' || a === null) return false;
+  const out: WilloAction[] = [];
+  for (const a of raw) {
+    if (typeof a !== 'object' || a === null) continue;
     const candidate = a as { type?: unknown; reservation_id?: unknown };
-    return candidate.type === 'reservation_created' && typeof candidate.reservation_id === 'number';
-  });
+    if (candidate.type === 'reservation_created' && typeof candidate.reservation_id === 'number') {
+      out.push({ type: 'reservation_created', reservation_id: candidate.reservation_id });
+      continue;
+    }
+    const photo = parsePhotoAnalysisAction(a);
+    if (photo) out.push(photo);
+  }
+  return out;
 }
 
 // ─── API ─────────────────────────────────────────────────────────────────────
@@ -151,6 +230,33 @@ export const willoApi = {
   listConversations: () =>
     call(async () => (await http.get<WilloConversationSummary[]>('/willo/conversations/')).data),
 
-  getConversation: (id: number) =>
-    call(async () => (await http.get<WilloConversationDetail>(`/willo/conversations/${id}/`)).data),
+  getConversation: (id: number): Promise<WilloConversationDetail> =>
+    call(async () => {
+      const { data } = await http.get<WilloConversationDetail>(`/willo/conversations/${id}/`);
+      return {
+        ...data,
+        messages: data.messages.map((m) => ({ ...m, actions: parseActions(m.actions) })),
+      };
+    }),
+
+  /**
+   * Analyse morphologique d'une photo (étape 4/5). Prend plusieurs secondes :
+   * timeout dédié supérieur au chat.
+   */
+  analyzePhoto: (uri: string, conversationId?: number | null) =>
+    call(async () => {
+      const form = new FormData();
+      form.append('image', { uri, name: 'photo.jpg', type: 'image/jpeg' } as unknown as Blob);
+      if (conversationId != null) form.append('conversation_id', String(conversationId));
+      const { data } = await http.post<WilloPhotoAnalysisResponse>('/willo/photo-analysis/', form, {
+        timeout: WILLO_CHAT_TIMEOUT_MS,
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      return {
+        ...data,
+        message: data.message
+          ? { ...data.message, actions: parseActions(data.message.actions) }
+          : undefined,
+      };
+    }),
 };

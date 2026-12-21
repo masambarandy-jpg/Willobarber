@@ -233,6 +233,59 @@ export function useWilloChat() {
     [deliver, isRateLimited, updateMessages],
   );
 
+  /**
+   * Envoie une photo pour analyse morphologique (étape 4/5). Pas de message
+   * utilisateur optimiste : la carte d'analyse arrive directement comme
+   * message assistant. Renvoie `false` si l'envoi n'a pas pu démarrer.
+   */
+  const sendPhoto = useCallback(
+    async (uri: string): Promise<boolean> => {
+      if (inFlightRef.current || isRateLimited) return false;
+      inFlightRef.current = true;
+      setIsTyping(true);
+      setError(null);
+      try {
+        const response = await willoApi.analyzePhoto(uri, conversationIdRef.current);
+        if (response.conversation_id != null) {
+          await persistConversationId(response.conversation_id);
+        }
+        const srvMessage = response.message;
+        const assistantMsg: WilloChatMessage = {
+          id: srvMessage ? `srv-${srvMessage.id}` : nextLocalId(),
+          role: 'assistant',
+          content: srvMessage?.content ?? '',
+          createdAt: srvMessage?.created_at ?? new Date().toISOString(),
+          status: 'sent',
+          actions: srvMessage?.actions ?? [
+            {
+              type: 'photo_analysis_result',
+              analysis_id: response.analysis_id,
+              photo_url: response.photo_url,
+              result: response.result,
+            },
+          ],
+        };
+        updateMessages((prev) => [...prev, assistantMsg]);
+        return true;
+      } catch (e) {
+        const err = toWilloError(e);
+        setError(err);
+        if (err.kind === 'rate_limited') {
+          // Le quota photo est journalier côté backend : on bloque l'envoi
+          // d'une nouvelle photo, pas les messages texte (quota distinct).
+          showErrorToast('rate_limited');
+        } else {
+          showErrorToast(err.kind);
+        }
+        return false;
+      } finally {
+        inFlightRef.current = false;
+        setIsTyping(false);
+      }
+    },
+    [isRateLimited, persistConversationId, showErrorToast, updateMessages],
+  );
+
   /** Renvoie un message en échec ; il passe en fin de fil pour garder l'ordre des réponses. */
   const retry = useCallback(
     async (messageId: string) => {
@@ -279,7 +332,7 @@ export function useWilloChat() {
               content: m.content,
               createdAt: m.created_at,
               status: 'sent',
-              actions: [], // non renvoyées par le détail (dette V1 acceptée)
+              actions: m.actions ?? [],
             })),
           );
           setError(null);
@@ -337,6 +390,7 @@ export function useWilloChat() {
     toast,
     hideToast,
     send,
+    sendPhoto,
     retry,
     loadConversation,
     resetConversation,

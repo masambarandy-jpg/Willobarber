@@ -10,21 +10,24 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.email_verification import _over_limit
-from core.models import WilloConversation, WilloMessage
+from core.models import ClientMedia, PhotoAnalysis, WilloConversation, WilloMessage
 from core.permissions import IsClientRole
 
 from .chat import WilloTooManyIterations, build_history, run_turn
 from .client import WilloAPIError, WilloConfigError
+from .vision import VisionError, analyze_photo, normalize_image, summary_text, upload_to_cloudinary
 
 logger = logging.getLogger(__name__)
 
 MAX_MESSAGE_LENGTH = 2000
 PREVIEW_LENGTH = 80
 RATE_LIMIT_WINDOW_SECONDS = 60 * 60
+VISION_RATE_LIMIT_WINDOW_SECONDS = 24 * 60 * 60
 
 CONFIG_ERROR_MESSAGE = "Chatbot indisponible, contactez le salon."
 OVERLOADED_MESSAGE = "Service temporairement surchargé, réessayez."
 RATE_LIMIT_MESSAGE = "Vous avez envoyé beaucoup de messages. Réessayez dans un moment."
+VISION_RATE_LIMIT_MESSAGE = "Vous avez atteint la limite d'analyses photo du jour. Réessayez demain."
 
 
 def _error(message, code, http_status, **extra):
@@ -87,10 +90,123 @@ class ChatView(APIView):
 
         WilloMessage.objects.create(
             conversation=conversation, role='assistant', content=turn.reply,
-            tool_calls=turn.tool_calls, tool_results=turn.tool_results,
+            tool_calls=turn.tool_calls, tool_results=turn.tool_results, actions=turn.actions,
         )
         conversation.save(update_fields=['updated_at'])
         return Response({'conversation_id': conversation.pk, 'reply': turn.reply, 'actions': turn.actions})
+
+
+def _serialize_assistant_message(message):
+    return {
+        'id': message.pk,
+        'role': message.role,
+        'content': message.content,
+        'actions': message.actions,
+        'created_at': message.created_at,
+    }
+
+
+class PhotoAnalysisView(APIView):
+    """POST /api/willo/photo-analysis/ : analyse morphologique d'une photo client.
+
+    Reçoit `image` (multipart) + éventuellement `conversation_id`. Resize, upload
+    Cloudinary, appelle Claude Vision, crée une `ClientMedia` (partage barbier)
+    et un `WilloMessage` d'action `photo_analysis_result` si une conversation
+    est fournie.
+    """
+    permission_classes = [IsAuthenticated, IsClientRole]
+
+    def post(self, request):
+        user = request.user
+        uploaded = request.FILES.get('image')
+        if uploaded is None:
+            return _error('Photo manquante.', 'missing_image', status.HTTP_400_BAD_REQUEST)
+        content_type = (uploaded.content_type or '').lower()
+        if not content_type.startswith('image/'):
+            return _error('Fichier non reconnu comme image.', 'invalid_image',
+                          status.HTTP_400_BAD_REQUEST)
+
+        conversation = None
+        conv_id = request.data.get('conversation_id')
+        if conv_id not in (None, '', 'null'):
+            try:
+                conv_id = int(conv_id)
+            except (TypeError, ValueError):
+                return _error('conversation_id invalide.', 'invalid_conversation_id',
+                              status.HTTP_400_BAD_REQUEST)
+            conversation = get_object_or_404(WilloConversation, pk=conv_id)
+            if conversation.user_id != user.pk:
+                return _error('Conversation inaccessible.', 'forbidden', status.HTTP_403_FORBIDDEN)
+
+        limit = getattr(settings, 'WILLO_MAX_ANALYSES_PER_USER_PER_DAY', 3)
+        if _over_limit(f'willo-vision:{user.pk}', limit, VISION_RATE_LIMIT_WINDOW_SECONDS):
+            logger.info('[WILLO VISION] Limite quotidienne atteinte user=%s', user.pk)
+            return _error(VISION_RATE_LIMIT_MESSAGE, 'rate_limited',
+                          status.HTTP_429_TOO_MANY_REQUESTS)
+
+        try:
+            jpeg_bytes = normalize_image(uploaded.read())
+        except VisionError as exc:
+            return _error(exc.user_message, exc.code, exc.http_status)
+
+        try:
+            cloudinary_url, cloudinary_public_id = upload_to_cloudinary(jpeg_bytes)
+        except VisionError as exc:
+            return _error(exc.user_message, exc.code, exc.http_status)
+
+        try:
+            result = analyze_photo(jpeg_bytes)
+        except VisionError as exc:
+            return _error(exc.user_message, exc.code, exc.http_status)
+        except WilloConfigError as exc:
+            logger.error('[WILLO VISION] Config : %s (%s)', exc, exc.code)
+            return _error(CONFIG_ERROR_MESSAGE, exc.code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        except WilloAPIError as exc:
+            if exc.retryable:
+                return _error(OVERLOADED_MESSAGE, exc.code, status.HTTP_503_SERVICE_UNAVAILABLE)
+            return _error(exc.user_message, exc.code, status.HTTP_400_BAD_REQUEST)
+
+        # ClientMedia partagée avec le coiffeur (reservation=None pour l'instant,
+        # liée dans execute_create_pending_reservation si une résa suit).
+        media = ClientMedia.objects.create(
+            client=user,
+            media_type='photo',
+            cloudinary_url=cloudinary_url,
+            cloudinary_public_id=cloudinary_public_id,
+            caption='Analyse Willo',
+            shared_with_client=True,
+        )
+        analysis = PhotoAnalysis.objects.create(
+            user=user,
+            conversation=conversation,
+            media=media,
+            cloudinary_url=cloudinary_url,
+            cloudinary_public_id=cloudinary_public_id,
+            result=result,
+        )
+
+        action = {
+            'type': 'photo_analysis_result',
+            'analysis_id': analysis.pk,
+            'photo_url': cloudinary_url,
+            'result': result,
+        }
+        response_payload = {
+            'analysis_id': analysis.pk,
+            'photo_url': cloudinary_url,
+            'result': result,
+        }
+        if conversation is not None:
+            message = WilloMessage.objects.create(
+                conversation=conversation,
+                role='assistant',
+                content=summary_text(result),
+                actions=[action],
+            )
+            conversation.save(update_fields=['updated_at'])
+            response_payload['conversation_id'] = conversation.pk
+            response_payload['message'] = _serialize_assistant_message(message)
+        return Response(response_payload, status=status.HTTP_201_CREATED)
 
 
 class ConversationListView(APIView):
@@ -132,6 +248,13 @@ class ConversationDetailView(APIView):
             'created_at': conversation.created_at,
             'updated_at': conversation.updated_at,
             'messages': [
-                {'role': m.role, 'content': m.content, 'created_at': m.created_at} for m in messages
+                {
+                    'id': m.pk,
+                    'role': m.role,
+                    'content': m.content,
+                    'actions': m.actions,
+                    'created_at': m.created_at,
+                }
+                for m in messages
             ],
         })

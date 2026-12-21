@@ -1,7 +1,8 @@
 // Rangé ici et non dans app/ : expo-router traite chaque fichier d'app/ comme une route.
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { render, screen, waitFor } from '@testing-library/react-native';
+import { ActionSheetIOS } from 'react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import WilloScreen from '@/app/willo/index';
 import { LanguageProvider } from '@/contexts/LanguageContext';
@@ -29,6 +30,15 @@ jest.mock('@/services/api', () => ({
 
 // Module natif Stripe absent sous Jest
 jest.mock('@/components/booking/StripeCardField', () => ({ StripeCardField: () => null }));
+
+// expo-image-picker : les natifs ne tournent pas sous jest-expo.
+jest.mock('expo-image-picker', () => ({
+  MediaTypeOptions: { Images: 'Images' },
+  requestCameraPermissionsAsync: jest.fn(async () => ({ granted: true })),
+  requestMediaLibraryPermissionsAsync: jest.fn(async () => ({ granted: true })),
+  launchCameraAsync: jest.fn(async () => ({ canceled: true, assets: [] })),
+  launchImageLibraryAsync: jest.fn(async () => ({ canceled: true, assets: [] })),
+}));
 
 const mockAuth = { isAuthenticated: true, isLoading: false, user: { first_name: 'Thomas' } };
 jest.mock('@/hooks/useAuth', () => ({ useAuth: () => mockAuth }));
@@ -80,4 +90,24 @@ test('test_chat_screen_sends_visitor_to_login', async () => {
   await waitFor(() => expect(mockShowLoginModal).toHaveBeenCalled());
   expect(mockRouter.back).toHaveBeenCalled();
   expect(screen.queryByTestId('willo-input')).toBeNull();
+});
+
+test('test_input_bar_shows_camera_button', async () => {
+  await mountScreen();
+  await waitFor(() => expect(screen.getByTestId('willo-input')).toBeTruthy());
+  const camera = screen.getByTestId('willo-camera');
+  expect(camera).toBeTruthy();
+  expect(camera).toBeEnabled();
+});
+
+test('test_camera_button_opens_photo_sheet', async () => {
+  const spy = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation(() => {});
+  await mountScreen();
+  await waitFor(() => expect(screen.getByTestId('willo-camera')).toBeTruthy());
+
+  await fireEvent.press(screen.getByTestId('willo-camera'));
+  expect(spy).toHaveBeenCalledWith(
+    expect.objectContaining({ options: expect.arrayContaining(['Prendre une photo', 'Choisir dans la galerie']) }),
+    expect.any(Function),
+  );
 });

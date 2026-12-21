@@ -14,7 +14,7 @@ clients bannis.
 import functools
 import inspect
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
@@ -22,7 +22,7 @@ from django.db import IntegrityError, transaction
 from cart.availability import held_times, is_slot_held, reservation_on_slot
 from core.models import (
     BARBER_CHOICES, CANCELLED_STATUSES, SLOT_BLOCKING_STATUSES,
-    Barber, BarberLeave, ClosedPeriod, Reservation, Service,
+    Barber, BarberLeave, ClientMedia, ClosedPeriod, PhotoAnalysis, Reservation, Service,
 )
 from core.recommendations import SALON_TZ, salon_now
 from core.slots import minutes_to_hhmm, slot_times_for, slot_within_hours, weekly_hours
@@ -426,6 +426,7 @@ def execute_create_pending_reservation(user, service_id, barber, date, time):
         reservation = _book(user, service, candidate, day, at)
         if reservation:
             logger.info('[WILLO] Pré-réservation %s créée pour user=%s', reservation.pk, user.pk)
+            _attach_recent_photo_analysis(user, reservation)
             return {
                 'reservation_id': reservation.id,
                 'status': reservation.status,
@@ -444,6 +445,31 @@ def execute_create_pending_reservation(user, service_id, barber, date, time):
         'slot_taken',
         f"Le créneau de {hhmm} le {format_date_fr(day)} n'est plus libre ({who}). Propose d'autres horaires via get_available_slots.",
     )
+
+
+PHOTO_ANALYSIS_LINK_WINDOW_MINUTES = 30
+
+
+def _attach_recent_photo_analysis(user, reservation):
+    """Si le client a fait une analyse photo récente, attache le ClientMedia au RDV.
+
+    Le composant planning du barbier affiche automatiquement les `media_items`
+    liés à une réservation, donc la photo arrive dans sa carte sans code
+    supplémentaire côté dashboard. On ne lie que la dernière analyse (fenêtre
+    30 min) qui n'est pas déjà rattachée à un RDV, pour éviter de recoller une
+    vieille photo à chaque nouvelle résa.
+    """
+    cutoff = salon_now() - timedelta(minutes=PHOTO_ANALYSIS_LINK_WINDOW_MINUTES)
+    analysis = (
+        PhotoAnalysis.objects
+        .filter(user=user, created_at__gte=cutoff, media__isnull=False, media__reservation__isnull=True)
+        .select_related('media')
+        .order_by('-created_at')
+        .first()
+    )
+    if analysis is None:
+        return
+    ClientMedia.objects.filter(pk=analysis.media_id).update(reservation=reservation)
 
 
 def _book(user, service, barber, day, at):
