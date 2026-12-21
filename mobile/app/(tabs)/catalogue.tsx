@@ -17,6 +17,8 @@ import { Fonts } from '@/constants';
 import { serviceSlugFromName, type StaticService } from '@/components/booking/data';
 import { useIsTablet } from '@/components/client/useIsTablet';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { WILLO_FAB_SAFE_AREA, WilloFab } from '@/components/willo/WilloFab';
+import { useScrollDirection } from '@/hooks/useScrollDirection';
 import type { TranslationKey } from '@/i18n/translations';
 import { servicesApi } from '@/services/api';
 import type { Service } from '@/types';
@@ -108,6 +110,7 @@ export default function CatalogueScreen() {
   const isTablet = useIsTablet();
   const { width } = useWindowDimensions();
   const { t } = useLanguage();
+  const willoFab = useScrollDirection();
   const columns = !isTablet ? 1 : width >= 1024 ? 3 : 2;
   const [activeFilter, setActiveFilter] = useState<Filter>('all');
   const [apiServices, setApiServices] = useState<StaticService[] | null>(null);
@@ -179,7 +182,12 @@ export default function CatalogueScreen() {
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+        onScroll={willoFab.onScroll}
+        scrollEventThrottle={16}
+      >
         {/* Header */}
         <View style={styles.header}>
           <Text style={styles.kicker}>{t('services.kicker')}</Text>
@@ -289,6 +297,8 @@ export default function CatalogueScreen() {
         </View>
         )}
       </ScrollView>
+
+      <WilloFab hidden={willoFab.hidden} />
     </SafeAreaView>
   );
 }
@@ -299,7 +309,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#0D0C0A',
   },
   scrollContent: {
-    paddingBottom: 120,
+    // Déjà plus large que la zone de la bulle Willo : on garde 120
+    paddingBottom: Math.max(120, WILLO_FAB_SAFE_AREA),
   },
 
   // Header

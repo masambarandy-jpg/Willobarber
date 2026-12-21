@@ -26,6 +26,8 @@ import { BookingCartHeaderButton } from '@/components/booking-cart/BookingCartHe
 import { LanguagePicker } from '@/components/ui/LanguagePicker';
 import { useIsTablet } from '@/components/client/useIsTablet';
 import AnimatedLuxuryTitle from '@/components/ui/AnimatedLuxuryTitle';
+import { WILLO_FAB_SAFE_AREA, WILLO_FAB_SAFE_AREA_HORIZONTAL, WilloFab } from '@/components/willo/WilloFab';
+import { useScrollDirection } from '@/hooks/useScrollDirection';
 import { Fonts } from '@/constants';
 import { boutiqueApi } from '@/services/api';
 import type { TranslationKey } from '@/i18n/translations';
@@ -120,6 +122,7 @@ export default function HomeScreen() {
   const { t } = useLanguage();
   const firstName = user?.first_name || user?.username || 'vous';
   const scrollRef = useRef<ScrollView>(null);
+  const willoFab = useScrollDirection();
   const [servicesY, setServicesY] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [addedIds, setAddedIds] = useState<Set<string>>(new Set());
@@ -240,7 +243,14 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      <ScrollView ref={scrollRef} style={styles.scroll} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
+      <ScrollView
+        ref={scrollRef}
+        style={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: WILLO_FAB_SAFE_AREA }}
+        onScroll={willoFab.onScroll}
+        scrollEventThrottle={16}
+      >
         {/* ── Hero dark section ── */}
         <LinearGradient
           colors={['#221c12', '#141009', '#0D0C0A']}
@@ -262,8 +272,9 @@ export default function HomeScreen() {
                 </TouchableOpacity>
               </View>
 
-              {/* Social proof card */}
-              <View style={styles.proofCard}>
+              {/* Social proof card — sur téléphone, elle tombe sous la bulle Willo
+                  au chargement : son texte s'arrête avant la zone du bouton */}
+              <View style={[styles.proofCard, !isTablet && styles.proofCardClearFab]}>
                 <View style={styles.proofAvatars}>
                   {['#C9A84C', '#8a5a35', '#2D6A4F'].map((c, i) => (
                     <View key={i} style={[styles.proofAvatar, { backgroundColor: c + '33', borderColor: c, marginLeft: i ? -8 : 0 }]}>
@@ -463,6 +474,8 @@ export default function HomeScreen() {
           <PrimaryBookButton label={t('home.bookSlot')} onPress={() => router.push('/(tabs)/book')} />
         </View>
       </ScrollView>
+
+      <WilloFab hidden={willoFab.hidden} />
     </View>
   );
 }
@@ -624,6 +637,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 16,
   },
+  proofCardClearFab: { paddingRight: WILLO_FAB_SAFE_AREA_HORIZONTAL },
   proofAvatars: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
   proofAvatar: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5 },
   proofCount: { fontFamily: Fonts.bold, fontSize: 22, fontWeight: '700', color: '#C9A84C' },

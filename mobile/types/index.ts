@@ -125,6 +125,8 @@ export interface Reservation {
   barber: BarberName;
   service: number;
   service_name: string;
+  // Prix catalogue de la prestation (Decimal sérialisé, ex. "45.00").
+  service_price?: string;
   date: string;
   start_time: string;
   end_time: string;

@@ -13,6 +13,8 @@ import { Fonts } from '@/constants';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { SERVICES, type BookingState, type StaticService } from './data';
 import type { TranslationKey } from '@/i18n/translations';
+import type { ScrollHandler } from '@/hooks/useScrollDirection';
+import { WILLO_FAB_SAFE_AREA } from '@/components/willo/WilloFab';
 
 const GOLD       = '#C9A84C';
 const CARD       = '#1A1814';
@@ -26,9 +28,11 @@ interface Props {
   onSelect: (s: StaticService) => void;
   onChildCountChange: (n: number) => void;
   footerHeight?: number;
+  /** Défilement de la liste (escamote la bulle Willo). */
+  onScroll?: ScrollHandler;
 }
 
-export function Step1Service({ booking, onSelect, onChildCountChange }: Props) {
+export function Step1Service({ booking, onSelect, onChildCountChange, onScroll }: Props) {
   const selected   = booking.service;
   const childCount = booking.childCount;
   const { t } = useLanguage();
@@ -36,8 +40,10 @@ export function Step1Service({ booking, onSelect, onChildCountChange }: Props) {
   return (
     <ScrollView
       style={styles.scroll}
-      contentContainerStyle={[styles.content, { paddingBottom: 24 }]}
+      contentContainerStyle={[styles.content, { paddingBottom: WILLO_FAB_SAFE_AREA }]}
       showsVerticalScrollIndicator={false}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
       keyboardShouldPersistTaps="handled"
     >
       {/* Title section */}

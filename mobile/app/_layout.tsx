@@ -46,6 +46,7 @@ function RootNavigation() {
         <Stack.Screen name="(booking)" />
         <Stack.Screen name="cart" options={{ headerShown: false }} />
         <Stack.Screen name="booking-cart" options={{ headerShown: false }} />
+        <Stack.Screen name="willo" options={{ headerShown: false }} />
         <Stack.Screen
           name="coiffeur"
           options={{

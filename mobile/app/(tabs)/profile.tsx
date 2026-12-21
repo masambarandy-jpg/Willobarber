@@ -26,6 +26,8 @@ import type { SavedPaymentMethod } from '@/types';
 import { Fonts } from '@/constants';
 import { useIsTablet } from '@/components/client/useIsTablet';
 import { LegalModal } from '@/components/LegalModal';
+import { WILLO_FAB_SAFE_AREA, WilloFab } from '@/components/willo/WilloFab';
+import { useScrollDirection } from '@/hooks/useScrollDirection';
 
 
 function LoadingDots() {
@@ -104,6 +106,7 @@ export default function ProfileScreen() {
   const { t } = useLanguage();
   const router = useRouter();
   const isTablet = useIsTablet();
+  const willoFab = useScrollDirection();
   const [editModal, setEditModal] = useState(false);
   const [pwModal, setPwModal] = useState(false);
   const [legalModal, setLegalModal] = useState<'terms' | 'privacy' | null>(null);
@@ -257,6 +260,9 @@ export default function ProfileScreen() {
         >
           <Text style={{ color: '#1A1208', fontWeight: '700', fontSize: 15 }}>{t('common.login')}</Text>
         </TouchableOpacity>
+
+        {/* Pas de scroll ici : bulle toujours visible */}
+        <WilloFab />
       </View>
     );
   }
@@ -379,7 +385,12 @@ export default function ProfileScreen() {
 
   return (
     <View style={styles.root}>
-      <ScrollView contentContainerStyle={[styles.content, isTablet && styles.contentTablet]} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[styles.content, isTablet && styles.contentTablet]}
+        showsVerticalScrollIndicator={false}
+        onScroll={willoFab.onScroll}
+        scrollEventThrottle={16}
+      >
 
         <View style={isTablet ? styles.profileRowTablet : undefined}>
           {/* Hero section */}
@@ -570,6 +581,8 @@ export default function ProfileScreen() {
         <Text style={styles.version}>WilloBarber v1.0.0 · TFE 2025-2026</Text>
       </ScrollView>
 
+      <WilloFab hidden={willoFab.hidden} />
+
       {/* Edit profile modal */}
       <Modal visible={editModal} transparent animationType="slide" onRequestClose={() => setEditModal(false)}>
         <View style={[styles.overlay, isTablet && styles.overlayTablet]}>
@@ -647,7 +660,7 @@ export default function ProfileScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0D0C0A' },
-  content: { paddingBottom: 40 },
+  content: { paddingBottom: WILLO_FAB_SAFE_AREA },
   contentTablet: { maxWidth: 1100, alignSelf: 'center', width: '100%', paddingTop: 24 },
 
   profileRowTablet: {
