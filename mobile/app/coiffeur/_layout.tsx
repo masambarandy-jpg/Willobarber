@@ -48,6 +48,7 @@ export default function CoiffeurLayout() {
         }}
       />
       <Stack.Screen name="dashboard" />
+      <Stack.Screen name="clients-du-jour" />
       <Stack.Screen name="planning" />
       <Stack.Screen name="prestations" />
       <Stack.Screen name="clients" />
