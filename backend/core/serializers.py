@@ -195,6 +195,17 @@ class CancelByBarberSerializer(serializers.Serializer):
     notes = serializers.CharField(max_length=500, required=False, allow_blank=True, default='')
 
 
+class DelayReservationSerializer(serializers.Serializer):
+    # Borné à ±120 min : au-delà, c'est une reprogrammation, pas un retard
+    # (évite aussi de passer un RDV d'un jour à l'autre par erreur de clic).
+    minutes = serializers.IntegerField(min_value=-120, max_value=120)
+
+    def validate_minutes(self, value):
+        if value == 0:
+            raise serializers.ValidationError('Décalage nul.')
+        return value
+
+
 class ClosedPeriodSerializer(serializers.ModelSerializer):
     created_by_username = serializers.CharField(source='created_by.username', read_only=True)
 

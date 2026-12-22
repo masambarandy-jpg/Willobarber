@@ -77,7 +77,7 @@ from . import waitlist
 from .serializers import (
     BarbershopSerializer, BarberSerializer, ServiceSerializer, ReservationSerializer,
     UserSerializer, RegisterSerializer, ClientMediaSerializer,
-    CancelByBarberSerializer, CancelReservationSerializer,
+    CancelByBarberSerializer, CancelReservationSerializer, DelayReservationSerializer,
     ClosedPeriodSerializer, OpeningHoursSerializer, ReviewSerializer, WaitlistEntrySerializer,
     BarberLeaveSerializer, NotificationSerializer,
     NotificationPreferenceSerializer, PaymentCardSerializer,
@@ -884,6 +884,131 @@ class CancelReservationByBarberView(APIView):
             if reason == 'client_no_show':
                 User.objects.filter(pk=reservation.user_id).update(no_show_count=F('no_show_count') + 1)
         return _cancellation_response(result, message, reason=reason)
+
+
+def _delay_collisions(reservation, new_time):
+    """RDV actifs du même barbier dont la plage [time, time+duration] chevauche
+    la nouvelle plage de 'reservation'. 'reservation' elle-même est exclue."""
+    duration = reservation.service.duration or 0
+    new_start = datetime.combine(reservation.date, new_time)
+    new_end = new_start + timedelta(minutes=duration)
+    others = Reservation.objects.filter(
+        barber=reservation.barber, date=reservation.date,
+        status__in=SLOT_BLOCKING_STATUSES,
+    ).exclude(pk=reservation.pk).select_related('service')
+    ids = []
+    for other in others:
+        other_start = datetime.combine(other.date, other.time)
+        other_end = other_start + timedelta(minutes=(other.service.duration or 0))
+        if other_start < new_end and new_start < other_end:
+            ids.append(other.pk)
+    return ids
+
+
+def _notify_client_delay(reservation, old_time, new_time, minutes):
+    """Notification DB pour le client (consommée par ClientNotificationViewSet).
+    Pas de vraie push Expo tant que l'infra n'existe pas (cf. CLAUDE.md dette)."""
+    old_hhmm = old_time.strftime('%H:%M')
+    new_hhmm = new_time.strftime('%H:%M')
+    barber = reservation.barber
+    if minutes > 0:
+        title = 'Votre rendez-vous est décalé'
+        desc = (
+            f"Votre RDV à {old_hhmm} avec {barber} est décalé à {new_hhmm}. "
+            "Vous pouvez arriver plus tard."
+        )
+    else:
+        title = 'Votre rendez-vous est avancé'
+        desc = (
+            f"Votre RDV à {old_hhmm} avec {barber} est avancé à {new_hhmm}. "
+            "Arrivez un peu plus tôt."
+        )
+    Notification.objects.create(
+        user=reservation.user,
+        type='rdv',
+        title=title,
+        desc=desc,
+        data={
+            'reservation_id': reservation.id,
+            'old_time': old_hhmm,
+            'new_time': new_hhmm,
+            'minutes': minutes,
+            'barber': barber,
+            'service_name': reservation.service.name,
+            'date': reservation.date.isoformat(),
+        },
+    )
+
+
+class DelayReservationView(APIView):
+    """Décale un RDV de ±minutes (1-click +10/+15/+20 ou -10/-15/-20 depuis le
+    planning). Modifie Reservation.time directement : pas de champ delay dédié
+    pour rester cohérent avec les stats, l'historique et les factures.
+
+    Pas de cascade automatique sur les RDV suivants : si le nouvel horaire
+    chevauche un autre créneau actif, le serveur retourne 'colliding_ids' et le
+    salon gère manuellement (badge ⚠ Chevauchement sur le planning).
+    """
+    permission_classes = [IsAuthenticated, IsBarber | IsAdmin]
+
+    def post(self, request, pk):
+        serializer = DelayReservationSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response({'error': 'Décalage invalide (±120 min, non nul).'}, status=status.HTTP_400_BAD_REQUEST)
+        minutes = serializer.validated_data['minutes']
+
+        with transaction.atomic():
+            reservation = _locked_reservation(pk)
+            if reservation is None:
+                return Response({'error': 'Réservation introuvable.'}, status=status.HTTP_404_NOT_FOUND)
+            # 'pending_payment' exclu : l'acompte Willo n'est pas encore payé,
+            # décaler un hold en attente n'a pas de sens. Les RDV annulés / no_show
+            # non plus.
+            if reservation.status not in ('pending', 'confirmed'):
+                return Response({'error': 'Ce RDV ne peut pas être décalé.'}, status=status.HTTP_400_BAD_REQUEST)
+
+            old_time = reservation.time
+            old_dt = datetime.combine(reservation.date, old_time)
+            new_dt = old_dt + timedelta(minutes=minutes)
+            if new_dt.date() != reservation.date:
+                return Response(
+                    {'error': 'Le décalage changerait le jour du RDV : reprogrammez-le manuellement.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            new_time = new_dt.time()
+
+            colliding_ids = _delay_collisions(reservation, new_time)
+            reservation.time = new_time
+            # Contrainte unique par barber+date+time (SLOT_BLOCKING_STATUSES) :
+            # si le nouveau créneau tombe EXACTEMENT sur un autre RDV actif,
+            # save() lève IntegrityError. On préfère rendre une erreur claire.
+            try:
+                reservation.save(update_fields=['time'])
+            except IntegrityError:
+                return Response(
+                    {'error': 'Ce créneau exact est déjà occupé par un autre RDV.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            logger.info(
+                "[DELAY] reservation=%s barber=%s date=%s %s → %s (%+d min) by user=%s",
+                reservation.id, reservation.barber, reservation.date,
+                old_time.strftime('%H:%M'), new_time.strftime('%H:%M'),
+                minutes, request.user.id,
+            )
+            _notify_client_delay(reservation, old_time, new_time, minutes)
+            # Le signal post_save publie déjà 'reservation_updated' (ancien
+            # statut non-pending_payment, nouveau pending/confirmed) : le
+            # dashboard refresh via SSE sans publish manuel ici.
+
+        return Response({
+            'reservation_id': reservation.id,
+            'old_time': old_time.strftime('%H:%M'),
+            'new_time': new_time.strftime('%H:%M'),
+            'minutes': minutes,
+            'has_collision': bool(colliding_ids),
+            'colliding_ids': colliding_ids,
+        })
 
 
 class StripeWebhookView(APIView):
