@@ -656,6 +656,15 @@ export const coiffeurBookingApi = {
     }),
 };
 
+export type DelayResponse = {
+  reservation_id: number;
+  old_time: string;
+  new_time: string;
+  minutes: number;
+  has_collision: boolean;
+  colliding_ids: number[];
+};
+
 export const coiffeurReservationsApi = {
   cancelByBarber: async (id: number, body: CancelByBarberRequest): Promise<CancelResponse> => {
     const res = await coiffeurAuthFetch(`/reservations/${id}/cancel-by-barber/`, {
@@ -667,6 +676,18 @@ export const coiffeurReservationsApi = {
       throw new Error(data?.error ?? 'Annulation impossible.');
     }
     return res.json() as Promise<CancelResponse>;
+  },
+
+  delay: async (id: number, minutes: number): Promise<DelayResponse> => {
+    const res = await coiffeurAuthFetch(`/reservations/${id}/delay/`, {
+      method: 'POST',
+      body: JSON.stringify({ minutes }),
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(data?.error ?? 'Décalage impossible.');
+    }
+    return res.json() as Promise<DelayResponse>;
   },
 };
 

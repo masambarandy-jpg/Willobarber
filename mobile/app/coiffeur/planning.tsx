@@ -23,7 +23,7 @@ import { QuickBookingModal } from '@/components/coiffeur/QuickBookingModal';
 import { NotificationToast, type ToastData } from '@/components/NotificationToast';
 import { useDaySlots } from '@/hooks/useDaySlots';
 import { activationLinkFailure, type EmailOutcome } from '@/hooks/useQuickBooking';
-import { coiffeurBookingApi, CoiffeurApiError, type SlotWaitlistEntry } from '@/services/api';
+import { coiffeurBookingApi, coiffeurReservationsApi, CoiffeurApiError, type SlotWaitlistEntry } from '@/services/api';
 import type { QuickBookingResponse, QuickBookingSlot } from '@/types/reservation';
 
 const START_HOUR = 11;
@@ -340,6 +340,14 @@ export default function CoiffeurPlanningScreen() {
   const [cashAmountInput, setCashAmountInput] = useState('');
   const [submittingPayment, setSubmittingPayment] = useState(false);
 
+  // Retard : 'Retard' (fermé) ou 'open' (6 chips ±10/15/20 min visibles).
+  const [delayPanelOpen, setDelayPanelOpen] = useState(false);
+  const [submittingDelay, setSubmittingDelay] = useState(false);
+  // Collisions issues du dernier décalage. Effacées au prochain rafraîchissement
+  // du planning ou à la fermeture du modal, pour que le badge ⚠ reste visible
+  // juste le temps que Willo agisse.
+  const [collidingIds, setCollidingIds] = useState<Set<number>>(() => new Set());
+
   const [scanTarget, setScanTarget] = useState<Event | null>(null);
   const [scanModalVisible, setScanModalVisible] = useState(false);
   const [scanUuidInput, setScanUuidInput] = useState('');
@@ -369,11 +377,13 @@ export default function CoiffeurPlanningScreen() {
     setRdvDetailVisible(true);
     setPaymentMode(null);
     setCashAmountInput(event.amount.toFixed(2));
+    setDelayPanelOpen(false);
   };
 
   const fermerDetailRdv = () => {
     setRdvDetailVisible(false);
     setPaymentMode(null);
+    setDelayPanelOpen(false);
   };
 
   const ouvrirScanQr = (event: Event) => {
@@ -491,6 +501,9 @@ export default function CoiffeurPlanningScreen() {
         if (cancelled) return 'ok';
         setEventsByDate(map);
         setUsingMockData(false);
+        // Nouveau snapshot serveur : les badges "⚠ Chevauchement" issus du
+        // dernier décalage ne sont plus forcément à jour.
+        setCollidingIds(new Set());
         return 'ok';
       } catch (error) {
         console.log('ERREUR PLANNING:', error);
@@ -586,6 +599,71 @@ export default function CoiffeurPlanningScreen() {
   };
 
   const [downloadingInvoice, setDownloadingInvoice] = useState(false);
+
+  // Addition de minutes à un "HH:MM" local, avec clamp (ne change jamais de
+  // jour côté UI — le backend refuse déjà ce cas en 400 pour cohérence).
+  const shiftHhmm = (hhmm: string, minutes: number): string => {
+    const [h, m] = hhmm.split(':').map(Number);
+    const total = Math.max(0, Math.min(24 * 60 - 1, h * 60 + m + minutes));
+    const hh = Math.floor(total / 60).toString().padStart(2, '0');
+    const mm = (total % 60).toString().padStart(2, '0');
+    return `${hh}:${mm}`;
+  };
+
+  const appliquerRetard = async (minutes: number) => {
+    if (!selectedRdv) return;
+    if (selectedRdv.id < 0) {
+      showToast('Décalage indisponible en mode démonstration.');
+      return;
+    }
+    setSubmittingDelay(true);
+    const original = selectedRdv;
+    const optimisticTime = shiftHhmm(original.time, minutes);
+    // Optimistic : carte déplacée tout de suite, rollback en catch.
+    const optimistic: Event = { ...original, time: optimisticTime };
+    setSelectedRdv(optimistic);
+    setEventsByDate((prev) => {
+      const list = prev[original.date] ?? [];
+      const updated = list
+        .map((e) => (e.id === original.id ? optimistic : e))
+        .sort((a, b) => a.time.localeCompare(b.time));
+      return { ...prev, [original.date]: updated };
+    });
+    try {
+      const res = await coiffeurReservationsApi.delay(original.id, minutes);
+      const confirmed: Event = { ...original, time: res.new_time };
+      setSelectedRdv(confirmed);
+      setEventsByDate((prev) => {
+        const list = prev[original.date] ?? [];
+        const updated = list
+          .map((e) => (e.id === original.id ? confirmed : e))
+          .sort((a, b) => a.time.localeCompare(b.time));
+        return { ...prev, [original.date]: updated };
+      });
+      if (res.has_collision) {
+        setCollidingIds(new Set([original.id, ...res.colliding_ids]));
+        showToast(`Décalé à ${res.new_time} · ⚠ Chevauchement`);
+      } else {
+        setCollidingIds(new Set());
+        const sign = minutes > 0 ? 'Retard' : 'Avance';
+        showToast(`${sign} appliqué · ${res.new_time}`);
+      }
+      setDelayPanelOpen(false);
+    } catch (error) {
+      // Rollback.
+      setSelectedRdv(original);
+      setEventsByDate((prev) => {
+        const list = prev[original.date] ?? [];
+        const updated = list
+          .map((e) => (e.id === original.id ? original : e))
+          .sort((a, b) => a.time.localeCompare(b.time));
+        return { ...prev, [original.date]: updated };
+      });
+      showToast(error instanceof Error ? error.message : 'Décalage impossible.');
+    } finally {
+      setSubmittingDelay(false);
+    }
+  };
 
   const telechargerFacture = async () => {
     if (!selectedRdv) return;
@@ -1069,6 +1147,7 @@ export default function CoiffeurPlanningScreen() {
             isToday={isToday}
             waitlistCount={(e) => waitlistBySlot[waitlistSlotKey(e.barber, e.time)]?.length ?? 0}
             sendingLinkId={sendingLinkId}
+            collidingIds={collidingIds}
             onSlotPress={(barber, time) => setBookingSlot({ barber, date: currentIsoDate, time })}
             onEventPress={ouvrirDetailRdv}
             onScanPress={ouvrirScanQr}
@@ -1413,6 +1492,53 @@ export default function CoiffeurPlanningScreen() {
                 >
                   <Text style={styles.downloadInvoiceBtnText}>📧 Envoyer lien d'activation (SMS)</Text>
                 </TouchableOpacity>
+              )}
+
+              {/* Retard client : seulement pour un RDV actif (pas annulé, pas no-show). */}
+              {!isCancelledStatus(selectedRdv.status) && selectedRdv.status !== 'no_show' && (
+                <View style={styles.delayBlock}>
+                  <TouchableOpacity
+                    style={styles.delayToggleBtn}
+                    onPress={() => setDelayPanelOpen((v) => !v)}
+                    disabled={submittingDelay}
+                  >
+                    <Text style={styles.delayToggleBtnText}>
+                      {delayPanelOpen ? '✕ Fermer' : '⏱ Retard client'}
+                    </Text>
+                  </TouchableOpacity>
+                  {delayPanelOpen && (
+                    <View style={styles.delayPanel}>
+                      <Text style={styles.delayGroupLabel}>Retarder</Text>
+                      <View style={styles.delayChipsRow}>
+                        {[10, 15, 20].map((m) => (
+                          <TouchableOpacity
+                            key={`plus-${m}`}
+                            style={[styles.delayChip, styles.delayChipRetard, submittingDelay && styles.btnDisabled]}
+                            onPress={() => appliquerRetard(m)}
+                            disabled={submittingDelay}
+                            accessibilityLabel={`Décaler de ${m} minutes`}
+                          >
+                            <Text style={styles.delayChipRetardText}>+{m} min</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                      <Text style={styles.delayGroupLabel}>Avancer</Text>
+                      <View style={styles.delayChipsRow}>
+                        {[10, 15, 20].map((m) => (
+                          <TouchableOpacity
+                            key={`minus-${m}`}
+                            style={[styles.delayChip, styles.delayChipAvance, submittingDelay && styles.btnDisabled]}
+                            onPress={() => appliquerRetard(-m)}
+                            disabled={submittingDelay}
+                            accessibilityLabel={`Avancer de ${m} minutes`}
+                          >
+                            <Text style={styles.delayChipAvanceText}>−{m} min</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </View>
+                  )}
+                </View>
               )}
 
               <View style={styles.rdvDivider} />
@@ -1963,6 +2089,70 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: '700',
     color: CC.black,
+  },
+
+  delayBlock: {
+    marginBottom: 16,
+  },
+  delayToggleBtn: {
+    paddingVertical: 12,
+    borderRadius: 100,
+    borderWidth: 1,
+    borderColor: CC.inputBorder,
+    backgroundColor: CC.cream,
+    alignItems: 'center',
+  },
+  delayToggleBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: CC.black,
+  },
+  delayPanel: {
+    marginTop: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: CC.cream,
+    borderWidth: 1,
+    borderColor: CC.inputBorder,
+  },
+  delayGroupLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: CC.textSecondary,
+    letterSpacing: 0.5,
+    marginBottom: 6,
+    marginTop: 4,
+  },
+  delayChipsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 6,
+  },
+  delayChip: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 100,
+    alignItems: 'center',
+    borderWidth: 1,
+  },
+  delayChipRetard: {
+    backgroundColor: '#FFF1E6',
+    borderColor: '#E05A2B',
+  },
+  delayChipRetardText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#9A3A12',
+  },
+  delayChipAvance: {
+    backgroundColor: '#E8EEF5',
+    borderColor: '#6B7A8E',
+  },
+  delayChipAvanceText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#3B4858',
   },
 
   paymentActionsBlock: {
