@@ -13,6 +13,10 @@ WILLO_CONFIRMED_STATUSES = ('pending', 'confirmed')
 
 def reservation_payload(reservation):
     user = reservation.user
+    # Les 10 premiers champs sont consommés par le dashboard coiffeur (planning,
+    # notifications). payment_status et amount_paid ont été ajoutés pour l'étape
+    # 5 du chatbot (événement reservation_pending_created) : les anciens
+    # consommateurs les ignorent sans en souffrir.
     return {
         'reservation_id': reservation.id,
         'client_name': f"{user.first_name} {user.last_name}".strip() or user.username,
@@ -23,6 +27,8 @@ def reservation_payload(reservation):
         'time': reservation.time.strftime('%H:%M'),
         'price': float(reservation.service.price),
         'status': reservation.status,
+        'payment_status': reservation.payment_status,
+        'amount_paid': float(reservation.amount_paid or 0),
     }
 
 
@@ -83,15 +89,19 @@ def _notify_new_reservation(payload, desc):
 def notify_on_reservation_change(sender, instance, created, **kwargs):
     """Notifications et événements SSE du dashboard coiffeur.
 
-    Une pré-réservation Willo ('pending_payment') reste invisible côté coiffeur :
-    elle n'est pas encore payée et peut expirer, la notifier polluerait le
-    dashboard. Aucune notification ni SSE tant qu'elle est dans ce statut ;
-    la notification « Nouveau rendez-vous » part au passage à 'pending' ou
-    'confirmed' (paiement reçu), et une pré-réservation qui n'aboutit pas
-    (annulée, expirée) disparaît sans rien notifier.
+    Une pré-réservation Willo ('pending_payment') est signalée au coiffeur par
+    un événement SSE 'reservation_pending_created' (sans Notification en base,
+    pour ne pas polluer la liste tant qu'elle peut expirer) : le planning
+    affiche le créneau comme « en attente de paiement ». Le passage à 'pending'
+    ou 'confirmed' (paiement reçu) crée la Notification « Nouveau rendez-vous »
+    habituelle ; une pré-réservation qui n'aboutit pas (annulée, expirée)
+    disparaît avec un 'reservation_cancelled'.
     """
     _sync_waitlist(instance, created)
     old_status = None if created else getattr(instance, '_old_status', None)
+    if created and instance.status == PENDING_PAYMENT:
+        _publish_after_commit('reservation_pending_created', reservation_payload(instance))
+        return
     if instance.status == PENDING_PAYMENT or (
         old_status == PENDING_PAYMENT and instance.status not in WILLO_CONFIRMED_STATUSES
     ):

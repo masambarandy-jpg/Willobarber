@@ -23,6 +23,7 @@ from rest_framework.views import APIView
 
 from cart.availability import is_slot_held, reservation_on_slot
 
+from . import sse
 from .emails import render_activation_email, send_html_email
 from .loyalty import reservation_points
 from .models import DEFAULT_BARBER, Reservation, Service, User
@@ -30,6 +31,7 @@ from .permissions import IsAdmin, IsBarber
 from .phone import normalize_phone
 from .recommendations import salon_now
 from .serializers import ActivateAccountSerializer, ActivationLinkSerializer, QuickReservationSerializer
+from .signals import reservation_payload
 from .sms import send_activation_sms
 
 logger = logging.getLogger(__name__)
@@ -156,6 +158,15 @@ class QuickReservationView(APIView):
             # Au client, pas au coiffeur : l'annulation les retire au client.
             client.loyalty_points = (client.loyalty_points or 0) + reservation_points(reservation)
             client.save(update_fields=['loyalty_points'])
+            # Un walk-in est un 'confirmed' immédiat : post_save déclencherait
+            # bien un 'new_reservation', mais le dashboard interprète alors la
+            # notification comme un RDV pris par un client, pas un ajout manuel.
+            # L'événement dédié permet aux clients SSE (planning, toast) de
+            # distinguer les deux cas. Publication après commit : sinon le
+            # coiffeur rechargerait le planning sans y trouver le RDV.
+            transaction.on_commit(
+                lambda payload=reservation_payload(reservation): sse.publish('walkin_added', payload)
+            )
 
         return Response({
             'reservation_id': reservation.id,
