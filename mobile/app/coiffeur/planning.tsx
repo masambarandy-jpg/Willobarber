@@ -59,6 +59,10 @@ type Event = {
   amount: number;
   paymentStatus: PaymentStatus;
   paymentMethod: PaymentMethodType;
+  // Club WilloBarber : récompense -5 € en attente, à valider par le barbier
+  // sur ce RDV (badge + bouton "Confirmer réduction" dans le modal détail).
+  pendingRedemption?: { id: number; amount_eur: number } | null;
+  discountEur?: number;
 };
 
 // Réel : /api/reservations/ → id, user, user_username, client_display_name, service, service_name,
@@ -83,6 +87,8 @@ type ApiReservation = {
   // Agenda par barbier (Reservation.barber) ; absent des réponses d'un backend
   // antérieur → Willo, comme le défaut côté serveur.
   barber?: Barber;
+  discount_eur?: string;
+  pending_redemption?: { id: number; amount_eur: number } | null;
 };
 
 // Acompte réglé en ligne ('paid_online' aussi) : le solde reste à encaisser au
@@ -492,6 +498,8 @@ export default function CoiffeurPlanningScreen() {
               amount: parseFloat(r.service_price) || 0,
               paymentStatus: displayedPaymentStatus(r),
               paymentMethod: r.payment_method,
+              pendingRedemption: r.pending_redemption ?? null,
+              discountEur: parseFloat(r.discount_eur ?? '0') || 0,
             };
             if (!map[key]) map[key] = [];
             map[key].push(event);
@@ -595,6 +603,41 @@ export default function CoiffeurPlanningScreen() {
       showToast("Erreur lors de l'encaissement");
     } finally {
       setSubmittingPayment(false);
+    }
+  };
+
+  // Club WilloBarber : valide la récompense -5 € en attente du client.
+  // Pose discount_eur sur le RDV côté backend (ligne "Réduction fidélité" sur
+  // la facture et compta sur le net reçu). Idempotent côté serveur.
+  const [confirmingRedemption, setConfirmingRedemption] = useState(false);
+  const confirmPendingRedemption = async () => {
+    if (!selectedRdv?.pendingRedemption) return;
+    const redemptionId = selectedRdv.pendingRedemption.id;
+    const amount = selectedRdv.pendingRedemption.amount_eur;
+    setConfirmingRedemption(true);
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const res = await fetch(
+        `${API_BASE_URL}/fidelity/redemption/${redemptionId}/confirm/`,
+        { method: 'POST', headers, body: JSON.stringify({ reservation_id: selectedRdv.id }) },
+      );
+      if (!res.ok) throw new Error(`redemption-confirm-failed-${res.status}`);
+      const updated: Event = {
+        ...selectedRdv,
+        pendingRedemption: null,
+        discountEur: amount,
+        amount: Math.max(0, selectedRdv.amount - amount),
+      };
+      setSelectedRdv(updated);
+      setEventsByDate((prev) => {
+        const list = prev[updated.date] ?? [];
+        return { ...prev, [updated.date]: list.map((e) => (e.id === updated.id ? updated : e)) };
+      });
+    } catch (e) {
+      console.warn('[Fidelity] confirm redemption failed', e);
+    } finally {
+      setConfirmingRedemption(false);
     }
   };
 
@@ -1408,6 +1451,33 @@ export default function CoiffeurPlanningScreen() {
                 </View>
               </View>
 
+              {selectedRdv.pendingRedemption && (
+                <View style={styles.redemptionBanner}>
+                  <Text style={styles.redemptionBannerTitle}>
+                    ★ Réduction fidélité {fmtEuro(selectedRdv.pendingRedemption.amount_eur)} à appliquer
+                  </Text>
+                  <Text style={styles.redemptionBannerSub}>
+                    Le client veut utiliser sa récompense Club WilloBarber sur ce RDV.
+                  </Text>
+                  <TouchableOpacity
+                    style={[styles.redemptionBtn, confirmingRedemption && styles.btnDisabled]}
+                    onPress={confirmPendingRedemption}
+                    disabled={confirmingRedemption}
+                  >
+                    <Text style={styles.redemptionBtnText}>
+                      {confirmingRedemption ? 'Validation…' : 'Confirmer la réduction'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+              {!selectedRdv.pendingRedemption && (selectedRdv.discountEur ?? 0) > 0 && (
+                <View style={styles.redemptionAppliedPill}>
+                  <Text style={styles.redemptionAppliedText}>
+                    ✓ Réduction fidélité −{fmtEuro(selectedRdv.discountEur ?? 0)} appliquée
+                  </Text>
+                </View>
+              )}
+
               <View style={styles.paymentStatusRow}>
                 <Text style={styles.rdvDetailLabel}>STATUT PAIEMENT</Text>
                 {selectedRdv.paymentStatus !== 'unpaid' ? (
@@ -2052,6 +2122,53 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 14,
     marginBottom: 14,
+  },
+  redemptionBanner: {
+    borderWidth: 1,
+    borderColor: '#C9A84C',
+    backgroundColor: 'rgba(201,168,76,0.08)',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+  },
+  redemptionBannerTitle: {
+    color: '#C9A84C',
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  redemptionBannerSub: {
+    color: CC.textSecondary,
+    fontSize: 11,
+    marginTop: 4,
+    marginBottom: 10,
+  },
+  redemptionBtn: {
+    backgroundColor: '#C9A84C',
+    paddingVertical: 8,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  redemptionBtnText: {
+    color: '#0A0908',
+    fontWeight: '800',
+    fontSize: 12,
+    letterSpacing: 0.5,
+  },
+  redemptionAppliedPill: {
+    alignSelf: 'flex-start',
+    borderWidth: 1,
+    borderColor: '#8A6A2C',
+    backgroundColor: 'rgba(201,168,76,0.12)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    marginBottom: 12,
+  },
+  redemptionAppliedText: {
+    color: '#C9A84C',
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.4,
   },
   paidBadge: {
     backgroundColor: CC.successBg,

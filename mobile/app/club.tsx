@@ -11,6 +11,7 @@ import { useFidelity } from '@/hooks/useFidelity';
 import { fidelityApi, FidelityTier } from '@/services/api';
 import { ClubReward } from '@/components/club/ClubReward';
 import { ReferralCard } from '@/components/club/ReferralCard';
+import { ApplyReferralSection } from '@/components/club/ApplyReferralSection';
 
 // ─── Palette locale (reprend le mockup Mockup_Fidelite_Points_v4.html) ────────
 
@@ -210,6 +211,14 @@ export default function ClubScreen() {
           code={data.referral_code}
           count={data.referral_count}
         />
+
+        {/* Un seul parrain par client : la section disparaît après saisie. */}
+        {!data.referred_by && (
+          <>
+            <Text style={styles.sectionTitle}>Un parrain à renseigner ?</Text>
+            <ApplyReferralSection onApplied={refresh} />
+          </>
+        )}
 
         <Text style={styles.footer}>
           Vous gagnez 2 pts par euro dépensé (10 pts par coupe enfant). 1 récompense débloquée tous les 1 000 pts cumulés — votre niveau ne descend jamais.

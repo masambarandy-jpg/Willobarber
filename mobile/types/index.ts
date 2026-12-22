@@ -156,6 +156,10 @@ export interface Reservation {
   amount_paid?: string | null;
   // Groupe d'enfants : id de la réservation qui porte le paiement.
   parent_reservation?: number | null;
+  // Club WilloBarber : réduction fidélité appliquée (0 par défaut), et
+  // récompense en attente du client que le barbier peut valider sur ce RDV.
+  discount_eur?: string;
+  pending_redemption?: { id: number; amount_eur: number } | null;
 }
 
 export type BarberName = 'Willo' | 'Malik' | 'Idris';
