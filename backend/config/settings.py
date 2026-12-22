@@ -216,6 +216,17 @@ WILLO_TTS_PROVIDER = os.environ.get('WILLO_TTS_PROVIDER', 'native')
 # (`image_too_large`) et renvoie un 400 silencieux avant la vue.
 WILLO_MAX_IMAGE_BYTES = 10 * 1024 * 1024
 
+# Check-in QR entrée du salon (cf. /api/checkin/) : coordonnées approximatives
+# de Rue Auguste Van Zande 78, 1050 Ixelles (à affiner manuellement via Google
+# Maps avant mise en prod). Le serveur refuse 403 si le téléphone du client
+# est à plus de SALON_CHECKIN_RADIUS_METERS du salon.
+SALON_LATITUDE = float(os.environ.get('SALON_LATITUDE', '50.8292'))
+SALON_LONGITUDE = float(os.environ.get('SALON_LONGITUDE', '4.3630'))
+SALON_CHECKIN_RADIUS_METERS = int(os.environ.get('SALON_CHECKIN_RADIUS_METERS', '100'))
+# Rate-limit par client sur /api/checkin/ : évite qu'un client fasse spam
+# depuis la salle d'attente (reste tolérant pour les corrections de GPS).
+CHECKIN_MAX_PER_HOUR = int(os.environ.get('CHECKIN_MAX_PER_HOUR', '10'))
+
 # Waitlist V2 : nombre max d'alertes actives par client (une alerte = un
 # créneau précis). Au-delà, /api/waitlist/ refuse 429.
 WAITLIST_MAX_ACTIVE_PER_USER = int(os.environ.get('WAITLIST_MAX_ACTIVE_PER_USER', '3'))

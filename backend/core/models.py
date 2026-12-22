@@ -378,6 +378,12 @@ class Reservation(models.Model):
     # la facture pour que la compta reflète le cash reçu = price - discount_eur).
     # Posé par RewardRedemption.confirm() quand le barbier valide la réduction.
     discount_eur = models.DecimalField(max_digits=6, decimal_places=2, default=0)
+    # Lifecycle (dashboard « Clients du jour ») : `started_at` posé par le
+    # bouton « Commencer » du planning, `completed_at` par « Terminer ». Un RDV
+    # peut être `completed` sans avoir été `started` (passage manuel sur un
+    # vieux RDV) — les deux champs sont indépendants.
+    started_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         # Un seul créneau actif (pending/confirmed) par date+heure — le salon
@@ -571,6 +577,11 @@ class Notification(models.Model):
         ('waitlist_available', 'Créneau libéré'),
         # Notification coiffeur (user NULL) : commande boutique payée.
         ('boutique_order', 'Commande boutique'),
+        # Check-in QR entrée du salon (cf. /api/checkin/) :
+        #   client_checked_in : client arrivé avec RDV du jour
+        #   walkin_scanned     : client arrivé sans RDV du jour (walk-in)
+        ('client_checked_in', 'Arrivée client (RDV)'),
+        ('walkin_scanned', 'Arrivée client (walk-in)'),
     ]
 
     # user NULL = notification du coiffeur/gérant (dashboard IsStaffRole, comportement
