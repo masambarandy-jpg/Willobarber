@@ -297,7 +297,13 @@ export type CoiffeurSseEvent =
   | 'walkin_added'
   | 'new_boutique_order'
   | 'boutique_order_updated'
-  | 'new_comment';
+  | 'new_comment'
+  // Chantier #7 — QR check-in salon et transitions lifecycle du dashboard
+  // « Clients du jour » (backend/core/checkin.py + dashboard_today.py).
+  | 'client_checked_in'
+  | 'walkin_scanned'
+  | 'reservation_started'
+  | 'reservation_completed';
 
 // ─── Commandes boutique côté coiffeur (backend/boutique) ─────────────────────
 
