@@ -1745,6 +1745,7 @@ class CancellationRefundTests(TestCase):
         self.assertEqual(refund.call_args.kwargs['idempotency_key'], f'refund-{reservation.id}')
         self.assertTrue(BarberCancellationLog.objects.get().client_was_refunded)
 
+    @freeze_time('2026-10-15 10:00:00')
     def test_admin_dashboard_flags_high_no_show_rate(self, _sg, _refund, _sse):
         self.cancel_by_barber(self.book(timedelta(minutes=-30), barber='Malik'), 'client_no_show')
         self.book(timedelta(hours=1), barber='Malik')
