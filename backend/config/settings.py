@@ -216,12 +216,12 @@ WILLO_TTS_PROVIDER = os.environ.get('WILLO_TTS_PROVIDER', 'native')
 # (`image_too_large`) et renvoie un 400 silencieux avant la vue.
 WILLO_MAX_IMAGE_BYTES = 10 * 1024 * 1024
 
-# Check-in QR entrée du salon (cf. /api/checkin/) : coordonnées approximatives
-# de Rue Auguste Van Zande 78, 1050 Ixelles (à affiner manuellement via Google
-# Maps avant mise en prod). Le serveur refuse 403 si le téléphone du client
-# est à plus de SALON_CHECKIN_RADIUS_METERS du salon.
-SALON_LATITUDE = float(os.environ.get('SALON_LATITUDE', '50.8292'))
-SALON_LONGITUDE = float(os.environ.get('SALON_LONGITUDE', '4.3630'))
+# Check-in QR entrée du salon (cf. /api/checkin/) : coordonnées de Rue Auguste
+# van Zande 78, 1082 Berchem-Sainte-Agathe (vérifiées Google Maps). Le serveur
+# refuse 403 si le téléphone du client est à plus de
+# SALON_CHECKIN_RADIUS_METERS du salon.
+SALON_LATITUDE = float(os.environ.get('SALON_LATITUDE', '50.863061'))
+SALON_LONGITUDE = float(os.environ.get('SALON_LONGITUDE', '4.306106'))
 SALON_CHECKIN_RADIUS_METERS = int(os.environ.get('SALON_CHECKIN_RADIUS_METERS', '100'))
 # Rate-limit par client sur /api/checkin/ : évite qu'un client fasse spam
 # depuis la salle d'attente (reste tolérant pour les corrections de GPS).
