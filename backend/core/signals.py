@@ -2,7 +2,7 @@ from django.db import transaction
 from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
 
-from . import sse, waitlist
+from . import fidelity, sse, waitlist
 from .models import CANCELLED_STATUSES, SLOT_BLOCKING_STATUSES, Notification, Reservation, Review
 from .serializers import NotificationSerializer
 
@@ -47,11 +47,13 @@ def stash_old_reservation_status(sender, instance, **kwargs):
     # L'ancien créneau sert à la liste d'attente : une reprogrammation libère
     # l'ancien horaire au même titre qu'une annulation.
     old = (
-        Reservation.objects.filter(pk=instance.pk).values('status', 'barber', 'date', 'time').first()
+        Reservation.objects.filter(pk=instance.pk)
+        .values('status', 'barber', 'date', 'time', 'checked_in').first()
         if instance.pk else None
     )
     instance._old_status = old['status'] if old else None
     instance._old_slot = (old['barber'], old['date'], old['time']) if old else None
+    instance._old_checked_in = old['checked_in'] if old else False
 
 
 def _sync_waitlist(instance, created):
@@ -164,3 +166,20 @@ def notify_on_new_review(sender, instance, created, **kwargs):
         print(f"[SSE] new_comment → coiffeurs: review {instance.id} de {client_name}")
 
     transaction.on_commit(publish)
+
+
+@receiver(post_save, sender=Reservation)
+def credit_referral_on_first_checkin(sender, instance, created, **kwargs):
+    """Parrainage : +100 pts au parrain et au filleul à la 1ère coupe honorée.
+
+    Déclenché à la transition `checked_in=False → True` (le projet n'a pas de
+    status 'completed' — cf. check-in QR dans `checkin_reservation`). La
+    double-sécurité `referral_bonus_credited_at` empêche un re-crédit si le
+    coiffeur toggle le check-in.
+    """
+    if created or not instance.checked_in or getattr(instance, '_old_checked_in', False):
+        return
+    user = instance.user
+    if not user.referred_by_id or user.referral_bonus_credited_at:
+        return
+    transaction.on_commit(lambda: fidelity.credit_referral_bonus(user))
