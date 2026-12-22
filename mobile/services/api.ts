@@ -359,6 +359,60 @@ export const checkinApi = {
     http.post<CheckinResponse>(`/checkin/${qrCode}/`).then((r) => r.data),
 };
 
+// Salon-entrance QR check-in (geoloc-gated).
+export interface SalonCheckinResponse {
+  status: 'checked_in' | 'walkin_recorded';
+  already_checked_in: boolean;
+  reservation_id: number | null;
+  usual_service: { id: number; name: string; price_eur: string; duration_minutes: number } | null;
+  has_reward: boolean;
+  distance_meters: number;
+}
+
+export const salonCheckinApi = {
+  submit: (latitude: number, longitude: number, note?: string) =>
+    http
+      .post<SalonCheckinResponse>('/checkin/', { latitude, longitude, note: note ?? '' })
+      .then((r) => r.data),
+};
+
+// Dashboard « Clients du jour » et lifecycle d'un RDV (côté coiffeur).
+export type LifecycleStatus = 'attendu' | 'en_salle' | 'en_service' | 'termine' | 'en_retard';
+
+export interface ClientsDuJourItem {
+  reservation_id: number;
+  client_id: number;
+  client_name: string;
+  client_phone: string;
+  profile_picture: string | null;
+  service_name: string;
+  barber: string;
+  date: string;
+  time: string;
+  price: number;
+  status: string;
+  lifecycle_status: LifecycleStatus;
+  checked_in: boolean;
+  checked_in_at: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  payment_status: string;
+  amount_paid: number;
+}
+
+export const dashboardTodayApi = {
+  list: () =>
+    http
+      .get<{ date: string; count: number; reservations: ClientsDuJourItem[] }>('/dashboard/clients-du-jour/')
+      .then((r) => r.data),
+  start: (id: number) =>
+    http.post<ClientsDuJourItem>(`/reservations/${id}/start/`).then((r) => r.data),
+  complete: (id: number) =>
+    http
+      .post<ClientsDuJourItem & { already_completed: boolean }>(`/reservations/${id}/complete/`)
+      .then((r) => r.data),
+};
+
 // ─── Payments API ────────────────────────────────────────────────────────────
 
 export interface PaymentIntentResponse {

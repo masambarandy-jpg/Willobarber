@@ -67,6 +67,15 @@
         {
           "microphonePermission": "WilloBarber utilise le micro pour envoyer vos messages vocaux au chat Willo."
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "WilloBarber utilise votre position pour vous enregistrer à l'arrivée au salon via le QR d'entrée.",
+          "locationWhenInUsePermission": "WilloBarber utilise votre position pour vous enregistrer à l'arrivée au salon via le QR d'entrée.",
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false
+        }
       ]
     ],
     "experiments": {
