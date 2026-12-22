@@ -28,12 +28,15 @@ urlpatterns = [
     path('reservations/<int:pk>/delay/', views.DelayReservationView.as_view(), name='reservation-delay'),
     path('checkin/<uuid:qr_code>/', views.checkin_reservation, name='checkin'),
     path('slots/available/', views.available_slots, name='available-slots'),
+    path('reservations/nearest-slots/', views.nearest_slots, name='reservations-nearest-slots'),
     path('opening-hours/', views.opening_hours, name='opening-hours'),
     # Avant le router : sinon 'availability' serait pris pour un pk de /barbers/<pk>/.
     path('barbers/availability/', views.barbers_week_availability, name='barbers-week-availability'),
     path('waitlist/', views.waitlist_create, name='waitlist-create'),
     path('waitlist/mine/', views.waitlist_mine, name='waitlist-mine'),
     path('waitlist/for-slot/', views.waitlist_for_slot, name='waitlist-for-slot'),
+    path('waitlist/<int:pk>/accept-offer/', views.waitlist_accept_offer, name='waitlist-accept-offer'),
+    path('waitlist/<int:pk>/decline-offer/', views.waitlist_decline_offer, name='waitlist-decline-offer'),
     path('waitlist/<int:pk>/', views.waitlist_delete, name='waitlist-delete'),
     # Avant le router : sinon 'quick-create' serait pris pour un pk de /reservations/<pk>/.
     path('reservations/quick-create/', walk_in.QuickReservationView.as_view(), name='reservation-quick-create'),

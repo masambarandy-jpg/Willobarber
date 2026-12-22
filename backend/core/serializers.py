@@ -308,8 +308,14 @@ class ReviewSerializer(serializers.ModelSerializer):
 class WaitlistEntrySerializer(serializers.ModelSerializer):
     class Meta:
         model = WaitlistEntry
-        fields = ['id', 'barber', 'date', 'time', 'service_name', 'created_at', 'notified_at']
-        read_only_fields = ['created_at', 'notified_at']
+        fields = [
+            'id', 'barber', 'date', 'time', 'service_name', 'created_at', 'notified_at',
+            'offer_sent_at', 'offer_expires_at', 'offer_accepted_at', 'position_snapshot',
+        ]
+        read_only_fields = [
+            'created_at', 'notified_at',
+            'offer_sent_at', 'offer_expires_at', 'offer_accepted_at', 'position_snapshot',
+        ]
 
 
 class NotificationSerializer(serializers.ModelSerializer):

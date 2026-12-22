@@ -988,19 +988,24 @@ class WaitlistTests(TestCase):
         self.assertEqual(self.join(self.clients[0], time='16:30').data['code'], 'slot_free')
         self.assertEqual(self.join(self.clients[0], date='2026-01-05').data['code'], 'slot_past')
 
-    def test_cancellation_notifies_every_subscriber(self, sg, publish_to_client):
+    def test_cancellation_offers_slot_to_first_subscriber(self, sg, publish_to_client):
+        """Waitlist V2 : à la libération, seul le premier inscrit reçoit l'offre.
+        Les suivants n'en reçoivent une qu'après expiration/décline de celle-ci
+        (cf. `rotate_to_next` + `expire_stale_offers`, couverts par test_waitlist_v2)."""
         for user in self.clients[:3]:
             self.join(user)
         self.cancel(self.booked)
 
         events = self.waitlist_events(publish_to_client)
-        self.assertEqual({user_id for user_id, _ in events}, {u.id for u in self.clients[:3]})
+        self.assertEqual([uid for uid, _ in events], [self.clients[0].id])
         self.assertEqual(events[0][1]['time'], '15:30')
+        self.assertIn('offer_expires_at', events[0][1])
         mails = self.waitlist_mails(sg)
-        self.assertEqual(len(mails), 3)
+        self.assertEqual(len(mails), 1)
         self.assertIn('/book?waitlist=true&amp;barbier=Willo&amp;date=2026-11-20&amp;heure=15%3A30', mails[0]['content'][0]['value'])
-        self.assertFalse(WaitlistEntry.objects.filter(notified_at__isnull=True).exists())
-        self.assertEqual(Notification.objects.filter(type='waitlist_available').count(), 3)
+        notified = WaitlistEntry.objects.filter(notified_at__isnull=False)
+        self.assertEqual([e.client_id for e in notified], [self.clients[0].id])
+        self.assertEqual(Notification.objects.filter(type='waitlist_available').count(), 1)
 
         # Re-sauvegarder un RDV déjà annulé ne renotifie pas.
         publish_to_client.reset_mock()

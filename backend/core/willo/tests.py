@@ -370,6 +370,28 @@ def test_get_client_usual_service_returns_most_frequent(salon, client_user, othe
     assert usual['frequency'] == '6 des 10 derniers RDV'
 
 
+def test_find_nearest_slots_tool_returns_sorted_alternatives(salon, client_user, other_user, tuesday):
+    book(other_user, salon['coupe'], 'Willo', tuesday, '15:00')
+    result = tools.execute_find_nearest_slots(
+        client_user,
+        service_id=salon['coupe'].id,
+        datetime=f"{tuesday.isoformat()} 15:00",
+        barber='Willo',
+        count=3,
+    )
+    assert 'error' not in result
+    assert len(result['slots']) == 3
+    assert all(s['barber'] == 'Willo' for s in result['slots'])
+    assert result['slots'][0]['delta_minutes'] == 30
+
+
+def test_find_nearest_slots_tool_rejects_bad_datetime(salon, client_user):
+    result = tools.execute_find_nearest_slots(
+        client_user, service_id=salon['coupe'].id, datetime='bogus',
+    )
+    assert result['error'] == 'invalid_datetime'
+
+
 def test_get_client_usual_service_returns_none_when_insufficient_history(salon, client_user):
     past = salon_now().date() - timedelta(days=30)
     assert tools.execute_get_client_usual_service(client_user) == {'usual_service': None}

@@ -457,6 +457,14 @@ class WaitlistEntry(models.Model):
     # Remis à NULL quand le créneau est repris par quelqu'un d'autre : l'alerte
     # se réarme pour la prochaine libération.
     notified_at = models.DateTimeField(null=True, blank=True)
+    # Waitlist V2 : offre « premier arrivé premier servi » avec TTL. Une seule
+    # offre active par créneau à la fois (cf. waitlist.rotate_to_next).
+    offer_sent_at = models.DateTimeField(null=True, blank=True)
+    offer_expires_at = models.DateTimeField(null=True, blank=True)
+    offer_accepted_at = models.DateTimeField(null=True, blank=True)
+    # Position au moment de la 1ère offre (gelée pour affichage mobile) ; la
+    # position dynamique est calculée par /api/waitlist/me/.
+    position_snapshot = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta:
         unique_together = ('client', 'barber', 'date', 'time')

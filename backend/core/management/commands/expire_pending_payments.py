@@ -8,6 +8,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
+from core import waitlist
 from core.models import Reservation
 from core.reservation_payments import PENDING_PAYMENT_DELAY
 
@@ -54,5 +55,10 @@ class Command(BaseCommand):
             if count and thread is not threading.current_thread():
                 thread.join(timeout=30)
 
-        logger.info("[PAYMENT] expire_pending_payments : %s", count)
-        self.stdout.write(f"expire_pending_payments : expired={count}")
+        # Waitlist V2 : fait aussi tourner la file quand une offre a dépassé
+        # son TTL (WAITLIST_OFFER_TTL_MINUTES). Mutualisé ici pour éviter un
+        # second service cron Railway, cf. CLAUDE.md.
+        rotated = waitlist.expire_stale_offers()
+
+        logger.info("[PAYMENT] expire_pending_payments : %s (waitlist_rotated=%s)", count, rotated)
+        self.stdout.write(f"expire_pending_payments : expired={count} waitlist_rotated={rotated}")
