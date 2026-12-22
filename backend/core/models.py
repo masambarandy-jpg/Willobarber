@@ -59,6 +59,21 @@ class User(AbstractUser):
     deletion_reason = models.CharField(max_length=20, blank=True, default='')
     two_factor_enabled = models.BooleanField(default=False)
     loyalty_points = models.IntegerField(default=0)
+    # Club WilloBarber (fidélité V2) : compteur monotone qui dicte le tier et
+    # l'attribution des récompenses (1 récompense -5 € tous les 1000 pts).
+    # Contrairement à `loyalty_points`, n'est jamais décrémenté — ni aux
+    # annulations ni à l'utilisation d'une récompense — pour que le tier ne
+    # recule pas. Les points gagnés incrémentent les deux (cf. fidelity.award_points).
+    lifetime_points = models.IntegerField(default=0)
+    redemptions_claimed = models.PositiveIntegerField(default=0)
+    # Code parrain unique, format `{PRENOM}-{4 chars A-Z0-9 sans 0/O/1/I}` ;
+    # généré au premier save() si absent (cf. save()).
+    referral_code = models.CharField(max_length=20, unique=True, null=True, blank=True)
+    referred_by = models.ForeignKey(
+        'self', null=True, blank=True, on_delete=models.SET_NULL, related_name='referrals',
+    )
+    # Verrou anti-double-crédit : posé à la 1ère coupe honorée du filleul.
+    referral_bonus_credited_at = models.DateTimeField(null=True, blank=True)
     # Dernière notification de recommandation (recommendation ou
     # seasonal_reminder) envoyée par la tâche quotidienne : limite à 1 par semaine.
     last_reco_sent_at = models.DateTimeField(null=True, blank=True)
@@ -116,7 +131,15 @@ class User(AbstractUser):
                 # Sans ça, effacer phone (suppression RGPD) laisserait le
                 # numéro normalisé en base.
                 kwargs['update_fields'] = {*update_fields, 'phone_e164'}
+        # Code parrain généré au premier save complet (update_fields=None) : les
+        # saves ciblés (ex. maj d'un token) n'en ont pas besoin, et le laisser
+        # vide à la création du compte ne coûte qu'une seconde écriture.
+        needs_referral_code = update_fields is None and not self.referral_code
         super().save(*args, **kwargs)
+        if needs_referral_code:
+            from .fidelity import generate_referral_code  # import circulaire
+            self.referral_code = generate_referral_code(self)
+            super().save(update_fields=['referral_code'])
         if saves_phone and 'phone' in self.__dict__:
             self._saved_phone = self.phone
 
@@ -351,6 +374,10 @@ class Reservation(models.Model):
     # Expiration des pré-réservations non payées (cf. expire_pending_payments).
     # RDV antérieurs à la migration 0048 : date de la migration.
     created_at = models.DateTimeField(auto_now_add=True)
+    # Club WilloBarber : réduction fidélité appliquée au RDV (ligne distincte sur
+    # la facture pour que la compta reflète le cash reçu = price - discount_eur).
+    # Posé par RewardRedemption.confirm() quand le barbier valide la réduction.
+    discount_eur = models.DecimalField(max_digits=6, decimal_places=2, default=0)
 
     class Meta:
         # Un seul créneau actif (pending/confirmed) par date+heure — le salon
@@ -692,3 +719,42 @@ class PhotoAnalysis(models.Model):
 
     def __str__(self):
         return f"PhotoAnalysis #{self.pk} — {self.user} ({self.created_at:%Y-%m-%d})"
+
+
+class RewardRedemption(models.Model):
+    """Récompense fidélité Club WilloBarber : -5 € sur un RDV.
+
+    Flow : le client déclenche `pending` → le barbier confirme sur le RDV du
+    client → `confirmed` + `discount_eur` posé sur la Reservation. Statut
+    `cancelled` réservé à un usage futur (expiration ou annulation manuelle).
+    """
+    STATUS_CHOICES = [
+        ('pending', 'En attente'),
+        ('confirmed', 'Appliquée'),
+        ('cancelled', 'Annulée'),
+    ]
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='reward_redemptions',
+    )
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    amount_eur = models.DecimalField(max_digits=6, decimal_places=2, default=5)
+    reservation_applied_to = models.ForeignKey(
+        Reservation, on_delete=models.SET_NULL, null=True, blank=True, related_name='reward_redemptions',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        constraints = [
+            # Un client ne peut pas avoir deux récompenses en attente simultanément
+            # (sinon available_rewards serait sous-estimée côté mobile).
+            models.UniqueConstraint(
+                fields=['user'], condition=models.Q(status='pending'),
+                name='unique_pending_redemption_per_user',
+            ),
+        ]
+
+    def __str__(self):
+        return f"RewardRedemption #{self.pk} — {self.user} ({self.status})"

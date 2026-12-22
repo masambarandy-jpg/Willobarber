@@ -213,7 +213,7 @@ def test_concurrent_booking_rolls_back_new_client(willo, payload, monkeypatch):
 
 
 def test_unexpected_failure_rolls_everything_back(willo, payload, monkeypatch):
-    monkeypatch.setattr(walk_in, 'reservation_points', Mock(side_effect=RuntimeError))
+    monkeypatch.setattr(walk_in.fidelity, 'award_reservation_points', Mock(side_effect=RuntimeError))
     with pytest.raises(RuntimeError):
         quick(willo, payload)
     assert_nothing_created()

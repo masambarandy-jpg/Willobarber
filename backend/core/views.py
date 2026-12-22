@@ -57,7 +57,7 @@ from .client_profile import build_client_profile
 from .comments import CommentError, check_commentable, clean_rating, clean_text, save_reply
 from .comments import client_name as client_display_name
 from .email_verification import _over_limit, send_verification_link
-from .loyalty import reservation_points
+from . import fidelity
 from .models import (
     BARBER_CHOICES, CANCELLED_STATUSES, DEFAULT_BARBER, SLOT_BLOCKING_STATUSES,
     Barbershop, Barber, Service, Reservation, User, ClientMedia, ClosedPeriod, OpeningHours, Review,
@@ -786,10 +786,7 @@ class ReservationViewSet(viewsets.ModelViewSet):
             _queue_online_payment_invoice(reservation.id, self.request.build_absolute_uri('/'))
 
         # Points fidélité : 2 pts/€ (adultes) ou 10 pts par coupe enfant.
-        points_earned = reservation_points(reservation)
-        user = self.request.user
-        user.loyalty_points = (user.loyalty_points or 0) + points_earned
-        user.save(update_fields=['loyalty_points'])
+        fidelity.award_reservation_points(self.request.user, reservation)
 
         queue_reservation_email(reservation, 'confirmed', self._app_url())
 

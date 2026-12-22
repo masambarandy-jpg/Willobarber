@@ -18,8 +18,14 @@ class UniquePhoneMixin:
 class UserSerializer(UniquePhoneMixin, serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'role', 'phone', 'profile_picture', 'ai_recommendations', 'loyalty_points']
-        read_only_fields = ['role', 'email', 'username', 'loyalty_points']
+        fields = [
+            'id', 'username', 'email', 'first_name', 'last_name', 'role', 'phone',
+            'profile_picture', 'ai_recommendations', 'loyalty_points',
+            'lifetime_points', 'referral_code',
+        ]
+        read_only_fields = [
+            'role', 'email', 'username', 'loyalty_points', 'lifetime_points', 'referral_code',
+        ]
 
 
 class RegisterSerializer(UniquePhoneMixin, serializers.ModelSerializer):

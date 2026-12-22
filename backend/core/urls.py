@@ -1,7 +1,7 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView
-from . import email_verification, sse, views, walk_in
+from . import email_verification, fidelity_views, sse, views, walk_in
 from .views import (
     BarbershopViewSet, BarberViewSet, ServiceViewSet, ReservationViewSet, ClosedPeriodViewSet,
     BarberLeaveViewSet, NotificationViewSet, ClientNotificationViewSet,
@@ -66,6 +66,14 @@ urlpatterns = [
     path('tasks/run-recommendations/', views.run_recommendations_task, name='run-recommendations'),
     path('invoices/<str:token>/', views.download_online_invoice, name='online-invoice-download'),
     path('loyalty/redeem/', views.redeem_loyalty, name='redeem-loyalty'),
+    path('fidelity/me/', fidelity_views.fidelity_me, name='fidelity-me'),
+    path('fidelity/redeem/', fidelity_views.fidelity_redeem, name='fidelity-redeem'),
+    path(
+        'fidelity/redemption/<int:pk>/confirm/',
+        fidelity_views.fidelity_confirm_redemption,
+        name='fidelity-redemption-confirm',
+    ),
+    path('auth/apply-referral/', fidelity_views.apply_referral, name='apply-referral'),
     path('payments/create-payment-intent/', views.create_payment_intent, name='create-payment-intent'),
     path('payments/stripe-webhook/', views.StripeWebhookView.as_view(), name='stripe-webhook'),
     path('reservations/<int:pk>/send-final-invoice/', views.send_final_invoice, name='send-final-invoice'),
