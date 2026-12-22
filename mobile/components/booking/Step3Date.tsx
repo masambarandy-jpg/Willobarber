@@ -12,6 +12,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { NotificationToast, type ToastData } from '@/components/NotificationToast';
 import { closedPeriodsApi, openingHoursApi, slotsApi, waitlistApi, waitlistErrorCode } from '@/services/api';
 import type { BarberName, ClosedPeriod, OpeningHoursDay } from '@/types';
+import { SlotTakenModal } from './SlotTakenModal';
 import {
   DEFAULT_CLOSING_MINUTES,
   closingMinutesOf,
@@ -296,6 +297,8 @@ export const Step3Date = forwardRef<Step3DateHandle, Props>(function Step3Date(
   const [notifyingTime, setNotifyingTime] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
   const hideToast = useCallback(() => setToast(null), []);
+  // Modal « Ce créneau est pris » (3 suggestions proches + join waitlist).
+  const [takenModalSlot, setTakenModalSlot] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -499,16 +502,15 @@ export const Step3Date = forwardRef<Step3DateHandle, Props>(function Step3Date(
                       <TouchableOpacity
                         key={slot}
                         style={[styles.slotPill, styles.slotPillTaken]}
-                        onPress={() => handleNotifyMe(slot)}
-                        disabled={watched || notifyingTime !== null}
+                        onPress={() => setTakenModalSlot(slot)}
                         activeOpacity={0.7}
                         accessibilityRole="button"
-                        accessibilityLabel={`${slot} — ${t(watched ? 'waitlist.subscribed' : 'waitlist.notifyMe')}`}
-                        testID={`btn-notify-${slot}`}
+                        accessibilityLabel={`${slot} — voir alternatives`}
+                        testID={`btn-taken-${slot}`}
                       >
                         <Text style={[styles.slotText, styles.slotTextDisabled]}>{slot}</Text>
                         <Text style={[styles.notifyText, watched && styles.notifyTextOn]} numberOfLines={1}>
-                          {notifyingTime === slot ? '…' : t(watched ? 'waitlist.subscribed' : 'waitlist.notifyMe')}
+                          {watched ? t('waitlist.subscribed') : 'Voir alternatives'}
                         </Text>
                       </TouchableOpacity>
                     );
@@ -554,6 +556,33 @@ export const Step3Date = forwardRef<Step3DateHandle, Props>(function Step3Date(
       )}
     </ScrollView>
     <NotificationToast toast={toast} onHide={hideToast} />
+    <SlotTakenModal
+      visible={takenModalSlot !== null}
+      onClose={() => setTakenModalSlot(null)}
+      serviceId={service ? Number(service.id) : null}
+      serviceName={service?.name}
+      barber={barberName}
+      date={selectedDate ? toIsoDate(selectedDate) : ''}
+      time={takenModalSlot ?? ''}
+      canJoinWaitlist={takenModalSlot ? canWatch(takenModalSlot) : false}
+      alreadyWatched={takenModalSlot ? watchedTimes.has(takenModalSlot) : false}
+      joiningWaitlist={notifyingTime !== null && notifyingTime === takenModalSlot}
+      onChooseSuggestion={(d, hhmm /* , suggestedBarber */) => {
+        setTakenModalSlot(null);
+        const target = parseIsoDate(d);
+        if (!selectedDate || toIsoDate(selectedDate) !== d) {
+          onDateSelect(target);
+          // Laisse le temps à Step3Date de re-fetch avant de sélectionner le créneau.
+          setTimeout(() => onTimeSelect(hhmm), 50);
+        } else {
+          onTimeSelect(hhmm);
+        }
+      }}
+      onJoinWaitlist={() => {
+        if (!takenModalSlot) return;
+        handleNotifyMe(takenModalSlot).finally(() => setTakenModalSlot(null));
+      }}
+    />
     </>
   );
 });

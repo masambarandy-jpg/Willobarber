@@ -255,6 +255,27 @@ export const slotsApi = {
     http.delete('/slots/unlock/', { data: { barber, date, start_time: startTime } }),
 };
 
+export interface NearestSlotSuggestion {
+  date: string;
+  time: string;
+  barber: BarberName;
+  duration_minutes: number;
+  delta_minutes: number;
+}
+
+export interface NearestSlotsResponse {
+  service_id: number;
+  service_name: string;
+  requested_datetime: string;
+  barber: BarberName | 'any';
+  slots: NearestSlotSuggestion[];
+}
+
+export const reservationsSuggestApi = {
+  nearest: (params: { service_id: number; datetime: string; barber?: BarberName; count?: number }) =>
+    http.get<NearestSlotsResponse>('/reservations/nearest-slots/', { params }).then((r) => r.data),
+};
+
 // ─── Reservations API ────────────────────────────────────────────────────────
 
 export const reservationsApi = {
@@ -766,7 +787,17 @@ export const coiffeurCommentsApi = {
 // Erreurs : 400 code 'already_subscribed' | 'slot_free' | 'slot_past' | 'own_slot',
 // 409 code 'full' (5 inscrits max par créneau).
 
-export type WaitlistErrorCode = 'already_subscribed' | 'slot_free' | 'slot_past' | 'own_slot' | 'full';
+export type WaitlistErrorCode =
+  | 'already_subscribed'
+  | 'slot_free'
+  | 'slot_past'
+  | 'own_slot'
+  | 'full'
+  | 'too_many_active'
+  | 'offer_expired'
+  | 'no_active_offer'
+  | 'slot_taken_again'
+  | 'service_unknown';
 
 export interface WaitlistEntry {
   id: number;
@@ -776,13 +807,28 @@ export interface WaitlistEntry {
   service_name: string;
   created_at: string;
   notified_at: string | null;
+  offer_sent_at: string | null;
+  offer_expires_at: string | null;
+  offer_accepted_at: string | null;
+  position_snapshot: number | null;
+}
+
+export interface WaitlistEntryWithPosition extends WaitlistEntry {
+  position: number | null;
+  total: number;
+  offer_active: boolean;
 }
 
 export const waitlistApi = {
   create: (payload: { barber: BarberName; date: string; time: string; service_name?: string }) =>
     http.post<WaitlistEntry>('/waitlist/', payload).then((r) => r.data),
-  mine: () => http.get<WaitlistEntry[]>('/waitlist/mine/').then((r) => r.data),
+  mine: () => http.get<WaitlistEntryWithPosition[]>('/waitlist/mine/').then((r) => r.data),
   remove: (id: number) => http.delete(`/waitlist/${id}/`).then(() => undefined),
+  acceptOffer: (id: number) =>
+    http
+      .post<{ reservation_id: number; status: string }>(`/waitlist/${id}/accept-offer/`)
+      .then((r) => r.data),
+  declineOffer: (id: number) => http.post(`/waitlist/${id}/decline-offer/`).then(() => undefined),
 };
 
 export function waitlistErrorCode(error: unknown): WaitlistErrorCode | null {
