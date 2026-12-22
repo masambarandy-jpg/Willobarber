@@ -38,7 +38,7 @@ Les présentes conditions d'utilisation sont régies par le droit belge. En cas 
 
 export const PRIVACY_TEXT = `1. Responsable du traitement
 
-WilloBarber, dont le siège est établi Rue Auguste Van Zande 78, 1000 Bruxelles, est responsable du traitement des données à caractère personnel collectées via la présente application, conformément au Règlement (UE) 2016/679 (RGPD).
+WilloBarber, dont le siège est établi Rue Auguste van Zande 78, 1082 Berchem-Sainte-Agathe, est responsable du traitement des données à caractère personnel collectées via la présente application, conformément au Règlement (UE) 2016/679 (RGPD).
 
 2. Données collectées
 
