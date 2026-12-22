@@ -234,6 +234,14 @@ def waitlist_create(request):
     if waitlist.slot_start(day, at) <= timezone.now():
         return _waitlist_error('Ce créneau est déjà passé.', 'slot_past')
 
+    # Waitlist V2 : cap N alertes actives par client (une alerte = un créneau).
+    if waitlist.active_entries_count(request.user) >= settings.WAITLIST_MAX_ACTIVE_PER_USER:
+        return _waitlist_error(
+            f"Vous avez déjà {settings.WAITLIST_MAX_ACTIVE_PER_USER} alertes actives. "
+            "Retirez-en une pour en ajouter une nouvelle.",
+            'too_many_active', status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+
     with transaction.atomic():
         # Verrou sur le RDV qui occupe le créneau : les inscriptions simultanées
         # sur un même créneau passent une par une, le plafond tient.
@@ -260,16 +268,114 @@ def waitlist_create(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def waitlist_mine(request):
-    entries = waitlist.upcoming_entries().filter(client=request.user).order_by('date', 'time')
-    return Response(WaitlistEntrySerializer(entries, many=True).data)
+    """Alertes actives du client avec la position dynamique dans la file.
+
+    Position = rang par `created_at` parmi les entrées non acceptées du même
+    créneau. Si une offre est active (TTL non dépassé), le payload inclut
+    `offer_expires_at` : le mobile affiche un countdown.
+    """
+    entries = list(
+        waitlist.upcoming_entries()
+        .filter(client=request.user, offer_accepted_at__isnull=True)
+        .order_by('date', 'time')
+    )
+    payload = []
+    for entry in entries:
+        peers = list(
+            WaitlistEntry.objects.filter(
+                barber=entry.barber, date=entry.date, time=entry.time,
+                offer_accepted_at__isnull=True,
+            ).order_by('created_at').values_list('id', flat=True)
+        )
+        position = peers.index(entry.id) + 1 if entry.id in peers else None
+        data = WaitlistEntrySerializer(entry).data
+        data.update({
+            'position': position,
+            'total': len(peers),
+            'offer_active': waitlist.has_active_offer(entry),
+        })
+        payload.append(data)
+    return Response(payload)
 
 
 @api_view(['DELETE'])
 @permission_classes([IsAuthenticated])
 def waitlist_delete(request, pk):
-    deleted, _ = WaitlistEntry.objects.filter(pk=pk, client=request.user).delete()
-    if not deleted:
+    entry = WaitlistEntry.objects.filter(pk=pk, client=request.user).first()
+    if entry is None:
         return Response({'error': 'Alerte introuvable.'}, status=status.HTTP_404_NOT_FOUND)
+    barber, day, at = entry.barber, entry.date, entry.time
+    had_offer = waitlist.has_active_offer(entry)
+    entry.delete()
+    # Si on retire une entrée qui tenait une offre, l'offre devient orpheline :
+    # on bascule immédiatement au suivant au lieu d'attendre le cron.
+    if had_offer:
+        waitlist.rotate_to_next(barber, day, at)
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _waitlist_entry_or_404(user, pk):
+    return WaitlistEntry.objects.select_for_update().filter(pk=pk, client=user).first()
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def waitlist_accept_offer(request, pk):
+    """Le client confirme l'offre : crée une pré-réservation `pending_payment`
+    pour le créneau libéré (cohérent avec le flow Willo — le webhook Stripe
+    confirme le RDV, le cron libère si pas payé)."""
+    with transaction.atomic():
+        entry = _waitlist_entry_or_404(request.user, pk)
+        if entry is None:
+            return Response({'error': 'Alerte introuvable.'}, status=status.HTTP_404_NOT_FOUND)
+        if not waitlist.has_active_offer(entry):
+            return _waitlist_error(
+                "Cette offre a expiré. Nous vous préviendrons à la prochaine libération.",
+                'offer_expired', status.HTTP_410_GONE,
+            )
+        service = Service.objects.filter(name=entry.service_name).first() if entry.service_name else None
+        if service is None:
+            return _waitlist_error(
+                "Prestation introuvable pour cette alerte. Retirez-la et réessayez depuis l'écran de réservation.",
+                'service_unknown', status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+        # Même garde-fou que ReservationViewSet.create : s'assurer que le créneau
+        # est libre (le cron ou une annulation l'ont-ils vraiment libéré ?).
+        if waitlist.active_slot_reservation(entry.barber, entry.date, entry.time, lock=True):
+            return _waitlist_error(
+                "Le créneau vient d'être repris, désolé. Vous restez sur la liste.",
+                'slot_taken_again', status.HTTP_409_CONFLICT,
+            )
+        # On enregistre l'acceptation AVANT la création de la résa : le signal
+        # `slot_booked` déclenché par la création supprime l'entrée du client
+        # (son alerte est satisfaite), donc un save() après create() lèverait
+        # DatabaseError "did not affect any rows".
+        entry.offer_accepted_at = timezone.now()
+        entry.save(update_fields=['offer_accepted_at'])
+        reservation = Reservation.objects.create(
+            user=request.user, service=service, barber=entry.barber,
+            date=entry.date, time=entry.time, status='pending_payment',
+        )
+
+    return Response({'reservation_id': reservation.id, 'status': reservation.status}, status=status.HTTP_201_CREATED)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def waitlist_decline_offer(request, pk):
+    """Le client refuse l'offre : on bascule immédiatement au suivant."""
+    with transaction.atomic():
+        entry = _waitlist_entry_or_404(request.user, pk)
+        if entry is None:
+            return Response({'error': 'Alerte introuvable.'}, status=status.HTTP_404_NOT_FOUND)
+        if not waitlist.has_active_offer(entry):
+            return _waitlist_error(
+                "Il n'y a pas d'offre active sur cette alerte.",
+                'no_active_offer', status.HTTP_409_CONFLICT,
+            )
+        entry.offer_expires_at = None
+        entry.save(update_fields=['offer_expires_at'])
+    waitlist.rotate_to_next(entry.barber, entry.date, entry.time)
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 

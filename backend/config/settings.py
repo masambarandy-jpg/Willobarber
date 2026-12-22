@@ -215,6 +215,14 @@ WILLO_TTS_PROVIDER = os.environ.get('WILLO_TTS_PROVIDER', 'native')
 # multipart, sinon RequestDataTooBig court-circuite notre garde métier
 # (`image_too_large`) et renvoie un 400 silencieux avant la vue.
 WILLO_MAX_IMAGE_BYTES = 10 * 1024 * 1024
+
+# Waitlist V2 : nombre max d'alertes actives par client (une alerte = un
+# créneau précis). Au-delà, /api/waitlist/ refuse 429.
+WAITLIST_MAX_ACTIVE_PER_USER = int(os.environ.get('WAITLIST_MAX_ACTIVE_PER_USER', '3'))
+# Durée pendant laquelle une offre de créneau libéré reste réservée au client
+# en tête de file. Dépassée, l'offre passe au suivant via rotate_to_next
+# (déclenché par le cron expire_pending_payments toutes les 5 min).
+WAITLIST_OFFER_TTL_MINUTES = int(os.environ.get('WAITLIST_OFFER_TTL_MINUTES', '2'))
 DATA_UPLOAD_MAX_MEMORY_SIZE = WILLO_MAX_IMAGE_BYTES + 2 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = WILLO_MAX_IMAGE_BYTES + 2 * 1024 * 1024
 
