@@ -23,9 +23,8 @@ from rest_framework.views import APIView
 
 from cart.availability import is_slot_held, reservation_on_slot
 
-from . import sse
+from . import fidelity, sse
 from .emails import render_activation_email, send_html_email
-from .loyalty import reservation_points
 from .models import DEFAULT_BARBER, Reservation, Service, User
 from .permissions import IsAdmin, IsBarber
 from .phone import normalize_phone
@@ -156,8 +155,7 @@ class QuickReservationView(APIView):
                 # Créneau pris entre-temps (unique_active_reservation_slot_per_barber).
                 raise slot_taken
             # Au client, pas au coiffeur : l'annulation les retire au client.
-            client.loyalty_points = (client.loyalty_points or 0) + reservation_points(reservation)
-            client.save(update_fields=['loyalty_points'])
+            fidelity.award_reservation_points(client, reservation)
             # Un walk-in est un 'confirmed' immédiat : post_save déclencherait
             # bien un 'new_reservation', mais le dashboard interprète alors la
             # notification comme un RDV pris par un client, pas un ajout manuel.

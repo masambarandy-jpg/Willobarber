@@ -18,8 +18,14 @@ class UniquePhoneMixin:
 class UserSerializer(UniquePhoneMixin, serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'role', 'phone', 'profile_picture', 'ai_recommendations', 'loyalty_points']
-        read_only_fields = ['role', 'email', 'username', 'loyalty_points']
+        fields = [
+            'id', 'username', 'email', 'first_name', 'last_name', 'role', 'phone',
+            'profile_picture', 'ai_recommendations', 'loyalty_points',
+            'lifetime_points', 'referral_code',
+        ]
+        read_only_fields = [
+            'role', 'email', 'username', 'loyalty_points', 'lifetime_points', 'referral_code',
+        ]
 
 
 class RegisterSerializer(UniquePhoneMixin, serializers.ModelSerializer):
@@ -80,6 +86,10 @@ class ReservationSerializer(serializers.ModelSerializer):
     loyalty_points = serializers.SerializerMethodField()
     # Bouton « Appeler le client » du dashboard coiffeur.
     client_phone = serializers.CharField(source='user.phone', read_only=True)
+    # Récompense Club WilloBarber que le client veut utiliser sur ce RDV.
+    # Null tant qu'elle n'existe pas ; porte l'id + le montant quand il faut
+    # afficher le bouton "Confirmer réduction" côté dashboard coiffeur.
+    pending_redemption = serializers.SerializerMethodField()
 
     def get_client_display_name(self, obj):
         user = obj.user
@@ -89,6 +99,15 @@ class ReservationSerializer(serializers.ModelSerializer):
 
     def get_loyalty_points(self, obj):
         return reservation_points(obj)
+
+    def get_pending_redemption(self, obj):
+        # Importation locale : évite une circulaire avec core.models au chargement.
+        from .models import RewardRedemption
+
+        pending = RewardRedemption.objects.filter(user_id=obj.user_id, status='pending').first()
+        if not pending:
+            return None
+        return {'id': pending.id, 'amount_eur': float(pending.amount_eur)}
 
     def validate_parent_reservation(self, parent):
         # Lien fixé une fois pour toutes à la création, vers un RDV actif du même
@@ -140,6 +159,8 @@ class ReservationSerializer(serializers.ModelSerializer):
             'cancelled_at',
             'cancelled_by',
             'cancellation_reason',
+            'discount_eur',
+            'pending_redemption',
         ]
         # hidden_by_client ne se modifie que via PATCH /reservations/<id>/hide/
         # (propriétaire + RDV passé, cf. views.hide_reservation).
@@ -148,6 +169,7 @@ class ReservationSerializer(serializers.ModelSerializer):
             'qr_code', 'checked_in', 'checked_in_at', 'hidden_by_client',
             'refund_amount', 'refunded_at', 'refund_confirmed_at',
             'cancelled_at', 'cancelled_by', 'cancellation_reason',
+            'discount_eur',
         ]
 
 

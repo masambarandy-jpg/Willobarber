@@ -14,6 +14,8 @@ export interface User {
   dark_mode: boolean;
   ai_recommendations: boolean;
   loyalty_points: number;
+  lifetime_points: number;
+  referral_code: string | null;
   late_cancellations: number;
   created_at: string;
 }
@@ -154,6 +156,10 @@ export interface Reservation {
   amount_paid?: string | null;
   // Groupe d'enfants : id de la réservation qui porte le paiement.
   parent_reservation?: number | null;
+  // Club WilloBarber : réduction fidélité appliquée (0 par défaut), et
+  // récompense en attente du client que le barbier peut valider sur ce RDV.
+  discount_eur?: string;
+  pending_redemption?: { id: number; amount_eur: number } | null;
 }
 
 export type BarberName = 'Willo' | 'Malik' | 'Idris';

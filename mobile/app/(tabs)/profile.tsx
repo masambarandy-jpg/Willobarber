@@ -409,10 +409,10 @@ export default function ProfileScreen() {
           <View style={isTablet ? styles.profileColRight : undefined}>
             {/* Stats row */}
             <View style={[styles.statsRow, isTablet && styles.statsRowTablet]}>
-              <View style={styles.statItem}>
+              <Pressable style={styles.statItem} onPress={() => router.push('/club')} hitSlop={8}>
                 <Text style={styles.statNum}>{loyaltyPoints}</Text>
                 <Text style={styles.statLabel}>{t('profile.stats.loyaltyPointsLine1')}{'\n'}{t('profile.stats.loyaltyPointsLine2')}</Text>
-              </View>
+              </Pressable>
               <View style={styles.statDivider} />
               <View style={styles.statItem}>
                 <Text style={[styles.statNum, lateCancellations > 0 && { color: '#C0392B' }]}>{lateCancellations}</Text>

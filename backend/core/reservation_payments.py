@@ -11,10 +11,10 @@ from decimal import Decimal
 import stripe
 from django.conf import settings
 from django.db import transaction
-from django.db.models import F
 
+from . import fidelity
 from .loyalty import reservation_points
-from .models import Reservation, User
+from .models import Reservation
 
 logger = logging.getLogger(__name__)
 
@@ -54,9 +54,7 @@ def confirm_reservation_payment(intent):
                 child.status = 'pending'
                 child.save()
                 points += reservation_points(child)
-            User.objects.filter(pk=reservation.user_id).update(
-                loyalty_points=F('loyalty_points') + points,
-            )
+            fidelity.award_points(reservation.user, points)
             logger.info("[PAYMENT] RDV %s confirmé (%s)", reservation.id, intent.id)
             return reservation
 

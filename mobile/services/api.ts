@@ -447,6 +447,53 @@ export const loyaltyApi = {
   redeem: () => http.post<{ loyalty_points: number; redeemed: number }>('/loyalty/redeem/').then((r) => r.data),
 };
 
+// ─── Fidelity V2 (Club WilloBarber) ────────────────────────────────────────────
+
+export type FidelityTier = 'bronze' | 'argent' | 'or' | 'platine';
+
+export interface FidelityRedemption {
+  id: number;
+  status: 'pending' | 'confirmed' | 'cancelled';
+  amount_eur: number;
+  reservation_id: number | null;
+  created_at: string;
+  confirmed_at: string | null;
+}
+
+export interface FidelitySummary {
+  lifetime_points: number;
+  loyalty_points: number;
+  tier: FidelityTier;
+  next_tier: FidelityTier | null;
+  pts_to_next_tier: number;
+  available_rewards: number;
+  redemption_cost_points: number;
+  redemption_amount_eur: number;
+  redemptions_claimed: number;
+  redemptions: FidelityRedemption[];
+  referral_code: string;
+  referral_count: number;
+  referred_by: string | null;
+}
+
+export const fidelityApi = {
+  me: () => http.get<FidelitySummary>('/fidelity/me/').then((r) => r.data),
+  redeem: () => http.post<FidelityRedemption>('/fidelity/redeem/').then((r) => r.data),
+  confirm: (redemptionId: number, reservationId: number) =>
+    http
+      .post<FidelityRedemption>(`/fidelity/redemption/${redemptionId}/confirm/`, {
+        reservation_id: reservationId,
+      })
+      .then((r) => r.data),
+  applyReferral: (code: string) =>
+    http
+      .post<{ referred_by_code: string; referred_by_first_name: string }>(
+        '/auth/apply-referral/',
+        { code },
+      )
+      .then((r) => r.data),
+};
+
 // ─── Salon settings API ───────────────────────────────────────────────────────
 
 export const settingsApi = {
