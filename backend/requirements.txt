@@ -21,6 +21,8 @@ sendgrid==6.12.5
 stripe==17.2.0
 # Assistant Willo. <1.0 : la 1.x change de couche HTTP (httpx2), migration à part.
 anthropic>=0.40.0,<1.0
+# Transcription Whisper pour les messages vocaux Willo (core/willo/voice.py).
+openai>=1.40.0,<2.0
 cloudinary==1.48.0
 twilio==9.10.9
 qrcode[pil]==8.3.1

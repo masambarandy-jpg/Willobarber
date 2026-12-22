@@ -201,6 +201,15 @@ WILLO_MAX_MESSAGES_PER_HOUR = int(os.environ.get('WILLO_MAX_MESSAGES_PER_HOUR', 
 WILLO_MAX_PENDING_PER_USER = int(os.environ.get('WILLO_MAX_PENDING_PER_USER', '2'))
 WILLO_VISION_MODEL = os.environ.get('WILLO_VISION_MODEL', 'claude-haiku-4-5-20251001')
 WILLO_MAX_ANALYSES_PER_USER_PER_DAY = int(os.environ.get('WILLO_MAX_ANALYSES_PER_USER_PER_DAY', '3'))
+# Transcription vocale Willo (Whisper via OpenAI). Sans clé, /voice-transcribe/
+# répond 503 ; le reste du chatbot continue de fonctionner (texte, photo).
+OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY')
+WILLO_MAX_VOICE_MESSAGES_PER_HOUR = int(os.environ.get('WILLO_MAX_VOICE_MESSAGES_PER_HOUR', '30'))
+# Moteur TTS utilisé par le mobile pour lire les réponses de Willo. 'native'
+# = expo-speech (gratuit, voix OS). 'openai' réservé à une future bascule
+# OpenAI TTS côté serveur. Exposé dans la réponse de /api/willo/chat/ pour
+# permettre de switcher sans redéploiement mobile.
+WILLO_TTS_PROVIDER = os.environ.get('WILLO_TTS_PROVIDER', 'native')
 # Taille max d'une image envoyée à l'analyse morphologique Willo (10 Mo).
 # Les limites Django doivent couvrir cette taille + la marge d'encodage
 # multipart, sinon RequestDataTooBig court-circuite notre garde métier
