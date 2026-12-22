@@ -480,7 +480,7 @@ export const clientNotificationsApi = {
 export const appointmentsApi = {
   checkClient: (identifier: string) =>
     http
-      .post<{ status: 'exists' | 'new'; first_name?: string }>('/appointments/check-client/', { identifier })
+      .post<{ status: 'exists' | 'new' }>('/appointments/check-client/', { identifier })
       .then((r) => r.data),
 };
 

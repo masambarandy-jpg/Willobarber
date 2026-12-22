@@ -91,7 +91,10 @@ class ReservationSerializer(serializers.ModelSerializer):
         return reservation_points(obj)
 
     def validate_parent_reservation(self, parent):
-        # Lien fixé une fois pour toutes à la création, vers un RDV actif du même client.
+        # Lien fixé une fois pour toutes à la création, vers un RDV actif du même
+        # client. 'pending_payment' est inclus pour supporter le flow book.tsx
+        # qui crée les N coupes enfants en pending_payment puis laisse le webhook
+        # Stripe tout flipper d'un coup (cf. confirm_reservation_payment).
         if parent is None:
             return parent
         user = self.context['request'].user
@@ -99,7 +102,7 @@ class ReservationSerializer(serializers.ModelSerializer):
             self.instance is not None
             or parent.user_id != user.id
             or parent.parent_reservation_id
-            or parent.status not in ('pending', 'confirmed')
+            or parent.status not in ('pending', 'confirmed', 'pending_payment')
         ):
             raise serializers.ValidationError('Réservation principale invalide.')
         return parent

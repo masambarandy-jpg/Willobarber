@@ -35,7 +35,7 @@ export function IdentifierInput({ onComplete }: Props) {
   const [identifier, setIdentifier] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState<{ status: 'exists' | 'new'; first_name?: string } | null>(null);
+  const [result, setResult] = useState<{ status: 'exists' | 'new' } | null>(null);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
 
@@ -70,7 +70,6 @@ export function IdentifierInput({ onComplete }: Props) {
   const handleConfirmExisting = () => {
     onComplete({
       status: 'exists',
-      firstName: result?.first_name,
       identifier: identifier.trim(),
     });
   };
@@ -151,10 +150,7 @@ export function IdentifierInput({ onComplete }: Props) {
             <Text style={styles.welcomeIcon}>✦</Text>
             <View style={{ flex: 1 }}>
               <Text style={styles.welcomeText}>
-                Ravi de vous revoir,{' '}
-                <Text style={styles.welcomeName}>
-                  {result.first_name || 'cher client'} !
-                </Text>
+                <Text style={styles.welcomeName}>Ravi de vous revoir !</Text>
               </Text>
               <Text style={styles.welcomeSub}>
                 Votre profil a été retrouvé. Confirmez pour continuer.

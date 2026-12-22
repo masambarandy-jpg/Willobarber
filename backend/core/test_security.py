@@ -2,15 +2,23 @@ import re
 
 import pytest
 from django.contrib.auth import authenticate
+from django.core.cache import cache
 from django.test import Client
 from django.urls import reverse
 from django.utils.http import urlsafe_base64_encode
 from rest_framework.test import APIClient
 
 from core.models import User
-from core.views import password_reset_token_generator
+from core.views import CheckClientView, password_reset_token_generator
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def clean_check_client_cache():
+    cache.clear()
+    yield
+    cache.clear()
 
 
 def assert_patch_me_ignores(field, value):
@@ -59,3 +67,25 @@ def test_password_reset_page_requires_csrf_token(settings):
     assert done.status_code == 200
     assert 'Mot de passe mis à jour' in done.content.decode()
     assert authenticate(username='client', password='Ciseaux-Dorés-2026')
+
+
+def test_check_client_never_leaks_first_name(clean_check_client_cache):
+    User.objects.create_user('randy', email='randy@example.com', first_name='Randy')
+    api = APIClient()
+
+    found = api.post('/api/appointments/check-client/', {'identifier': 'randy@example.com'}, format='json')
+    assert found.status_code == 200
+    assert found.data == {'status': 'exists'}  # pas de first_name, pas d'autre PII
+
+    missing = api.post('/api/appointments/check-client/', {'identifier': 'inconnu@example.com'}, format='json')
+    assert missing.data == {'status': 'new'}
+
+
+def test_check_client_rate_limits_an_abusive_ip(clean_check_client_cache):
+    api = APIClient()
+    for _ in range(CheckClientView.CHECK_CLIENT_MAX_PER_HOUR):
+        assert api.post('/api/appointments/check-client/', {'identifier': 'x@y.z'}, format='json').status_code == 200
+
+    blocked = api.post('/api/appointments/check-client/', {'identifier': 'x@y.z'}, format='json')
+    assert blocked.status_code == 429
+    assert blocked.data['error'] == 'rate_limited'

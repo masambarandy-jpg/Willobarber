@@ -28,3 +28,5 @@ twilio==9.10.9
 qrcode[pil]==8.3.1
 pytest==9.2.0
 pytest-django==4.14.0
+freezegun==1.5.1
+
