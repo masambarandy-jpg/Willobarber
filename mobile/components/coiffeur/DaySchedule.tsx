@@ -29,6 +29,9 @@ type Props<E extends DayEvent> = {
   isToday: boolean;
   waitlistCount: (event: E) => number;
   sendingLinkId: number | null;
+  // RDV en collision après un décalage (badge ⚠ Chevauchement). Non bloquant :
+  // Willo gère manuellement en décalant à nouveau ou en replaçant les clients.
+  collidingIds?: Set<number>;
   onSlotPress: (barber: BarberName, time: string) => void;
   onEventPress: (event: E) => void;
   onScanPress: (event: E) => void;
@@ -58,7 +61,7 @@ const HIT_SLOP = { top: 6, bottom: 8, left: 3, right: 3 };
 
 /** Vue Jour du planning : une colonne par barbier, créneaux libres cliquables. */
 export function DaySchedule<E extends DayEvent>({
-  barbers, events, slotsByBarber, isToday, waitlistCount, sendingLinkId,
+  barbers, events, slotsByBarber, isToday, waitlistCount, sendingLinkId, collidingIds,
   onSlotPress, onEventPress, onScanPress, onWaitlistPress, onSendLinkPress,
 }: Props<E>) {
   const now = useNowMinutes();
@@ -76,10 +79,16 @@ export function DaySchedule<E extends DayEvent>({
     const waiting = waitlistCount(e);
     const cancelled = isCancelledStatus(e.status);
     const walkIn = e.isWalkIn && !cancelled;
+    const colliding = collidingIds?.has(e.id) ?? false;
     return (
       <View
         key={e.id}
-        style={[styles.card, walkIn && styles.cardWalkIn, cancelled && styles.cardCancelled]}
+        style={[
+          styles.card,
+          walkIn && styles.cardWalkIn,
+          cancelled && styles.cardCancelled,
+          colliding && styles.cardColliding,
+        ]}
         testID={`planning-event-${e.id}`}
       >
         <TouchableOpacity activeOpacity={0.8} onPress={() => onEventPress(e)}>
@@ -87,6 +96,9 @@ export function DaySchedule<E extends DayEvent>({
           <Text style={[styles.meta, walkIn && styles.metaWalkIn, cancelled && styles.cancelledText]} numberOfLines={1}>
             {e.time}{e.paymentStatus !== 'unpaid' ? ' ✅' : ''} · {cancelled ? 'Annulé' : e.service}
           </Text>
+          {colliding && (
+            <Text style={styles.collisionBadge} numberOfLines={1}>⚠ Chevauchement</Text>
+          )}
         </TouchableOpacity>
         <View style={styles.actions}>
           <TouchableOpacity
@@ -258,6 +270,8 @@ const styles = StyleSheet.create({
   },
   cardWalkIn: { backgroundColor: '#3a2f12', borderLeftColor: CC.gold },
   cardCancelled: { backgroundColor: CC.errorBg, borderLeftColor: CC.errorText },
+  cardColliding: { borderWidth: 1.5, borderColor: '#E05A2B' },
+  collisionBadge: { fontSize: 10, fontWeight: '800', color: '#E05A2B', marginTop: 2 },
   client: { fontSize: 12.5, fontWeight: '700', color: CC.white },
   meta: { fontSize: 11, color: 'rgba(255,255,255,0.75)', marginTop: 1 },
   metaWalkIn: { color: CC.gold },
