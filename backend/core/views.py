@@ -56,7 +56,7 @@ from .cancellations import (
 from .client_profile import build_client_profile
 from .comments import CommentError, check_commentable, clean_rating, clean_text, save_reply
 from .comments import client_name as client_display_name
-from .email_verification import send_verification_link
+from .email_verification import _over_limit, send_verification_link
 from .loyalty import reservation_points
 from .models import (
     BARBER_CHOICES, CANCELLED_STATUSES, DEFAULT_BARBER, SLOT_BLOCKING_STATUSES,
@@ -1251,17 +1251,23 @@ class OAuthLoginView(APIView):
 
 
 class CheckClientView(APIView):
+    """Flow passwordless : appelé avant login pour aiguiller nouvel inscrit vs
+    client existant. Public (sinon on casse l'inscription), mais rate-limité à
+    l'IP et ne renvoie que {status} pour ne pas exposer de PII (prénom)."""
+
     permission_classes = [AllowAny]
+    authentication_classes = []
+
+    CHECK_CLIENT_MAX_PER_HOUR = 10
+    CHECK_CLIENT_WINDOW_SECONDS = 60 * 60
 
     def post(self, request):
+        ip = (request.META.get('HTTP_X_FORWARDED_FOR', '').split(',')[0].strip()
+              or request.META.get('REMOTE_ADDR', '')) or 'unknown'
+        if _over_limit(f'check-client:{ip}', self.CHECK_CLIENT_MAX_PER_HOUR, self.CHECK_CLIENT_WINDOW_SECONDS):
+            return Response({'error': 'rate_limited'}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+
         identifier = request.data.get('identifier', '').strip()
-        print(f"DEBUG CHECK-CLIENT: identifier='{identifier}'")
-
-        all_users = User.objects.all()
-        print(f"DEBUG USERS COUNT: {all_users.count()}")
-        for u in all_users[:3]:
-            print(f"DEBUG USER: username={u.username} email={u.email}")
-
         if not identifier:
             return Response({'error': 'identifier requis'}, status=400)
 
@@ -1271,10 +1277,7 @@ class CheckClientView(APIView):
             digits = ''.join(filter(str.isdigit, identifier))
             user = User.objects.filter(phone=digits).first() if digits else None
 
-        print(f"DEBUG FOUND: {user}")
-        if user:
-            return Response({'status': 'exists', 'first_name': user.first_name or user.username})
-        return Response({'status': 'new'})
+        return Response({'status': 'exists' if user else 'new'})
 
 
 @api_view(['GET'])
