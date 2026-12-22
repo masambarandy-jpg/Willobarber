@@ -342,6 +342,41 @@ def test_get_my_upcoming_appointments_max_10(salon, client_user, tuesday):
     assert tools.execute_get_my_upcoming_appointments(client_user)['count'] == 10
 
 
+def _book_honored(user, service, day, hhmm, barber='Willo'):
+    r = book(user, service, barber, day, hhmm, status='done')
+    r.checked_in = True
+    r.save()
+    return r
+
+
+def test_get_client_usual_service_returns_most_frequent(salon, client_user, other_user, tuesday):
+    past_start = salon_now().date() - timedelta(days=60)
+    # 6 Coupe + 4 Dégradé pour le client ; les RDV d'un autre client ne comptent pas.
+    for i in range(6):
+        _book_honored(client_user, salon['coupe'], past_start + timedelta(days=i), '15:00')
+    for i in range(4):
+        _book_honored(client_user, salon['degrade'], past_start + timedelta(days=10 + i), '16:00')
+    _book_honored(other_user, salon['barbe'], past_start, '12:00')
+    # Un RDV à venir non honoré ne doit pas compter.
+    book(client_user, salon['barbe'], 'Willo', tuesday, '11:00', status='pending')
+
+    result = tools.execute_get_client_usual_service(client_user)
+
+    usual = result['usual_service']
+    assert usual['id'] == salon['coupe'].id
+    assert usual['name'] == 'Coupe'
+    assert usual['price_eur'] == '25.00'
+    assert usual['duration_minutes'] == 30
+    assert usual['frequency'] == '6 des 10 derniers RDV'
+
+
+def test_get_client_usual_service_returns_none_when_insufficient_history(salon, client_user):
+    past = salon_now().date() - timedelta(days=30)
+    assert tools.execute_get_client_usual_service(client_user) == {'usual_service': None}
+    _book_honored(client_user, salon['coupe'], past, '15:00')
+    assert tools.execute_get_client_usual_service(client_user) == {'usual_service': None}
+
+
 def _create(user, service, barber='Willo', day=None, hhmm='15:00'):
     return tools.execute_create_pending_reservation(
         user, service_id=service.id, barber=barber, date=day.isoformat(), time=hhmm,
