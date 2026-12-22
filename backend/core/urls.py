@@ -28,6 +28,7 @@ urlpatterns = [
     path('reservations/<int:pk>/delay/', views.DelayReservationView.as_view(), name='reservation-delay'),
     path('checkin/<uuid:qr_code>/', views.checkin_reservation, name='checkin'),
     path('slots/available/', views.available_slots, name='available-slots'),
+    path('reservations/nearest-slots/', views.nearest_slots, name='reservations-nearest-slots'),
     path('opening-hours/', views.opening_hours, name='opening-hours'),
     # Avant le router : sinon 'availability' serait pris pour un pk de /barbers/<pk>/.
     path('barbers/availability/', views.barbers_week_availability, name='barbers-week-availability'),

@@ -72,6 +72,7 @@ from .permissions import IsAdmin, IsBarber, IsReservationClientOwner, IsStaffRol
 from .reservation_payments import confirm_reservation_payment
 from .recommendations import SALON_TZ, build_recommendation, create_client_notification, run_daily_recommendations
 from .slots import day_hours, minutes_to_hhmm, slot_times_for, weekly_hours
+from .suggestions import DEFAULT_COUNT as NEAREST_DEFAULT_COUNT, MAX_COUNT as NEAREST_MAX_COUNT, nearest_available_slots
 from .sms import send_reminders_for_tomorrow
 from . import waitlist
 from .serializers import (
@@ -397,6 +398,61 @@ def available_slots(request):
         'open_time': minutes_to_hhmm(span[0]) if span else None,
         'close_time': minutes_to_hhmm(span[1] % (24 * 60)) if span else None,
         'slots': slots,
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def nearest_slots(request):
+    """Suggère les N créneaux libres les plus proches (dans le temps) d'un horaire
+    demandé pour une prestation. Consommé par le modal « Ce créneau est pris »
+    de `book.tsx` et exposé au même service que le tool Willo find_nearest_slots.
+
+    Query params :
+    - `service_id` (int, requis)
+    - `datetime` (`YYYY-MM-DD HH:MM`, heure de Bruxelles, requis)
+    - `barber` (optionnel) : filtre sur un barbier précis
+    - `count` (optionnel, défaut 3, max 10)
+    """
+    params = request.query_params
+    try:
+        service_id = int(params.get('service_id'))
+    except (TypeError, ValueError):
+        return Response({'error': 'service_id (entier) requis.'}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        service = Service.objects.get(pk=service_id)
+    except Service.DoesNotExist:
+        return Response({'error': 'Prestation inconnue.'}, status=status.HTTP_404_NOT_FOUND)
+
+    raw_dt = (params.get('datetime') or '').strip()
+    try:
+        day_part, time_part = raw_dt.split(' ', 1)
+        requested_dt = datetime.strptime(f"{day_part} {time_part[:5]}", '%Y-%m-%d %H:%M').replace(tzinfo=SALON_TZ)
+    except ValueError:
+        return Response(
+            {'error': "datetime requis au format 'YYYY-MM-DD HH:MM'."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    barber = params.get('barber')
+    if barber and barber not in dict(BARBER_CHOICES):
+        return Response({'error': 'Barbier inconnu.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        count = int(params.get('count', NEAREST_DEFAULT_COUNT))
+    except (TypeError, ValueError):
+        count = NEAREST_DEFAULT_COUNT
+    count = max(1, min(count, NEAREST_MAX_COUNT))
+
+    suggestions = nearest_available_slots(
+        request.user, service, requested_dt, barber=barber or None, count=count,
+    )
+    return Response({
+        'service_id': service.id,
+        'service_name': service.name,
+        'requested_datetime': f"{requested_dt.date().isoformat()} {requested_dt.strftime('%H:%M')}",
+        'barber': barber or 'any',
+        'slots': suggestions,
     })
 
 

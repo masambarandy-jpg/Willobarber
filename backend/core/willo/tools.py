@@ -27,6 +27,8 @@ from core.models import (
 from core.recommendations import SALON_TZ, salon_now
 from core.slots import minutes_to_hhmm, slot_times_for, slot_within_hours, weekly_hours
 
+from core.suggestions import DEFAULT_COUNT as NEAREST_DEFAULT_COUNT, nearest_available_slots
+
 from .system_prompt import format_date_fr
 
 logger = logging.getLogger(__name__)
@@ -80,6 +82,30 @@ TOOLS = [
         "name": "get_my_upcoming_appointments",
         "description": "Renvoie les RDV à venir du client authentifié.",
         "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "find_nearest_slots",
+        "description": (
+            "Propose les créneaux libres les plus proches (dans le temps) d'une date/heure demandée "
+            "pour une prestation : à appeler dès qu'un créneau est pris, hors horaires, ou pour "
+            "suggérer une alternative. Fenêtre par défaut ±7 jours."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "service_id": {"type": "integer"},
+                "datetime": {
+                    "type": "string",
+                    "description": "Horaire demandé au format 'YYYY-MM-DD HH:MM' (heure de Bruxelles).",
+                },
+                "barber": {
+                    "type": "string",
+                    "description": "Nom du barbier (Willo, Malik, Idris) ou 'any' pour tous.",
+                },
+                "count": {"type": "integer", "description": "Nombre de suggestions (1-10, défaut 3)."},
+            },
+            "required": ["service_id", "datetime"],
+        },
     },
     {
         "name": "get_client_usual_service",
@@ -355,6 +381,48 @@ def execute_get_available_slots(user, date, service_duration_minutes, barber=ANY
 
 
 @tool
+def execute_find_nearest_slots(user, service_id, datetime, barber=ANY_BARBER, count=NEAREST_DEFAULT_COUNT):
+    """Propose les créneaux libres les plus proches (dans le temps) d'une date/heure demandée pour une prestation : à appeler dès qu'un créneau est pris, hors horaires, ou pour suggérer une alternative. Fenêtre par défaut ±7 jours."""
+    try:
+        service = Service.objects.get(pk=int(service_id))
+    except (Service.DoesNotExist, TypeError, ValueError):
+        raise ToolError(
+            'unknown_service',
+            f"Prestation {service_id} introuvable. Appelle list_services pour l'identifiant exact.",
+        )
+    try:
+        day_part, time_part = str(datetime).strip().split(' ', 1)
+    except ValueError:
+        raise ToolError('invalid_datetime', "Format attendu : 'YYYY-MM-DD HH:MM'.")
+    day = _parse_date(day_part)
+    at = _parse_time(time_part)
+    wanted = _resolve_barber(barber)
+    requested_dt = _slot_start(day, at)
+
+    suggestions = nearest_available_slots(
+        user, service, requested_dt,
+        barber=None if wanted == ANY_BARBER else wanted,
+        count=count,
+    )
+    enriched = [
+        {**s, 'date_label': format_date_fr(_parse_date(s['date']))} for s in suggestions
+    ]
+    result = {
+        'requested_datetime': f"{day.isoformat()} {at.strftime('%H:%M')}",
+        'barber': wanted,
+        'service_id': service.id,
+        'service_name': service.name,
+        'slots': enriched,
+    }
+    if not enriched:
+        result['message'] = (
+            "Aucun créneau libre dans la fenêtre proche. Propose au client de rejoindre la liste d'attente "
+            "ou d'élargir ses critères."
+        )
+    return result
+
+
+@tool
 def execute_get_my_upcoming_appointments(user):
     """Renvoie les RDV à venir du client authentifié."""
     now = salon_now()
@@ -539,6 +607,7 @@ TOOL_HANDLERS = {
     'list_barbers': execute_list_barbers,
     'get_opening_hours': execute_get_opening_hours,
     'get_available_slots': execute_get_available_slots,
+    'find_nearest_slots': execute_find_nearest_slots,
     'get_my_upcoming_appointments': execute_get_my_upcoming_appointments,
     'get_client_usual_service': execute_get_client_usual_service,
     'create_pending_reservation': execute_create_pending_reservation,
