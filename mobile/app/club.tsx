@@ -12,6 +12,7 @@ import { fidelityApi, FidelityTier } from '@/services/api';
 import { ClubReward } from '@/components/club/ClubReward';
 import { ReferralCard } from '@/components/club/ReferralCard';
 import { ApplyReferralSection } from '@/components/club/ApplyReferralSection';
+import { WaitlistSection } from '@/components/club/WaitlistSection';
 
 // ─── Palette locale (reprend le mockup Mockup_Fidelite_Points_v4.html) ────────
 
@@ -204,6 +205,10 @@ export default function ClubScreen() {
           />
           {feedback && <Text style={styles.feedback}>{feedback}</Text>}
         </View>
+
+        {/* ─── LISTE D'ATTENTE V2 ─────────────────────────────────────── */}
+        <Text style={styles.sectionTitle}>Ma liste d'attente</Text>
+        <WaitlistSection />
 
         {/* ─── PARRAINAGE ────────────────────────────────────────────── */}
         <Text style={styles.sectionTitle}>Parrainer un ami</Text>
