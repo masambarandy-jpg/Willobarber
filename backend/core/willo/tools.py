@@ -37,6 +37,8 @@ ANY_BARBER_ALIASES = {'any', 'premier disponible', 'peu importe', 'indifférent'
 MAX_DURATION_MINUTES = 8 * 60
 MAX_UPCOMING_APPOINTMENTS = 10
 UPCOMING_CLOSURES_LIMIT = 10
+USUAL_SERVICE_HISTORY_LIMIT = 10
+USUAL_SERVICE_MIN_HISTORY = 2
 
 WEEKDAY_NAMES = ('lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche')
 BARBER_NAMES = [key for key, _ in BARBER_CHOICES]
@@ -77,6 +79,14 @@ TOOLS = [
     {
         "name": "get_my_upcoming_appointments",
         "description": "Renvoie les RDV à venir du client authentifié.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "get_client_usual_service",
+        "description": (
+            "Identifie la prestation habituelle du client à partir de ses derniers RDV honorés. "
+            "À appeler une fois en début de conversation pour reconnaître un « comme d'habitude »."
+        ),
         "input_schema": {"type": "object", "properties": {}},
     },
     {
@@ -375,6 +385,37 @@ def execute_get_my_upcoming_appointments(user):
 
 
 @tool
+def execute_get_client_usual_service(user):
+    """Identifie la prestation habituelle du client à partir de ses derniers RDV honorés. À appeler une fois en début de conversation pour reconnaître un « comme d'habitude »."""
+    recent = list(
+        Reservation.objects
+        .filter(user=user, checked_in=True)
+        .select_related('service')
+        .order_by('-date', '-time')[:USUAL_SERVICE_HISTORY_LIMIT]
+    )
+    if len(recent) < USUAL_SERVICE_MIN_HISTORY:
+        return {'usual_service': None}
+
+    counts = {}
+    for r in recent:
+        bucket = counts.setdefault(r.service_id, {'count': 0, 'service': r.service})
+        bucket['count'] += 1
+    # Service le plus fréquent ; en cas d'égalité, le plus récent (ordre d'insertion).
+    best_id = max(counts, key=lambda sid: counts[sid]['count'])
+    best = counts[best_id]
+    service = best['service']
+    return {
+        'usual_service': {
+            'id': service.id,
+            'name': service.name,
+            'price_eur': f"{service.price:.2f}",
+            'duration_minutes': service.duration,
+            'frequency': f"{best['count']} des {len(recent)} derniers RDV",
+        },
+    }
+
+
+@tool
 def execute_create_pending_reservation(user, service_id, barber, date, time):
     """Crée une réservation en statut pending_payment. À appeler SEULEMENT après confirmation explicite du client avec résumé."""
     # Même réponse que banned_client_response (views.py) : jamais le motif.
@@ -499,6 +540,7 @@ TOOL_HANDLERS = {
     'get_opening_hours': execute_get_opening_hours,
     'get_available_slots': execute_get_available_slots,
     'get_my_upcoming_appointments': execute_get_my_upcoming_appointments,
+    'get_client_usual_service': execute_get_client_usual_service,
     'create_pending_reservation': execute_create_pending_reservation,
 }
 
