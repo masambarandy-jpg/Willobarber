@@ -18,6 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
+import * as Speech from 'expo-speech';
 import { useAuth } from '@/hooks/useAuth';
 import { useReservations } from '@/hooks/useReservations';
 import { useWilloChat, type WilloChatMessage } from '@/hooks/useWilloChat';
@@ -28,7 +29,8 @@ import { ActionCard } from '@/components/willo/ActionCard';
 import { MessageBubble } from '@/components/willo/MessageBubble';
 import { PhotoAnalysisCard } from '@/components/willo/PhotoAnalysisCard';
 import { TypingIndicator } from '@/components/willo/TypingIndicator';
-import { ArrowUpIcon, CameraIcon, ChevronLeftIcon, WilloAvatar } from '@/components/willo/WilloIcons';
+import { VoiceRecorder, type VoiceState } from '@/components/willo/VoiceRecorder';
+import { ArrowUpIcon, CameraIcon, ChevronLeftIcon, StopSquareIcon, WilloAvatar } from '@/components/willo/WilloIcons';
 import { WilloPaymentSheet, type WilloPaymentRequest } from '@/components/willo/WilloPaymentSheet';
 import { reservationsApi } from '@/services/api';
 import { goBackOr } from '@/services/navigation';
@@ -125,10 +127,12 @@ function Header({ onBack }: { onBack: () => void }) {
 function Chat() {
   const { user, refreshUser } = useAuth();
   const { refetch } = useReservations();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const chat = useWilloChat();
   const [input, setInput] = useState('');
   const [localToast, setLocalToast] = useState<ToastData | null>(null);
+  const [speaking, setSpeaking] = useState(false);
+  const [voiceState, setVoiceState] = useState<VoiceState>('idle');
 
   // Accueil local (non persisté) : affiché pour une conversation neuve et
   // gardé en tête de fil une fois l'échange commencé, pour ne pas disparaître
@@ -188,6 +192,35 @@ function Chat() {
     },
     [t],
   );
+
+  // TTS : quand une réponse assistant arrive après un message vocal du client,
+  // on la lit à voix haute (expo-speech, provider 'native'). L'id est consommé
+  // pour ne pas relire si l'utilisateur fait défiler / revient sur l'écran.
+  const consumeRef = useRef(chat.consumePendingSpeak);
+  consumeRef.current = chat.consumePendingSpeak;
+  useEffect(() => {
+    const id = chat.pendingSpeakMessageId;
+    if (!id || chat.ttsProvider !== 'native') return;
+    const target = chat.messages.find((m) => m.id === id);
+    if (!target) return;
+    const speechLang = language === 'nl' ? 'nl-BE' : language === 'en' ? 'en-US' : 'fr-FR';
+    setSpeaking(true);
+    Speech.speak(target.content, {
+      language: speechLang,
+      onDone: () => setSpeaking(false),
+      onStopped: () => setSpeaking(false),
+      onError: () => setSpeaking(false),
+    });
+    consumeRef.current();
+  }, [chat.messages, chat.pendingSpeakMessageId, chat.ttsProvider, language]);
+
+  const stopSpeaking = useCallback(() => {
+    Speech.stop();
+    setSpeaking(false);
+  }, []);
+  // Rendu démonté (changement d'écran) : on coupe la voix pour éviter qu'elle
+  // continue dans le vide.
+  useEffect(() => () => void Speech.stop(), []);
 
   const renderItem = useCallback<ListRenderItem<ChatItem>>(
     ({ item }) => {
@@ -274,6 +307,17 @@ function Chat() {
 
   const canOpenCamera = !chat.isTyping && !chat.isRateLimited;
 
+  const handleSendVoice = useCallback(
+    async (uri: string, mimeType: string, filename: string) => {
+      // Interrompt la lecture en cours si l'utilisateur relance tout de suite
+      // une question avant que Willo ait fini de parler.
+      Speech.stop();
+      setSpeaking(false);
+      return chat.sendVoice(uri, mimeType, filename);
+    },
+    [chat],
+  );
+
   const toast = localToast ?? chat.toast;
   const hideToast = useCallback(() => {
     setLocalToast(null);
@@ -315,42 +359,71 @@ function Chat() {
         </View>
       )}
 
+      {speaking && (
+        <Pressable
+          onPress={stopSpeaking}
+          accessibilityRole="button"
+          accessibilityLabel={t('willo.voice.speakingStop')}
+          style={styles.speakingBar}
+          testID="willo-tts-stop"
+        >
+          <View style={styles.speakingDot} />
+          <Text style={styles.speakingLabel}>{t('willo.voice.speaking')}</Text>
+          <View style={styles.speakingStop}>
+            <StopSquareIcon size={12} color="#1A1200" strokeWidth={2} />
+          </View>
+        </Pressable>
+      )}
+
       <View style={styles.inputBar}>
-        <Pressable
-          onPress={openSheet}
-          disabled={!canOpenCamera}
-          accessibilityRole="button"
-          accessibilityLabel={t('willo.vision.camera.button')}
-          accessibilityState={{ disabled: !canOpenCamera }}
-          style={[styles.cameraBtn, !canOpenCamera && styles.cameraBtnDisabled]}
-          testID="willo-camera"
-        >
-          <CameraIcon size={20} color="#EFEFEF" strokeWidth={2} />
-        </Pressable>
-        <TextInput
-          value={input}
-          onChangeText={setInput}
-          placeholder={t('willo.input.placeholder')}
-          placeholderTextColor="#666"
-          style={styles.input}
-          maxLength={MAX_MESSAGE_LENGTH}
-          returnKeyType="send"
-          submitBehavior="submit"
-          onSubmitEditing={submit}
-          accessibilityLabel={t('willo.input.placeholder')}
-          testID="willo-input"
-        />
-        <Pressable
-          onPress={submit}
-          disabled={!canSend}
-          accessibilityRole="button"
-          accessibilityLabel={t('willo.input.send')}
-          accessibilityState={{ disabled: !canSend }}
-          style={[styles.sendBtn, !canSend && styles.sendBtnDisabled]}
-          testID="willo-send"
-        >
-          <ArrowUpIcon size={18} color="#1A1200" strokeWidth={2.5} />
-        </Pressable>
+        {voiceState === 'idle' && (
+          <>
+            <Pressable
+              onPress={openSheet}
+              disabled={!canOpenCamera}
+              accessibilityRole="button"
+              accessibilityLabel={t('willo.vision.camera.button')}
+              accessibilityState={{ disabled: !canOpenCamera }}
+              style={[styles.cameraBtn, !canOpenCamera && styles.cameraBtnDisabled]}
+              testID="willo-camera"
+            >
+              <CameraIcon size={20} color="#EFEFEF" strokeWidth={2} />
+            </Pressable>
+            <TextInput
+              value={input}
+              onChangeText={setInput}
+              placeholder={t('willo.input.placeholder')}
+              placeholderTextColor="#666"
+              style={styles.input}
+              maxLength={MAX_MESSAGE_LENGTH}
+              returnKeyType="send"
+              submitBehavior="submit"
+              onSubmitEditing={submit}
+              accessibilityLabel={t('willo.input.placeholder')}
+              testID="willo-input"
+            />
+          </>
+        )}
+        {canSend && voiceState === 'idle' ? (
+          <Pressable
+            onPress={submit}
+            accessibilityRole="button"
+            accessibilityLabel={t('willo.input.send')}
+            style={styles.sendBtn}
+            testID="willo-send"
+          >
+            <ArrowUpIcon size={18} color="#1A1200" strokeWidth={2.5} />
+          </Pressable>
+        ) : (
+          // Micro à la place de l'envoi tant que le champ texte est vide
+          // (pattern WhatsApp). En recording/preview, le composant prend toute
+          // la barre et le TextInput + caméra sont masqués.
+          <VoiceRecorder
+            disabled={chat.isTyping || chat.isRateLimited}
+            onSend={handleSendVoice}
+            onStateChange={setVoiceState}
+          />
+        )}
       </View>
     </KeyboardAvoidingView>
 
@@ -472,6 +545,32 @@ const styles = StyleSheet.create({
     borderColor: '#333',
   },
   cameraBtnDisabled: { opacity: 0.4 },
+
+  speakingBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'center',
+    gap: 8,
+    paddingLeft: 12,
+    paddingRight: 4,
+    paddingVertical: 4,
+    marginHorizontal: 12,
+    marginBottom: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(201,161,77,0.15)',
+    borderWidth: 0.5,
+    borderColor: 'rgba(201,161,77,0.4)',
+  },
+  speakingDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: GOLD },
+  speakingLabel: { color: GOLD, fontSize: 12 },
+  speakingStop: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: GOLD,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 
   sheetBackdrop: {
     flex: 1,

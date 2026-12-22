@@ -1,5 +1,6 @@
 import re
 from datetime import date, datetime, time, timedelta
+from unittest import mock
 from unittest.mock import Mock
 from urllib.parse import parse_qs, urlparse
 
@@ -86,6 +87,23 @@ def assert_nothing_created():
 
 
 # ─── quick-create ────────────────────────────────────────────────────────────
+
+def test_quick_create_publishes_walkin_added_sse(willo, payload, django_capture_on_commit_callbacks):
+    with mock.patch('core.sse.publish') as publish:
+        with django_capture_on_commit_callbacks(execute=True):
+            response = quick(willo, payload)
+    assert response.status_code == 201
+    reservation = Reservation.objects.get()
+    # Le signal post_save publie 'new_reservation' (notification « Nouveau
+    # rendez-vous ») et la vue publie 'walkin_added' en sus : le dashboard
+    # peut distinguer un RDV pris par un client en ligne d'un ajout manuel.
+    events = [call.args[0] for call in publish.call_args_list]
+    assert 'walkin_added' in events
+    walkin_payload = next(call.args[1] for call in publish.call_args_list if call.args[0] == 'walkin_added')
+    assert walkin_payload['reservation_id'] == reservation.id
+    assert (walkin_payload['status'], walkin_payload['payment_status']) == ('confirmed', 'unpaid')
+    assert walkin_payload['client_name'] == 'Lucas'
+
 
 def test_quick_create_new_client(willo, payload):
     response = quick(willo, payload)

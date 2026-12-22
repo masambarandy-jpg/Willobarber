@@ -269,6 +269,10 @@ export interface ReservationNotificationData {
   time?: string; // HH:MM
   price?: number;
   status?: string;
+  // Ajoutés à l'étape 5/5 du chatbot pour signaler l'état de paiement d'une
+  // pré-réservation Willo au planning coiffeur (reservation_pending_created).
+  payment_status?: string;
+  amount_paid?: number;
   // Notification 'avis' / événement new_comment (core/signals.py).
   review_id?: number;
   rating?: number | null;
@@ -280,6 +284,8 @@ export type CoiffeurSseEvent =
   | 'new_reservation'
   | 'reservation_cancelled'
   | 'reservation_updated'
+  | 'reservation_pending_created'
+  | 'walkin_added'
   | 'new_boutique_order'
   | 'boutique_order_updated'
   | 'new_comment';

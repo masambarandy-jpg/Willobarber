@@ -16,6 +16,7 @@ from core.permissions import IsClientRole
 from .chat import WilloTooManyIterations, build_history, run_turn
 from .client import WilloAPIError, WilloConfigError
 from .vision import VisionError, analyze_photo, normalize_image, summary_text, upload_to_cloudinary
+from .voice import MAX_AUDIO_BYTES, VoiceError, transcribe
 
 logger = logging.getLogger(__name__)
 
@@ -23,11 +24,13 @@ MAX_MESSAGE_LENGTH = 2000
 PREVIEW_LENGTH = 80
 RATE_LIMIT_WINDOW_SECONDS = 60 * 60
 VISION_RATE_LIMIT_WINDOW_SECONDS = 24 * 60 * 60
+VOICE_RATE_LIMIT_WINDOW_SECONDS = 60 * 60
 
 CONFIG_ERROR_MESSAGE = "Chatbot indisponible, contactez le salon."
 OVERLOADED_MESSAGE = "Service temporairement surchargé, réessayez."
 RATE_LIMIT_MESSAGE = "Vous avez envoyé beaucoup de messages. Réessayez dans un moment."
 VISION_RATE_LIMIT_MESSAGE = "Vous avez atteint la limite d'analyses photo du jour. Réessayez demain."
+VOICE_RATE_LIMIT_MESSAGE = "Vous avez envoyé beaucoup de messages vocaux. Réessayez plus tard."
 
 
 def _error(message, code, http_status, **extra):
@@ -93,7 +96,15 @@ class ChatView(APIView):
             tool_calls=turn.tool_calls, tool_results=turn.tool_results, actions=turn.actions,
         )
         conversation.save(update_fields=['updated_at'])
-        return Response({'conversation_id': conversation.pk, 'reply': turn.reply, 'actions': turn.actions})
+        # tts_provider expose au mobile le moteur de voix côté serveur : 'native'
+        # (expo-speech) aujourd'hui, 'openai' (TTS OpenAI) à l'avenir — bascule
+        # sans redeploy mobile.
+        return Response({
+            'conversation_id': conversation.pk,
+            'reply': turn.reply,
+            'actions': turn.actions,
+            'tts_provider': getattr(settings, 'WILLO_TTS_PROVIDER', 'native'),
+        })
 
 
 def _serialize_assistant_message(message):
@@ -232,6 +243,52 @@ class ConversationListView(APIView):
             }
             for c in conversations
         ])
+
+
+class VoiceTranscribeView(APIView):
+    """POST /api/willo/voice-transcribe/ : audio multipart -> texte transcrit.
+
+    Reçoit `audio` (multipart, m4a/webm/mp3...). Le mobile envoie ensuite le
+    texte sur /api/willo/chat/ comme un message normal, avec un drapeau local
+    `was_voice:true` pour déclencher la lecture TTS de la réponse.
+    """
+    permission_classes = [IsAuthenticated, IsClientRole]
+
+    def post(self, request):
+        user = request.user
+        uploaded = request.FILES.get('audio')
+        if uploaded is None:
+            return _error('Audio manquant.', 'missing_audio', status.HTTP_400_BAD_REQUEST)
+        # Budget sanity check avant de lire tout le fichier en mémoire : le
+        # mobile limite la durée mais rien n'empêche un payload forgé plus gros.
+        if uploaded.size is not None and uploaded.size > MAX_AUDIO_BYTES:
+            return _error(
+                'Message vocal trop long (60 s maximum).',
+                'audio_too_large', status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            )
+
+        limit = getattr(settings, 'WILLO_MAX_VOICE_MESSAGES_PER_HOUR', 30)
+        if _over_limit(f'willo-voice:{user.pk}', limit, VOICE_RATE_LIMIT_WINDOW_SECONDS):
+            logger.info('[WILLO VOICE] Limite horaire atteinte user=%s', user.pk)
+            return _error(VOICE_RATE_LIMIT_MESSAGE, 'rate_limited', status.HTTP_429_TOO_MANY_REQUESTS)
+
+        try:
+            text = transcribe(
+                uploaded.read(),
+                filename=uploaded.name or 'voice.m4a',
+                content_type=uploaded.content_type or '',
+            )
+        except VoiceError as exc:
+            return _error(exc.user_message, exc.code, exc.http_status)
+        except WilloConfigError as exc:
+            logger.error('[WILLO VOICE] Config : %s (%s)', exc, exc.code)
+            return _error(CONFIG_ERROR_MESSAGE, exc.code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        except WilloAPIError as exc:
+            if exc.retryable:
+                return _error(OVERLOADED_MESSAGE, exc.code, status.HTTP_503_SERVICE_UNAVAILABLE)
+            return _error(exc.user_message, exc.code, status.HTTP_400_BAD_REQUEST)
+
+        return Response({'text': text})
 
 
 class ConversationDetailView(APIView):

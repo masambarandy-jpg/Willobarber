@@ -13,6 +13,11 @@ const SSE_EVENTS: readonly CoiffeurSseEvent[] = [
   'new_reservation',
   'reservation_cancelled',
   'reservation_updated',
+  // Étape 5/5 chatbot Willo : pré-réservation en attente de paiement et
+  // walk-in (ajout manuel au planning par le salon). Aucune Notification côté
+  // backend (silence voulu), juste un rafraîchissement live du planning.
+  'reservation_pending_created',
+  'walkin_added',
   'new_boutique_order',
   'boutique_order_updated',
   'new_comment',

@@ -62,6 +62,51 @@ export function CameraIcon(props: IconProps) {
   );
 }
 
+export function MicIcon(props: IconProps) {
+  return (
+    <LucideSvg {...props}>
+      <Path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+      <Path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+      <Line x1="12" x2="12" y1="19" y2="22" />
+    </LucideSvg>
+  );
+}
+
+export function StopSquareIcon(props: IconProps) {
+  return (
+    <LucideSvg {...props} strokeWidth={props.strokeWidth ?? 2}>
+      <Path d="M5 5h14v14H5z" fill={props.color} />
+    </LucideSvg>
+  );
+}
+
+export function PlayIcon(props: IconProps) {
+  return (
+    <LucideSvg {...props}>
+      <Path d="M6 4l15 8-15 8V4z" fill={props.color} />
+    </LucideSvg>
+  );
+}
+
+export function PauseIcon(props: IconProps) {
+  return (
+    <LucideSvg {...props}>
+      <Line x1="9" x2="9" y1="4" y2="20" strokeWidth={4} />
+      <Line x1="15" x2="15" y1="4" y2="20" strokeWidth={4} />
+    </LucideSvg>
+  );
+}
+
+export function TrashIcon(props: IconProps) {
+  return (
+    <LucideSvg {...props}>
+      <Path d="M3 6h18" />
+      <Path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+      <Path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+    </LucideSvg>
+  );
+}
+
 export function AlertCircleIcon(props: IconProps) {
   return (
     <LucideSvg {...props}>

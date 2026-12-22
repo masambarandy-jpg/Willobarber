@@ -453,12 +453,22 @@ def test_tool_schemas_match_execute_signatures():
 
 # ─── Signal : pré-réservations et dashboard coiffeur ─────────────────────────
 
-def test_pending_payment_creation_does_not_notify_barber(salon, client_user, tuesday):
+def test_pending_payment_creation_emits_pending_sse_without_notification(
+    salon, client_user, tuesday, django_capture_on_commit_callbacks,
+):
     with mock.patch('core.signals.sse.publish') as publish:
-        result = _create(client_user, salon['coupe'], day=tuesday)
+        with django_capture_on_commit_callbacks(execute=True):
+            result = _create(client_user, salon['coupe'], day=tuesday)
     assert result['status'] == 'pending_payment'
+    # Aucune Notification tant que le paiement n'est pas confirmé (la pré-résa
+    # peut expirer) — en revanche le planning coiffeur reçoit un événement
+    # 'reservation_pending_created' pour afficher le créneau comme bloqué.
     assert not Notification.objects.filter(type='rdv').exists()
-    publish.assert_not_called()
+    publish.assert_called_once()
+    event, payload = publish.call_args.args
+    assert event == 'reservation_pending_created'
+    assert payload['reservation_id'] == result['reservation_id']
+    assert (payload['status'], payload['payment_status']) == ('pending_payment', 'unpaid')
 
 
 def test_pending_payment_notifies_barber_once_paid(salon, client_user, tuesday):
