@@ -14,6 +14,8 @@ export interface User {
   dark_mode: boolean;
   ai_recommendations: boolean;
   loyalty_points: number;
+  lifetime_points: number;
+  referral_code: string | null;
   late_cancellations: number;
   created_at: string;
 }

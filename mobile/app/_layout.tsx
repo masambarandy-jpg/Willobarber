@@ -14,6 +14,10 @@ import {
   CormorantGaramond_600SemiBold_Italic,
   CormorantGaramond_700Bold,
 } from '@expo-google-fonts/cormorant-garamond';
+import {
+  JetBrainsMono_400Regular,
+  JetBrainsMono_700Bold,
+} from '@expo-google-fonts/jetbrains-mono';
 import { AuthProvider, useAuth } from '@/hooks/useAuth';
 import { AuthModalProvider } from '@/contexts/AuthModalContext';
 import { CartProvider } from '@/contexts/CartContext';
@@ -45,6 +49,7 @@ function RootNavigation() {
         <Stack.Screen name="(booking)" />
         <Stack.Screen name="cart" options={{ headerShown: false }} />
         <Stack.Screen name="booking-cart" options={{ headerShown: false }} />
+        <Stack.Screen name="club" options={{ headerShown: false }} />
         <Stack.Screen name="willo" options={{ headerShown: false }} />
         <Stack.Screen
           name="coiffeur"
@@ -68,6 +73,8 @@ export default function RootLayout() {
     CormorantGaramond_600SemiBold,
     CormorantGaramond_600SemiBold_Italic,
     CormorantGaramond_700Bold,
+    JetBrainsMono_400Regular,
+    JetBrainsMono_700Bold,
   });
 
   if (!fontsLoaded) {
