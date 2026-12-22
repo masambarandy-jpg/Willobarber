@@ -2,6 +2,7 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView
 from . import checkin as checkin_module
+from . import dashboard_today
 from . import email_verification, fidelity_views, sse, views, walk_in
 from .views import (
     BarbershopViewSet, BarberViewSet, ServiceViewSet, ReservationViewSet, ClosedPeriodViewSet,
@@ -30,6 +31,11 @@ urlpatterns = [
     path('checkin/<uuid:qr_code>/', views.checkin_reservation, name='checkin'),
     # Check-in QR entrée du salon (geoloc-based, cf. core/checkin.py).
     path('checkin/', checkin_module.CheckinView.as_view(), name='salon-checkin'),
+    # Dashboard « Clients du jour » et transitions de lifecycle (cf.
+    # core/dashboard_today.py).
+    path('dashboard/clients-du-jour/', dashboard_today.clients_du_jour, name='dashboard-clients-du-jour'),
+    path('reservations/<int:pk>/start/', dashboard_today.StartReservationView.as_view(), name='reservation-start'),
+    path('reservations/<int:pk>/complete/', dashboard_today.CompleteReservationView.as_view(), name='reservation-complete'),
     path('slots/available/', views.available_slots, name='available-slots'),
     path('reservations/nearest-slots/', views.nearest_slots, name='reservations-nearest-slots'),
     path('opening-hours/', views.opening_hours, name='opening-hours'),
