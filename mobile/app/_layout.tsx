@@ -21,7 +21,6 @@ import { BookingCartProvider } from '@/contexts/BookingCartContext';
 import { ClientNotificationsProvider } from '@/contexts/ClientNotificationsContext';
 import { LanguageProvider } from '@/contexts/LanguageContext';
 import { StripeWrapper } from '@/components/booking/StripeWrapper';
-import { Colors } from '@/constants';
 import { injectWebGlobalCss } from '@/constants/webGlobalCss';
 
 SplashScreen.preventAutoHideAsync();
@@ -38,7 +37,7 @@ function RootNavigation() {
 
   return (
     <>
-      <StatusBar style="light" backgroundColor={Colors.background} />
+      <StatusBar style="light" />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="(auth)" />
