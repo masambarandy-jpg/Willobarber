@@ -479,100 +479,78 @@ export default function BookScreen() {
       return;
     }
 
-    let paymentIntentId: string | undefined;
+    // Dette technique #5 : on crée la (ou les) réservation(s) en statut
+    // pending_payment AVANT de payer. Le PaymentIntent est ensuite créé avec
+    // reservation_id : c'est le backend qui calcule le montant à partir du
+    // service enregistré, empêchant un client malicieux de payer 1 € au lieu
+    // du vrai prix. Le webhook payment_intent.succeeded bascule la réservation
+    // (et tout le groupe d'enfants) en 'pending' et déclenche email + facture.
+    // Si le paiement échoue, les pré-réservations expirent en 15 min via le
+    // cron expire_pending_payments — pas de nettoyage à faire ici.
+    if (!isAuthenticated || !booking.date || !booking.time) return;
+
+    const d = booking.date;
+    const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const isCounter = !!booking.service?.counter;
+    const count = isCounter ? Math.max(1, booking.childCount) : 1;
+    const slotTimes = consecutiveSlots(booking.time!, count);
+
+    let createdReservations: Awaited<ReturnType<typeof reservationsApi.create>>[] = [];
+    try {
+      for (let i = 0; i < count; i++) {
+        const noteSuffix = isCounter && count > 1 ? ` (Enfant ${i + 1}/${count})` : '';
+        const created = await reservationsApi.create({
+          service: serviceIdMap[booking.service?.id ?? ''] ?? undefined as any,
+          barber: (booking.barber?.name ?? 'Willo') as BarberName,
+          date: dateStr,
+          time: slotTimes[i],
+          notes: `Barbier: ${booking.barber?.name || 'Willo'}${noteSuffix}`,
+          status: 'pending_payment',
+          child_count: i === 0 ? count : 1,
+          parent_reservation: i === 0 ? undefined : createdReservations[0].id,
+        });
+        createdReservations.push(created);
+      }
+    } catch (e: any) {
+      if (e?.response?.status === 409) {
+        const message = e.response?.data?.error
+          || 'Ce créneau vient d\'être pris par quelqu\'un d\'autre. Veuillez choisir un autre horaire.';
+        if (Platform.OS === 'web') window.alert(message);
+        else Alert.alert('Créneau indisponible', message);
+        setBooking(prev => ({ ...prev, time: null }));
+        setStep(3);
+        step3Ref.current?.refresh();
+        return;
+      }
+      if (e?.response?.data?.code === 'user_banned') {
+        if (Platform.OS === 'web') window.alert(t('book.userBanned'));
+        else Alert.alert(t('common.error'), t('book.userBanned'));
+        return;
+      }
+      Alert.alert('Erreur de réservation', t('step4.paymentErrorTitle'));
+      return;
+    }
+
     if (paymentMethod === 'card') {
       setIsPaying(true);
       try {
-        paymentIntentId = await step4Ref.current?.pay();
+        await step4Ref.current?.payForReservation(createdReservations[0].id);
       } catch (e: any) {
         setIsPaying(false);
         const message = e?.response?.data?.code === 'user_banned'
           ? t('book.userBanned')
           : e?.message || t('step4.cardIncomplete');
-        if (Platform.OS === 'web') {
-          window.alert(message);
-        } else {
-          Alert.alert(t('step4.paymentErrorTitle'), message);
-        }
+        if (Platform.OS === 'web') window.alert(message);
+        else Alert.alert(t('step4.paymentErrorTitle'), message);
+        // Les pré-réservations restent en pending_payment : le cron les
+        // expire automatiquement en 15 min, aucune action requise ici.
         return;
       }
       setIsPaying(false);
     }
 
-    if (isAuthenticated && booking.date && booking.time) {
-      try {
-        const d = booking.date;
-        const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        const servicePrice = booking.service?.price ?? 0;
-
-        // Pour les services "counter" (enfants multiples), on crée N réservations
-        // séparées avec créneaux consécutifs pour éviter les double-bookings.
-        const isCounter = !!booking.service?.counter;
-        const count = isCounter ? Math.max(1, booking.childCount) : 1;
-        const totalPrice = servicePrice * count;
-        const amountPaid = amountChoice === 'full' ? totalPrice : ACOMPTE_FIXE;
-
-        // Créneaux consécutifs de la grille (mêmes que ceux vérifiés par
-        // Step3Date.slotAvailable) : le backend ne détecte un conflit que sur
-        // un date+heure identique, donc il faut bloquer les vrais créneaux.
-        const slotTimes = consecutiveSlots(booking.time!, count);
-
-        // Crée une réservation par enfant (ou une seule si service normal).
-        // Le paiement est associé à la 1ère réservation uniquement.
-        const createdReservations = [];
-        for (let i = 0; i < count; i++) {
-          const noteSuffix = isCounter && count > 1 ? ` (Enfant ${i + 1}/${count})` : '';
-          const created = await reservationsApi.create({
-            service: serviceIdMap[booking.service?.id ?? ''] ?? undefined as any,
-            barber: (booking.barber?.name ?? 'Willo') as BarberName,
-            date: dateStr,
-            time: slotTimes[i],
-            notes: `Barbier: ${booking.barber?.name || 'Willo'}${noteSuffix}`,
-            payment_intent_id: i === 0 ? paymentIntentId : undefined,
-            // Indicatif : le backend enregistre ce que Stripe confirme.
-            payment_status: i === 0 && paymentIntentId ? 'paid_online' : undefined,
-            amount_paid: i === 0 ? amountPaid : 0,
-            child_count: i === 0 ? count : 1,
-            parent_reservation: i === 0 ? undefined : createdReservations[0].id,
-          });
-          createdReservations.push(created);
-        }
-        setCreatedReservationId(createdReservations[0].id);
-        console.log('[BOOKING]', count, 'réservation(s) créée(s), 1ère id:', createdReservations[0].id);
-        // Recharge le user pour que les nouveaux points fidélité
-        // apparaissent immédiatement sur l'onglet "Mon espace"
-        refreshUser().catch(() => {});
-      } catch (e: any) {
-        console.error('[RESERVATION] Erreur création après paiement Stripe:', e?.response?.status ?? e?.message);
-
-        if (e?.response?.status === 409) {
-          const message = e.response?.data?.error
-            || 'Ce créneau vient d\'être pris par quelqu\'un d\'autre. Veuillez choisir un autre horaire.';
-          if (Platform.OS === 'web') {
-            window.alert(message);
-          } else {
-            Alert.alert('Créneau indisponible', message);
-          }
-          setBooking(prev => ({ ...prev, time: null }));
-          setStep(3);
-          step3Ref.current?.refresh();
-          return;
-        }
-
-        // Après un paiement, garder le message ci-dessous : il y a un débit à régler.
-        if (e?.response?.data?.code === 'user_banned' && !paymentIntentId) {
-          if (Platform.OS === 'web') window.alert(t('book.userBanned'));
-          else Alert.alert(t('common.error'), t('book.userBanned'));
-          return;
-        }
-
-        Alert.alert(
-          'Erreur de réservation',
-          'Paiement reçu mais erreur lors de la réservation. Contactez WilloBarber.'
-        );
-        return;
-      }
-    }
+    setCreatedReservationId(createdReservations[0].id);
+    refreshUser().catch(() => {});
     hasSeenConfirmation.current = false;
     setConfirmed(true);
   };

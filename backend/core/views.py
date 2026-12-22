@@ -773,6 +773,13 @@ class ReservationViewSet(viewsets.ModelViewSet):
         reservation = serializer.save(user=user, **payment)
         print(f"[RESERVATION] sauvegardée: id={reservation.id}")
 
+        # Pré-réservation en attente de paiement (book.tsx, Willo chatbot) :
+        # facture, points et email sont gérés par le webhook Stripe quand le
+        # PaymentIntent est réglé (cf. confirm_reservation_payment + le
+        # handler payment_intent.succeeded dans StripeWebhookView).
+        if reservation.status == 'pending_payment':
+            return
+
         # Paiement Stripe confirmé côté app avant la création (cf. book.tsx) :
         # seule la 1re réservation d'un groupe enfants porte le payment_intent_id.
         if reservation.payment_intent_id:

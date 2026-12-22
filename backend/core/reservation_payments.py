@@ -44,8 +44,18 @@ def confirm_reservation_payment(intent):
             reservation.status = 'pending'
             reservation.save()  # notifie le barbier (signals.py)
             # Points fidélité : attribués au paiement, pas à la pré-réservation.
+            points = reservation_points(reservation)
+            # Un groupe d'enfants (book.tsx counter) = 1 PaymentIntent, N
+            # réservations liées par parent_reservation. Le paiement confirme
+            # tout le groupe et cumule les points de chaque coupe.
+            for child in Reservation.objects.select_for_update().filter(
+                parent_reservation_id=reservation.id, status='pending_payment',
+            ):
+                child.status = 'pending'
+                child.save()
+                points += reservation_points(child)
             User.objects.filter(pk=reservation.user_id).update(
-                loyalty_points=F('loyalty_points') + reservation_points(reservation),
+                loyalty_points=F('loyalty_points') + points,
             )
             logger.info("[PAYMENT] RDV %s confirmé (%s)", reservation.id, intent.id)
             return reservation

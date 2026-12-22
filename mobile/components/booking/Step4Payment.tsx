@@ -15,7 +15,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { StripeCardField } from './StripeCardField';
 import type { CardInputDetails, StripeCardFieldHandle } from './StripeCardField.types';
 import type { TranslationKey } from '@/i18n/translations';
-import { paymentMethodsApi } from '@/services/api';
+import { paymentMethodsApi, paymentsApi } from '@/services/api';
 import type { SavedPaymentMethod } from '@/types';
 import {
   ACOMPTE_FIXE,
@@ -241,7 +241,10 @@ function Radio({ on }: { on: boolean }) {
 }
 
 export interface Step4PaymentHandle {
-  pay: () => Promise<string>;
+  // Mode "pré-réservation" : le PaymentIntent est créé par le backend depuis
+  // reservation_id (montant calculé côté serveur, pas de montant envoyé par
+  // le client — cf. dette technique #5).
+  payForReservation: (reservationId: number) => Promise<string>;
 }
 
 export const Step4Payment = forwardRef<Step4PaymentHandle, Props>(function Step4Payment({
@@ -296,14 +299,18 @@ export const Step4Payment = forwardRef<Step4PaymentHandle, Props>(function Step4
     onCardFormChange({ ...cardForm, [key]: v });
 
   useImperativeHandle(ref, () => ({
-    pay: async () => {
-      if (selectedCardId && cardFieldRef.current) {
-        return cardFieldRef.current.pay(payNow, cardForm, selectedCardId);
-      }
-      if (!cardDetails?.complete || !cardFieldRef.current) {
+    payForReservation: async (reservationId: number) => {
+      if (!cardFieldRef.current) throw new Error(t('step4.cardIncomplete'));
+      if (!selectedCardId && !cardDetails?.complete) {
         throw new Error(t('step4.cardIncomplete'));
       }
-      return cardFieldRef.current.pay(payNow, cardForm);
+      const type = isFull ? 'full' : 'deposit';
+      const intent = await paymentsApi.createReservationPayment(reservationId, type, selectedCardId ?? undefined);
+      if (intent.status === 'succeeded' && intent.paymentIntentId) return intent.paymentIntentId;
+      return cardFieldRef.current.confirm(intent.clientSecret, {
+        cardForm,
+        savedPaymentMethodId: selectedCardId ?? undefined,
+      });
     },
   }));
 

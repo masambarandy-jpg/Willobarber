@@ -164,6 +164,9 @@ export interface CreateReservationPayload {
   date: string;
   time: string;
   notes?: string;
+  // Pré-réservation : le mobile crée la RDV en 'pending_payment' avant de
+  // déclencher le PaymentIntent (cf. book.tsx). Le webhook la bascule ensuite.
+  status?: 'pending_payment';
   payment_intent_id?: string;
   payment_status?: PaymentStatus;
   amount_paid?: number;
