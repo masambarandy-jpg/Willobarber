@@ -10,6 +10,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -18,6 +19,7 @@ import {
   View,
 } from 'react-native';
 import CoiffeurScreen from '@/components/coiffeur/CoiffeurScreen';
+import ClientNotificationFiche, { type ClientFichePayload } from '@/components/coiffeur/ClientNotificationFiche';
 import { CC, SERIF } from '@/components/coiffeur/theme';
 import { useSSE } from '@/hooks/useSSE';
 import { API_BASE_URL } from '@/constants';
@@ -72,6 +74,10 @@ export default function ClientsDuJourScreen() {
   const [error, setError] = useState<string | null>(null);
   const [acting, setActing] = useState<Record<number, boolean>>({});
   const [token, setToken] = useState<string | null>(null);
+  // Fiche riche mise en cache quand un event QR check-in arrive, pour le
+  // modal « détail client » ouvert au tap sur une carte.
+  const [fiches, setFiches] = useState<Record<number, ClientFichePayload>>({});
+  const [openFiche, setOpenFiche] = useState<ClientFichePayload | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -117,20 +123,25 @@ export default function ClientsDuJourScreen() {
     url: sseUrl,
     events: SSE_EVENTS,
     onEvent: (event, data) => {
-      // La plupart des events portent déjà le payload de la résa (reservation_payload
-      // du signal + enrichissement côté checkin.py / dashboard_today.py). Pour les
-      // events qu'on ne peut pas mapper simplement (walkin_scanned n'a pas de
-      // réservation), on retombe sur un reload complet.
-      if (event === 'new_reservation' || event === 'reservation_cancelled' || event === 'walkin_scanned') {
+      // `client_checked_in` / `walkin_scanned` portent la fiche riche
+      // (`ClientFichePayload`), pas directement une card dashboard : on la
+      // cache pour la montrer en modal et on reload la liste en même temps.
+      if (event === 'client_checked_in' || event === 'walkin_scanned') {
+        const fiche = data as ClientFichePayload;
+        if (fiche?.reservation?.id != null) {
+          setFiches((prev) => ({ ...prev, [fiche.reservation!.id]: fiche }));
+        }
         load();
         return;
       }
-      const payload = data as Partial<ClientsDuJourItem> & { reservation?: Partial<ClientsDuJourItem> };
-      const card =
-        'reservation_id' in payload && payload.reservation_id != null
-          ? (payload as ClientsDuJourItem)
-          : (payload.reservation as ClientsDuJourItem | undefined);
-      if (card) applyUpdate(card);
+      if (event === 'new_reservation' || event === 'reservation_cancelled') {
+        load();
+        return;
+      }
+      // reservation_started / reservation_completed → la card dashboard est
+      // dans le payload.
+      const card = data as ClientsDuJourItem;
+      if (card?.reservation_id != null) applyUpdate(card);
       else load();
     },
     onOpen: (reconnect) => { if (reconnect) load(); },
@@ -181,6 +192,11 @@ export default function ClientsDuJourScreen() {
                 key={r.reservation_id}
                 item={r}
                 busy={!!acting[r.reservation_id]}
+                hasFiche={!!fiches[r.reservation_id]}
+                onOpenFiche={() => {
+                  const fiche = fiches[r.reservation_id];
+                  if (fiche) setOpenFiche(fiche);
+                }}
                 onStart={() => handleStart(r.reservation_id)}
                 onComplete={() => handleComplete(r.reservation_id)}
               />
@@ -188,6 +204,22 @@ export default function ClientsDuJourScreen() {
           )}
         </ScrollView>
       )}
+
+      <Modal
+        visible={openFiche !== null}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setOpenFiche(null)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setOpenFiche(null)}>
+          <Pressable style={styles.modalSheet} onPress={(e) => e.stopPropagation()}>
+            {openFiche ? <ClientNotificationFiche payload={openFiche} /> : null}
+            <Pressable style={styles.modalClose} onPress={() => setOpenFiche(null)}>
+              <Text style={styles.modalCloseText}>Fermer</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </CoiffeurScreen>
   );
 }
@@ -195,11 +227,15 @@ export default function ClientsDuJourScreen() {
 function ReservationCard({
   item,
   busy,
+  hasFiche,
+  onOpenFiche,
   onStart,
   onComplete,
 }: {
   item: ClientsDuJourItem;
   busy: boolean;
+  hasFiche: boolean;
+  onOpenFiche: () => void;
   onStart: () => void;
   onComplete: () => void;
 }) {
@@ -207,7 +243,11 @@ function ReservationCard({
   const canStart = item.lifecycle_status === 'en_salle';
   const canComplete = item.lifecycle_status === 'en_service';
   return (
-    <View style={[styles.card, { borderLeftColor: palette.border }]}>
+    <Pressable
+      style={[styles.card, { borderLeftColor: palette.border }]}
+      onPress={hasFiche ? onOpenFiche : undefined}
+      android_ripple={hasFiche ? { color: CC.border } : undefined}
+    >
       <View style={styles.cardHeader}>
         <Text style={styles.time}>{item.time}</Text>
         <View style={[styles.statusBadge, { backgroundColor: palette.bg, borderColor: palette.border }]}>
@@ -217,6 +257,7 @@ function ReservationCard({
       <Text style={styles.client}>{item.client_name}</Text>
       <Text style={styles.service}>{item.service_name} · {item.barber}</Text>
       {item.client_phone ? <Text style={styles.phone}>{item.client_phone}</Text> : null}
+      {hasFiche ? <Text style={styles.ficheHint}>Tap pour voir la fiche client</Text> : null}
 
       {(canStart || canComplete) && (
         <View style={styles.actions}>
@@ -240,7 +281,7 @@ function ReservationCard({
           )}
         </View>
       )}
-    </View>
+    </Pressable>
   );
 }
 
@@ -295,4 +336,16 @@ const styles = StyleSheet.create({
   actionComplete: { backgroundColor: CC.successBg },
   actionCompleteText: { color: CC.successText, fontWeight: '600' },
   actionDisabled: { opacity: 0.5 },
+  ficheHint: { color: CC.goldDark, fontSize: 11, marginTop: 6, fontStyle: 'italic' },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  modalSheet: {
+    backgroundColor: CC.cream,
+    padding: 16,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    gap: 12,
+    maxHeight: '85%',
+  },
+  modalClose: { alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 20 },
+  modalCloseText: { color: CC.goldDark, fontWeight: '600' },
 });
