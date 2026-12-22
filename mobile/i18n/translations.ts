@@ -801,6 +801,20 @@ const fr = {
   'willo.vision.recos.choose': "Choisir {name}",
   'willo.vision.recos.chooseShort': "Choisir cette coupe",
   'willo.vision.recos.chatPrompt': "Je voudrais {name}, pouvez-vous me proposer un créneau ?",
+  'willo.voice.recordLabel': "Enregistrer un message vocal",
+  'willo.voice.recording': "Enregistrement…",
+  'willo.voice.stop': "Arrêter",
+  'willo.voice.previewPlay': "Écouter",
+  'willo.voice.previewStop': "Pause",
+  'willo.voice.previewDelete': "Supprimer",
+  'willo.voice.previewSend': "Envoyer",
+  'willo.voice.transcribing': "Transcription…",
+  'willo.voice.transcribeError': "Message vocal illisible, réessayez.",
+  'willo.voice.permission.title': "Micro requis",
+  'willo.voice.permission.message': "Autorisez l'accès au micro depuis les réglages de votre téléphone pour envoyer un message vocal.",
+  'willo.voice.tooShort': "Appuyez un peu plus longtemps pour enregistrer.",
+  'willo.voice.speaking': "Willo parle…",
+  'willo.voice.speakingStop': "Couper la voix",
 } as const;
 
 export type TranslationKey = keyof typeof fr;
@@ -1596,6 +1610,20 @@ const nl: Record<TranslationKey, string> = {
   'willo.vision.recos.choose': "{name} kiezen",
   'willo.vision.recos.chooseShort': "Deze stijl kiezen",
   'willo.vision.recos.chatPrompt': "Ik zou graag {name} willen, heeft u een vrij tijdslot?",
+  'willo.voice.recordLabel': "Een spraakbericht opnemen",
+  'willo.voice.recording': "Bezig met opnemen…",
+  'willo.voice.stop': "Stoppen",
+  'willo.voice.previewPlay': "Beluisteren",
+  'willo.voice.previewStop': "Pauzeren",
+  'willo.voice.previewDelete': "Verwijderen",
+  'willo.voice.previewSend': "Verzenden",
+  'willo.voice.transcribing': "Transcriberen…",
+  'willo.voice.transcribeError': "Spraakbericht niet verstaanbaar, probeer opnieuw.",
+  'willo.voice.permission.title': "Microfoon vereist",
+  'willo.voice.permission.message': "Sta toegang tot de microfoon toe via de instellingen van uw telefoon om een spraakbericht te verzenden.",
+  'willo.voice.tooShort': "Houd iets langer ingedrukt om op te nemen.",
+  'willo.voice.speaking': "Willo spreekt…",
+  'willo.voice.speakingStop': "Stem stoppen",
 };
 
 const en: Record<TranslationKey, string> = {
@@ -2389,6 +2417,20 @@ const en: Record<TranslationKey, string> = {
   'willo.vision.recos.choose': "Choose {name}",
   'willo.vision.recos.chooseShort': "Choose this cut",
   'willo.vision.recos.chatPrompt': "I'd like {name}, could you suggest a time slot?",
+  'willo.voice.recordLabel': "Record a voice message",
+  'willo.voice.recording': "Recording…",
+  'willo.voice.stop': "Stop",
+  'willo.voice.previewPlay': "Play",
+  'willo.voice.previewStop': "Pause",
+  'willo.voice.previewDelete': "Delete",
+  'willo.voice.previewSend': "Send",
+  'willo.voice.transcribing': "Transcribing…",
+  'willo.voice.transcribeError': "Voice message unclear, please try again.",
+  'willo.voice.permission.title': "Microphone needed",
+  'willo.voice.permission.message': "Allow microphone access in your phone's settings to send a voice message.",
+  'willo.voice.tooShort': "Hold a bit longer to record.",
+  'willo.voice.speaking': "Willo is speaking…",
+  'willo.voice.speakingStop': "Stop voice",
 };
 
 export const translations: Record<Language, Record<TranslationKey, string>> = { fr, nl, en };

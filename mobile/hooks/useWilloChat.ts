@@ -11,6 +11,7 @@ import {
   type WilloError,
   type WilloErrorKind,
   type WilloRole,
+  type WilloTtsProvider,
 } from '@/services/willo';
 
 export const WILLO_LAST_CONVERSATION_KEY = 'willo-last-conversation-id';
@@ -32,6 +33,11 @@ export interface WilloChatMessage {
   /** Messages du client : `pending` pendant l'envoi, `failed` → bouton Réessayer. */
   status: WilloMessageStatus;
   actions: WilloAction[];
+  /**
+   * Message client envoyé via le micro : la réponse de l'assistant est lue à
+   * voix haute (TTS). Non persisté serveur : local à la session courante.
+   */
+  wasVoice?: boolean;
 }
 
 const TOAST_KEY_BY_KIND: Partial<Record<WilloErrorKind, TranslationKey>> = {
@@ -105,6 +111,12 @@ export function useWilloChat() {
   const [remainingHour, setRemainingHour] = useState(WILLO_HOURLY_LIMIT);
   const [rateLimitedUntil, setRateLimitedUntil] = useState<number | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
+  const [ttsProvider, setTtsProvider] = useState<WilloTtsProvider>('native');
+  // Id du dernier message assistant dont le tour client a été envoyé en vocal :
+  // l'écran lit à voix haute ce message-là quand il arrive, puis le flag est
+  // consommé (pas de relecture automatique au montage ou au recharger d'une
+  // conversation).
+  const [pendingSpeakMessageId, setPendingSpeakMessageId] = useState<string | null>(null);
 
   // Valeurs lues par les callbacks asynchrones (toujours la dernière)
   const conversationIdRef = useRef<number | null>(null);
@@ -182,7 +194,7 @@ export function useWilloChat() {
   );
 
   const deliver = useCallback(
-    async (messageId: string, text: string) => {
+    async (messageId: string, text: string, wasVoice = false) => {
       inFlightRef.current = true;
       setIsTyping(true);
       setError(null);
@@ -190,10 +202,12 @@ export function useWilloChat() {
         setRemainingHour(await recordSend());
         const response = await willoApi.chat(text, conversationIdRef.current);
         await persistConversationId(response.conversation_id);
+        if (response.tts_provider) setTtsProvider(response.tts_provider);
+        const assistantId = nextLocalId();
         updateMessages((prev) => [
           ...prev.map((m) => (m.id === messageId ? { ...m, status: 'sent' as const } : m)),
           {
-            id: nextLocalId(),
+            id: assistantId,
             role: 'assistant',
             content: response.reply,
             createdAt: new Date().toISOString(),
@@ -201,6 +215,7 @@ export function useWilloChat() {
             actions: response.actions,
           },
         ]);
+        if (wasVoice) setPendingSpeakMessageId(assistantId);
       } catch (e) {
         await handleSendError(toWilloError(e), messageId);
       } finally {
@@ -215,7 +230,7 @@ export function useWilloChat() {
 
   /** Envoie un message ; `false` si rien n'est parti (vide, envoi en cours, limite). */
   const send = useCallback(
-    async (text: string): Promise<boolean> => {
+    async (text: string, options: { wasVoice?: boolean } = {}): Promise<boolean> => {
       const content = text.trim();
       if (!content || inFlightRef.current || isRateLimited) return false;
       const message: WilloChatMessage = {
@@ -225,13 +240,55 @@ export function useWilloChat() {
         createdAt: new Date().toISOString(),
         status: 'pending',
         actions: [],
+        wasVoice: options.wasVoice,
       };
       updateMessages((prev) => [...prev, message]); // optimiste
-      await deliver(message.id, content);
+      await deliver(message.id, content, options.wasVoice);
       return true;
     },
     [deliver, isRateLimited, updateMessages],
   );
+
+  /**
+   * Envoie un message vocal (étape 5/5) : upload audio → Whisper → envoi du
+   * texte transcrit via `send()` avec `wasVoice:true` pour déclencher la
+   * lecture TTS de la réponse. Renvoie `false` si rien n'est parti.
+   */
+  const sendVoice = useCallback(
+    async (uri: string, mimeType: string, filename: string): Promise<boolean> => {
+      if (inFlightRef.current || isRateLimited) return false;
+      inFlightRef.current = true;
+      setIsTyping(true);
+      setError(null);
+      let text = '';
+      try {
+        const response = await willoApi.transcribeVoice(uri, mimeType, filename);
+        text = response.text.trim();
+      } catch (e) {
+        const err = toWilloError(e);
+        setError(err);
+        if (err.kind === 'rate_limited') {
+          setRemainingHour(0);
+          await blockUntil();
+        }
+        showErrorToast(err.kind);
+        inFlightRef.current = false;
+        setIsTyping(false);
+        return false;
+      }
+      inFlightRef.current = false;
+      setIsTyping(false);
+      if (!text) {
+        setToast({ message: t('willo.voice.transcribeError'), color: '#C0392B' });
+        return false;
+      }
+      return send(text, { wasVoice: true });
+    },
+    [blockUntil, isRateLimited, send, showErrorToast, t],
+  );
+
+  /** L'écran a lancé la lecture : on consomme le drapeau pour ne pas relire. */
+  const consumePendingSpeak = useCallback(() => setPendingSpeakMessageId(null), []);
 
   /**
    * Envoie une photo pour analyse morphologique (étape 4/5). Pas de message
@@ -391,6 +448,10 @@ export function useWilloChat() {
     hideToast,
     send,
     sendPhoto,
+    sendVoice,
+    ttsProvider,
+    pendingSpeakMessageId,
+    consumePendingSpeak,
     retry,
     loadConversation,
     resetConversation,

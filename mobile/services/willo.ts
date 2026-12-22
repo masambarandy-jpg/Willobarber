@@ -43,10 +43,22 @@ export interface WilloPhotoAnalysisResponse {
   };
 }
 
+export type WilloTtsProvider = 'native' | 'openai';
+
 export interface WilloChatResponse {
   conversation_id: number;
   reply: string;
   actions: WilloAction[];
+  /**
+   * Moteur TTS préconisé par le serveur (settings.WILLO_TTS_PROVIDER). 'native'
+   * en V1 = expo-speech. Permet de basculer sans redéploiement mobile. Absent
+   * d'une réponse d'un backend plus ancien → fallback 'native' côté hook.
+   */
+  tts_provider?: WilloTtsProvider;
+}
+
+export interface WilloVoiceTranscribeResponse {
+  text: string;
 }
 
 export interface WilloConversationSummary {
@@ -258,5 +270,20 @@ export const willoApi = {
           ? { ...data.message, actions: parseActions(data.message.actions) }
           : undefined,
       };
+    }),
+
+  /**
+   * Transcription d'un message vocal (étape 5/5). Whisper côté serveur ; le
+   * texte renvoyé est envoyé ensuite via `chat()` comme n'importe quel message.
+   */
+  transcribeVoice: (uri: string, mimeType: string, filename: string) =>
+    call(async () => {
+      const form = new FormData();
+      form.append('audio', { uri, name: filename, type: mimeType } as unknown as Blob);
+      const { data } = await http.post<WilloVoiceTranscribeResponse>('/willo/voice-transcribe/', form, {
+        timeout: WILLO_CHAT_TIMEOUT_MS,
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      return data;
     }),
 };

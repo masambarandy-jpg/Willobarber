@@ -61,6 +61,12 @@
           "cameraPermission": "WilloBarber utilise l'appareil photo pour analyser votre morphologie et vous proposer des coupes adaptées.",
           "photosPermission": "WilloBarber a besoin d'accéder à vos photos pour analyser votre morphologie et vous proposer des coupes adaptées."
         }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "WilloBarber utilise le micro pour envoyer vos messages vocaux au chat Willo."
+        }
       ]
     ],
     "experiments": {

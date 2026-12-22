@@ -38,12 +38,14 @@ async function mountHook() {
 
 let chatSpy: SpiedFunction<typeof willoApi.chat>;
 let getConversationSpy: SpiedFunction<typeof willoApi.getConversation>;
+let transcribeSpy: SpiedFunction<typeof willoApi.transcribeVoice>;
 
 beforeEach(async () => {
   await AsyncStorage.clear();
   mockShowLoginModal.mockReset();
   chatSpy = jest.spyOn(willoApi, 'chat');
   getConversationSpy = jest.spyOn(willoApi, 'getConversation');
+  transcribeSpy = jest.spyOn(willoApi, 'transcribeVoice');
 });
 
 afterEach(() => {
@@ -181,6 +183,72 @@ describe('loadConversation', () => {
     expect(result.current.conversationId).toBeNull();
     expect(result.current.messages).toEqual([]);
     expect(await AsyncStorage.getItem(WILLO_LAST_CONVERSATION_KEY)).toBeNull();
+  });
+});
+
+describe('sendVoice', () => {
+  test('test_sendVoice_transcribes_and_queues_tts_for_response', async () => {
+    transcribeSpy.mockResolvedValueOnce({ text: 'Une place demain ?' });
+    chatSpy.mockResolvedValueOnce(reply({ reply: 'Oui, à 10h.', tts_provider: 'native' }));
+    const { result } = await mountHook();
+
+    await act(async () => {
+      await result.current.sendVoice('file:///v.m4a', 'audio/m4a', 'v.m4a');
+    });
+
+    expect(transcribeSpy).toHaveBeenCalledWith('file:///v.m4a', 'audio/m4a', 'v.m4a');
+    expect(chatSpy).toHaveBeenCalledWith('Une place demain ?', null);
+    // Le message client est marqué wasVoice : c'est ce drapeau qui, côté
+    // écran, déclenche la lecture TTS de la réponse qui suit.
+    const userMessage = result.current.messages.find((m) => m.role === 'user');
+    expect(userMessage?.wasVoice).toBe(true);
+    const assistantMessage = result.current.messages.find((m) => m.role === 'assistant');
+    expect(result.current.pendingSpeakMessageId).toBe(assistantMessage?.id);
+    expect(result.current.ttsProvider).toBe('native');
+  });
+
+  test('test_sendVoice_shows_toast_when_transcription_empty', async () => {
+    transcribeSpy.mockResolvedValueOnce({ text: '   ' });
+    const { result } = await mountHook();
+
+    let sent: boolean | undefined;
+    await act(async () => {
+      sent = await result.current.sendVoice('file:///v.m4a', 'audio/m4a', 'v.m4a');
+    });
+
+    expect(sent).toBe(false);
+    expect(chatSpy).not.toHaveBeenCalled();
+    expect(result.current.toast?.message).toBe('willo.voice.transcribeError');
+  });
+
+  test('test_sendVoice_reports_rate_limit_error', async () => {
+    transcribeSpy.mockRejectedValueOnce(new WilloError('rate_limited'));
+    const { result } = await mountHook();
+
+    let sent: boolean | undefined;
+    await act(async () => {
+      sent = await result.current.sendVoice('file:///v.m4a', 'audio/m4a', 'v.m4a');
+    });
+
+    expect(sent).toBe(false);
+    expect(chatSpy).not.toHaveBeenCalled();
+    expect(result.current.isRateLimited).toBe(true);
+  });
+
+  test('test_consumePendingSpeak_clears_the_id', async () => {
+    transcribeSpy.mockResolvedValueOnce({ text: 'ok' });
+    chatSpy.mockResolvedValueOnce(reply({ reply: 'noted', tts_provider: 'native' }));
+    const { result } = await mountHook();
+
+    await act(async () => {
+      await result.current.sendVoice('file:///v.m4a', 'audio/m4a', 'v.m4a');
+    });
+    expect(result.current.pendingSpeakMessageId).not.toBeNull();
+
+    await act(async () => {
+      result.current.consumePendingSpeak();
+    });
+    expect(result.current.pendingSpeakMessageId).toBeNull();
   });
 });
 

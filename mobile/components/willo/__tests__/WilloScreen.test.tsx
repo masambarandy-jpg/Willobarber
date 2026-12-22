@@ -79,7 +79,10 @@ test('test_chat_screen_mounts_with_welcome_message', async () => {
 
   await waitFor(() => expect(screen.getByText('Bonjour Thomas. Que puis-je faire pour vous ?')).toBeTruthy());
   expect(screen.getByTestId('willo-input')).toBeTruthy();
-  expect(screen.getByTestId('willo-send')).toBeTruthy();
+  // Input vide → pattern WhatsApp : micro à la place du bouton envoi, qui
+  // n'apparaît qu'une fois que l'utilisateur a tapé quelque chose.
+  expect(screen.queryByTestId('willo-send')).toBeNull();
+  expect(screen.getByTestId('willo-voice-record')).toBeTruthy();
   expect(willoApi.chat).not.toHaveBeenCalled();
 });
 
