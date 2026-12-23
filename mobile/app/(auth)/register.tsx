@@ -16,6 +16,8 @@ import { useAuthModal } from '@/contexts/AuthModalContext';
 import { authApi } from '@/services/api';
 import { Fonts } from '@/constants';
 import { LegalModal, LegalModalType } from '@/components/LegalModal';
+import { AvatarPicker, AvatarPickerAsset } from '@/components/AvatarPicker';
+import { pendingAvatarStore } from '@/services/pendingAvatar';
 import { goBackOr } from '@/services/navigation';
 
 const { height: SCREEN_H } = Dimensions.get('window');
@@ -88,6 +90,11 @@ export default function RegisterScreen() {
   const [legalModal, setLegalModal] = useState<LegalModalType>(null);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
+  // Photo optionnelle : le register renvoie 201 sans JWT (email à vérifier),
+  // donc on ne peut pas uploader tout de suite. On met l'asset en file via
+  // `pendingAvatarStore` ; l'upload se déclenche automatiquement au premier
+  // login réussi avec cet email (cf. AuthModalContext.handleLogin).
+  const [avatarAsset, setAvatarAsset] = useState<AvatarPickerAsset | null>(null);
 
   const validate = (): boolean => {
     const e: FormErrors = {};
@@ -120,6 +127,17 @@ export default function RegisterScreen() {
         // l'UserConsent est posé à la réponse 201 (cf. RegisterView).
         consent_accepted: acceptedTerms,
       });
+      if (avatarAsset) {
+        // Pas de JWT à ce stade : on file l'upload au prochain login, après
+        // vérification de l'email. Un échec AsyncStorage n'empêche pas le
+        // register : pire cas, l'utilisateur ajoutera sa photo depuis le
+        // profil.
+        try {
+          await pendingAvatarStore.set({ email: pending.email, ...avatarAsset });
+        } catch {
+          // ignore
+        }
+      }
       showVerifyEmail(pending.email);
     } catch (err: unknown) {
       const data = (err as { response?: { data?: Record<string, string[]> } })?.response?.data;
@@ -177,6 +195,15 @@ export default function RegisterScreen() {
               <Text style={styles.errorText}>{errors.general}</Text>
             </View>
           )}
+
+          <View style={styles.avatarRow}>
+            <AvatarPicker
+              size={88}
+              onAssetSelected={setAvatarAsset}
+              helperText="Ajouter une photo (facultatif)"
+              fallbackInitial={(firstName.trim()[0] || '+').toUpperCase()}
+            />
+          </View>
 
           <View style={styles.row2}>
             <View style={{ flex: 1 }}>
@@ -273,6 +300,8 @@ const styles = StyleSheet.create({
 
   errorBox: { backgroundColor: '#FDECEA', borderRadius: 10, borderWidth: 1, borderColor: '#C0392B', padding: 12, marginBottom: 16 },
   errorText: { fontSize: 13, color: '#C0392B' },
+
+  avatarRow: { alignItems: 'center', marginBottom: 20 },
 
   row2: { flexDirection: 'row', gap: 12 },
   fieldLabel: { fontSize: 13, fontWeight: '600', color: '#1a1a1a', marginBottom: 7 },

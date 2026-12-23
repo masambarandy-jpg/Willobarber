@@ -2404,12 +2404,30 @@ def upload_client_media(request):
     return Response(ClientMediaSerializer(media).data, status=status.HTTP_201_CREATED)
 
 
+PROFILE_PICTURE_MAX_BYTES = 5 * 1024 * 1024
+PROFILE_PICTURE_ALLOWED_MIME = {'image/jpeg', 'image/jpg', 'image/png'}
+
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def upload_profile_picture(request):
-    uploaded_file = request.FILES.get('file')
+    # Accepte `image` (nommage du mini-chantier #7bis) comme `file` (historique).
+    uploaded_file = request.FILES.get('image') or request.FILES.get('file')
     if not uploaded_file:
         return Response({'error': 'Fichier requis.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    if uploaded_file.size > PROFILE_PICTURE_MAX_BYTES:
+        return Response(
+            {'error': 'image_too_large', 'detail': 'Taille maximale : 5 Mo.'},
+            status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+        )
+
+    content_type = (uploaded_file.content_type or '').lower()
+    if content_type not in PROFILE_PICTURE_ALLOWED_MIME:
+        return Response(
+            {'error': 'unsupported_media_type', 'detail': 'Formats acceptés : JPEG, PNG.'},
+            status=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+        )
 
     try:
         result = cloudinary.uploader.upload(
@@ -2422,8 +2440,19 @@ def upload_profile_picture(request):
         logger.error(f"[CLOUDINARY UPLOAD ERROR] {e}")
         return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-    request.user.profile_picture = result.get('secure_url')
-    request.user.save(update_fields=['profile_picture'])
+    # Comptes historiques (pré-migration 0054) ou 1er upload : pas d'ancien
+    # public_id → on skip le destroy() plutôt que planter sur KeyError.
+    old_public_id = request.user.profile_picture_cloudinary_id
+    if old_public_id:
+        try:
+            cloudinary.uploader.destroy(old_public_id, resource_type='image', invalidate=True)
+        except Exception as e:
+            # Ne bloque pas l'utilisateur : la nouvelle photo est déjà stockée.
+            logger.warning(f"[CLOUDINARY DESTROY WARN] public_id={old_public_id} err={e}")
+
+    request.user.profile_picture = result.get('secure_url') or ''
+    request.user.profile_picture_cloudinary_id = result.get('public_id') or ''
+    request.user.save(update_fields=['profile_picture', 'profile_picture_cloudinary_id'])
 
     return Response(UserSerializer(request.user).data)
 

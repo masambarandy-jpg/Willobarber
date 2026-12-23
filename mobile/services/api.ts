@@ -234,6 +234,19 @@ export const authApi = {
         {},
       )
       .then((r) => r.data),
+
+  // Upload d'une photo de profil : le serveur borne à 5 Mo (413) et accepte
+  // JPEG/PNG uniquement (415). L'ancien asset Cloudinary est supprimé par le
+  // backend au remplacement. Mobile : on envoie en multipart le fichier déjà
+  // croppé/compressé par `AvatarPicker`.
+  uploadProfilePicture: async (asset: { uri: string; name: string; type: string }) => {
+    const form = new FormData();
+    form.append('image', asset as unknown as Blob);
+    const response = await http.post<User>('/auth/me/photo/', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return response.data;
+  },
 };
 
 // ─── Legal API ───────────────────────────────────────────────────────────────

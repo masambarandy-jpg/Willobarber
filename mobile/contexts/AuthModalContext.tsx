@@ -29,6 +29,7 @@ import * as WebBrowser from 'expo-web-browser';
 import * as AuthSession from 'expo-auth-session';
 import * as Google from 'expo-auth-session/providers/google';
 import { authApi, TokenStorage } from '@/services/api';
+import { pendingAvatarStore } from '@/services/pendingAvatar';
 import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { API_BASE_URL, Fonts } from '@/constants';
@@ -291,6 +292,14 @@ export function AuthModalProvider({ children }: { children: React.ReactNode }) {
       const { access, refresh } = await authApi.login({ username: value, password });
       await TokenStorage.save(access, refresh);
       await refreshUser();
+      // Photo choisie au register : upload maintenant qu'on a un JWT. Si ça
+      // passe, on re-refreshe pour que l'UI affiche l'avatar tout de suite.
+      try {
+        const uploaded = await pendingAvatarStore.consumeIfMatches(value);
+        if (uploaded) await refreshUser();
+      } catch {
+        // Non bloquant : l'utilisateur peut toujours ajouter sa photo depuis le profil.
+      }
       handleSuccess();
     } catch (error: any) {
       const data = error?.response?.data;

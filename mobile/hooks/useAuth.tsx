@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { authApi, onSessionExpired, TokenStorage } from '@/services/api';
+import { pendingAvatarStore } from '@/services/pendingAvatar';
 import type { LoginPayload, User } from '@/types';
 
 interface AuthState {
@@ -56,6 +57,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const { access, refresh, user } = await authApi.login(payload);
     await TokenStorage.save(access, refresh);
     setState({ user, isAuthenticated: true, isLoading: false });
+    // Décharge la file d'upload « photo choisie au register » si l'email
+    // correspond. Non bloquant : le user reste connecté même si l'upload rate.
+    try {
+      const uploaded = await pendingAvatarStore.consumeIfMatches(user.email);
+      if (uploaded) {
+        const fresh = await authApi.me();
+        setState({ user: fresh, isAuthenticated: true, isLoading: false });
+      }
+    } catch {
+      // ignore
+    }
   }, []);
 
   const logout = useCallback(async () => {
