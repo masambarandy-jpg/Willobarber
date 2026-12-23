@@ -26,6 +26,10 @@ openai>=1.40.0,<2.0
 cloudinary==1.48.0
 twilio==9.10.9
 qrcode[pil]==8.3.1
+# Monitoring des erreurs backend. Init conditionnelle sur SENTRY_BACKEND_DSN
+# (cf. config/settings.py) : sans la variable, la lib est présente mais aucun
+# event ne part — pratique pour le dev local qui ne pollue pas le dashboard.
+sentry-sdk[django]==2.20.0
 pytest==9.2.0
 pytest-django==4.14.0
 freezegun==1.5.1

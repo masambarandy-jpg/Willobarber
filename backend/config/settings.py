@@ -69,6 +69,9 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    # Attache user.id au scope Sentry (no-op si SENTRY_BACKEND_DSN absent).
+    # Doit venir APRÈS AuthenticationMiddleware pour que request.user existe.
+    'core.middleware.SentryUserContextMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -285,6 +288,27 @@ cloudinary.config(
     api_secret=os.environ.get('CLOUDINARY_API_SECRET'),
     secure=True,
 )
+
+# ─── Monitoring Sentry (backend) ─────────────────────────────────────────────
+# Init conditionnelle : sans SENTRY_BACKEND_DSN, aucun event ne part (dev
+# local, CI, etc.). `send_default_pii=False` → pas d'IP, pas de headers avec
+# cookies ; le user.id est attaché explicitement par
+# core.middleware.SentryUserContextMiddleware. La release est tirée de
+# RAILWAY_GIT_COMMIT_SHA exposée automatiquement par Railway (fallback None),
+# ce qui permet à Sentry de lier chaque erreur au commit qui l'a introduite.
+SENTRY_BACKEND_DSN = os.environ.get('SENTRY_BACKEND_DSN')
+if SENTRY_BACKEND_DSN:
+    import sentry_sdk
+    from sentry_sdk.integrations.django import DjangoIntegration
+
+    sentry_sdk.init(
+        dsn=SENTRY_BACKEND_DSN,
+        integrations=[DjangoIntegration()],
+        traces_sample_rate=0.1,
+        send_default_pii=False,
+        environment=os.environ.get('RAILWAY_ENVIRONMENT', 'production'),
+        release=os.environ.get('RAILWAY_GIT_COMMIT_SHA') or None,
+    )
 
 # Avec DEBUG=False, Django n'écrit plus les tracebacks des erreurs 500 sur la
 # console : on les garde dans les logs Railway (jamais dans la réponse HTTP).

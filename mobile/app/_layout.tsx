@@ -27,18 +27,28 @@ import { LanguageProvider } from '@/contexts/LanguageContext';
 import { StripeWrapper } from '@/components/booking/StripeWrapper';
 import { CookieBanner } from '@/components/CookieBanner';
 import { injectWebGlobalCss } from '@/constants/webGlobalCss';
+import { initSentry, SentryErrorBoundary, setSentryUser } from '@/services/sentry';
+
+// Init Sentry le plus tôt possible (hors composant) : no-op si
+// EXPO_PUBLIC_SENTRY_MOBILE_DSN n'est pas définie.
+initSentry();
 
 SplashScreen.preventAutoHideAsync();
 injectWebGlobalCss();
 
 function RootNavigation() {
-  const { isLoading } = useAuth();
+  const { isLoading, user } = useAuth();
 
   useEffect(() => {
     if (!isLoading) {
       SplashScreen.hideAsync();
     }
   }, [isLoading]);
+
+  // Propage l'ID user dans le scope Sentry (pas d'email, pas de username).
+  useEffect(() => {
+    setSentryUser(user?.id ?? null);
+  }, [user?.id]);
 
   return (
     <>
@@ -97,7 +107,12 @@ export default function RootLayout() {
                 <CartProvider>
                   <BookingCartProvider>
                     <AuthModalProvider>
-                      <RootNavigation />
+                      {/* ErrorBoundary Sentry : catch les crashes React */}
+                      {/* gracieusement (écran blanc par défaut). Passthrough */}
+                      {/* si Sentry n'est pas init (pas de DSN). */}
+                      <SentryErrorBoundary>
+                        <RootNavigation />
+                      </SentryErrorBoundary>
                     </AuthModalProvider>
                   </BookingCartProvider>
                 </CartProvider>
