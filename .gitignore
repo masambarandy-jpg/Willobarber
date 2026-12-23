@@ -27,3 +27,8 @@ playwright-report/
 
 # Local notes (contains personal info, must not be committed to public repo)
 CLAUDE.md
+# Netlify local
+mobile/.netlify/
+
+# Erreur npm à la racine
+/package-lock.json
