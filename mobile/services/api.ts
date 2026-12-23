@@ -223,6 +223,32 @@ export const authApi = {
 
   requestPasswordReset: (email: string) =>
     http.post<{ detail: string }>('/auth/password-reset/', { email }).then((r) => r.data),
+
+  // Trace RGPD append-only : ligne UserConsent pour un user déjà loggé qui
+  // ré-accepte une nouvelle version. Au register, c'est la vue serveur qui
+  // écrit la première ligne directement.
+  recordConsent: () =>
+    http
+      .post<{ id: number; version_privacy: string; version_cgu: string; consented_at: string }>(
+        '/auth/consent/',
+        {},
+      )
+      .then((r) => r.data),
+};
+
+// ─── Legal API ───────────────────────────────────────────────────────────────
+
+export const legalApi = {
+  // Textes versionnés servis depuis backend/core/legal/ avec placeholders
+  // rendus par le serveur. Lang inconnue → fallback FR serveur.
+  privacy: (lang: 'fr' | 'nl' | 'en') =>
+    http
+      .get<import('@/types').LegalDocumentResponse>(`/legal/privacy/?lang=${lang}`)
+      .then((r) => r.data),
+  cgu: (lang: 'fr' | 'nl' | 'en') =>
+    http
+      .get<import('@/types').LegalDocumentResponse>(`/legal/cgu/?lang=${lang}`)
+      .then((r) => r.data),
 };
 
 // ─── Barbers API ─────────────────────────────────────────────────────────────

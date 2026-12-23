@@ -50,6 +50,17 @@ export interface RegisterPayload {
   phone?: string;
   password: string;
   password2: string;
+  // Impossible côté backend de créer un compte sans acceptation RGPD explicite.
+  consent_accepted: boolean;
+}
+
+export type LegalDocumentKind = 'privacy' | 'cgu';
+
+export interface LegalDocumentResponse {
+  version: string;
+  lang: 'fr' | 'nl' | 'en';
+  kind: LegalDocumentKind;
+  markdown: string;
 }
 
 // ─── Barber ──────────────────────────────────────────────────────────────────

@@ -330,6 +330,9 @@ export function AuthModalProvider({ children }: { children: React.ReactNode }) {
         last_name: '',
         password: registerPassword,
         password2: registerPassword,
+        // L'utilisateur vient de cocher `acceptedTerms` ci-dessus ; le
+        // backend refuse 400 sans ce champ.
+        consent_accepted: acceptedTerms,
       });
       setPendingEmail({ email: pending.email, loginRefused: false });
     } catch (err: any) {
