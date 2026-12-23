@@ -1,12 +1,22 @@
+/**
+ * Wrapper iPad / web du dashboard barbier (chantier #11).
+ *
+ * Même composant partagé `WilloSidebar` que l'app client. Les 9 items du
+ * drawer GSM sont repris tels quels (Randy, chantier #11 option A) : la
+ * navigation iPad reste iso-fonctionnelle avec le menu burger mobile.
+ * Le bloc support "Besoin d'aide ?" (ex-helpBlock) devient footerSlot
+ * au-dessus du bouton de rétractation ; il se masque automatiquement
+ * quand la sidebar passe en mode réduit.
+ */
 import { useState } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import Avatar from './Avatar';
-import { CC, SERIF } from './theme';
-import { useSidebarWidth } from './useIsTablet';
+import WilloSidebar, { SidebarItem, SidebarUser } from '@/components/navigation/WilloSidebar';
+import { CC } from './theme';
 import { CoiffeurRoute } from './CoiffeurDrawer';
 import SupportModal from './SupportModal';
+import { useSidebarCollapsed } from '@/hooks/useSidebarCollapsed';
 import { useCoiffeurProfile } from '@/contexts/CoiffeurProfileContext';
 import { useCoiffeurNotifications } from '@/contexts/CoiffeurNotificationsContext';
 import {
@@ -23,15 +33,17 @@ import {
 } from './Icons';
 
 type Props = {
-  active: CoiffeurRoute;
+  active: CoiffeurRoute | null;
   children: React.ReactNode;
 };
 
-const NAV_ITEMS: { key: CoiffeurRoute; label: string; icon: (color: string) => React.ReactNode }[] = [
-  { key: 'dashboard', label: 'Tableau de bord', icon: (c) => <GridIcon color={c ?? '#000000'} /> },
-  { key: 'planning', label: 'Planning', icon: (c) => <CalendarIcon color={c ?? '#000000'} /> },
-  { key: 'prestations', label: 'Prestations', icon: (c) => <ScissorsIcon color={c ?? '#000000'} /> },
-  { key: 'clients', label: 'Clients', icon: (c) => <UsersIcon color={c ?? '#000000'} /> },
+type NavDef = { key: CoiffeurRoute; label: string; icon: (color: string) => React.ReactNode };
+
+const NAV_ITEMS: NavDef[] = [
+  { key: 'dashboard', label: 'Tableau de bord', icon: (c) => <GridIcon color={c} /> },
+  { key: 'planning', label: 'Planning', icon: (c) => <CalendarIcon color={c} /> },
+  { key: 'prestations', label: 'Prestations', icon: (c) => <ScissorsIcon color={c} /> },
+  { key: 'clients', label: 'Clients', icon: (c) => <UsersIcon color={c} /> },
   { key: 'equipe', label: 'Équipe', icon: (c) => <PersonIcon color={c} /> },
   { key: 'commandes', label: 'Commandes', icon: (c) => <BagIcon color={c} /> },
   { key: 'avis', label: 'Avis clients', icon: (c) => <StarIcon color={c} filled={false} /> },
@@ -40,77 +52,74 @@ const NAV_ITEMS: { key: CoiffeurRoute; label: string; icon: (color: string) => R
 ];
 
 export default function CoiffeurIPadLayout({ active, children }: Props) {
-  const sidebarWidth = useSidebarWidth();
   const { profile } = useCoiffeurProfile();
   const { unreadCount, overdueCount } = useCoiffeurNotifications();
-  const avatarLetter = (profile.firstName ?? 'W').charAt(0).toUpperCase();
+  const { collapsed, toggle } = useSidebarCollapsed();
   const [supportVisible, setSupportVisible] = useState(false);
 
-  const go = (route: CoiffeurRoute) => router.push(`/coiffeur/${route}` as never);
+  const avatarLetter = (profile.firstName ?? 'W').charAt(0).toUpperCase();
+
+  const items: SidebarItem[] = NAV_ITEMS.map((item) => ({
+    key: item.key,
+    label: item.label,
+    icon: item.icon,
+    onPress: () => router.push(`/coiffeur/${item.key}` as never),
+    active: item.key === active,
+    badge: computeBadge(item.key, unreadCount, overdueCount),
+  }));
+
+  const user: SidebarUser = {
+    name: `${profile.firstName ?? 'Willo'}${profile.lastName ? ` ${profile.lastName.charAt(0)}.` : ''}`,
+    subtitle: profile.role,
+    avatarLetter,
+    avatarUrl: profile.photoUrl ?? null,
+  };
+
+  const footerSlot = <SupportBlock onOpen={() => setSupportVisible(true)} />;
 
   return (
     <View style={styles.root}>
-      <View style={[styles.sidebar, { width: sidebarWidth }]}>
-        <ScrollView contentContainerStyle={styles.sidebarContent} showsVerticalScrollIndicator={false}>
-          <View style={styles.header}>
-            <Text style={styles.logo}>{'{w}'}</Text>
-            <Text style={styles.brand}>willobarber</Text>
-          </View>
-
-          <View style={styles.profile}>
-            <Avatar letter={avatarLetter} size={38} photoUri={profile.photoUrl || undefined} />
-            <View>
-              <Text style={styles.profileName}>{profile.firstName} {(profile.lastName ?? '').charAt(0)}.</Text>
-              <Text style={styles.profileRole}>{profile.role}</Text>
-            </View>
-          </View>
-
-          <View style={styles.nav}>
-            {NAV_ITEMS.map((item) => {
-              const isActive = item.key === active;
-              const badge = item.key === 'notifications'
-                ? unreadCount
-                : item.key === 'dashboard' && overdueCount > 0 ? `À TRAITER (${overdueCount})` : 0;
-              return (
-                <TouchableOpacity
-                  key={item.key}
-                  onPress={() => go(item.key)}
-                  style={[styles.navItem, isActive && styles.navItemActive]}
-                >
-                  <View style={styles.navIcon}>{item.icon(isActive ? CC.black : 'rgba(255,255,255,0.65)')}</View>
-                  <Text style={[styles.navLabel, isActive && styles.navLabelActive]}>{item.label}</Text>
-                  {badge ? (
-                    <View style={styles.badge}>
-                      <Text style={styles.badgeText}>{badge}</Text>
-                    </View>
-                  ) : null}
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-
-          <LinearGradient
-            colors={[CC.gold, CC.goldDark]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.helpBlock}
-          >
-            <View style={styles.helpIconCircle}>
-              <HelpIcon />
-            </View>
-            <Text style={styles.helpTitle}>Besoin d'aide ?</Text>
-            <Text style={styles.helpText}>Notre équipe répond en moins de 2h, du mardi au samedi.</Text>
-            <TouchableOpacity style={styles.helpBtn} onPress={() => setSupportVisible(true)}>
-              <Text style={styles.helpBtnText}>Contacter le support</Text>
-            </TouchableOpacity>
-          </LinearGradient>
-        </ScrollView>
-      </View>
-
+      <WilloSidebar
+        items={items}
+        user={user}
+        collapsed={collapsed}
+        onToggleCollapse={toggle}
+        footerSlot={footerSlot}
+        collapseLabel="Réduire la barre"
+      />
       <View style={styles.content}>{children}</View>
-
       <SupportModal visible={supportVisible} onClose={() => setSupportVisible(false)} />
     </View>
+  );
+}
+
+function computeBadge(
+  key: CoiffeurRoute,
+  unreadCount: number,
+  overdueCount: number,
+): number | string | null {
+  if (key === 'notifications' && unreadCount > 0) return unreadCount;
+  if (key === 'dashboard' && overdueCount > 0) return `À TRAITER (${overdueCount})`;
+  return null;
+}
+
+function SupportBlock({ onOpen }: { onOpen: () => void }) {
+  return (
+    <LinearGradient
+      colors={[CC.gold, CC.goldDark]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={styles.helpBlock}
+    >
+      <View style={styles.helpIconCircle}>
+        <HelpIcon />
+      </View>
+      <Text style={styles.helpTitle}>Besoin d&apos;aide ?</Text>
+      <Text style={styles.helpText}>Notre équipe répond en moins de 2h, du mardi au samedi.</Text>
+      <TouchableOpacity style={styles.helpBtn} onPress={onOpen} activeOpacity={0.85}>
+        <Text style={styles.helpBtnText}>Contacter le support</Text>
+      </TouchableOpacity>
+    </LinearGradient>
   );
 }
 
@@ -120,110 +129,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     backgroundColor: CC.cream,
   },
-  sidebar: {
-    height: '100%',
-    backgroundColor: CC.cardBlack,
-    flexShrink: 0,
-  },
-  sidebarContent: {
-    paddingTop: 40,
-    paddingHorizontal: 16,
-    paddingBottom: 24,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 28,
-    paddingHorizontal: 8,
-  },
-  logo: {
-    fontFamily: SERIF,
-    fontWeight: '700',
-    fontSize: 22,
-    color: CC.gold,
-  },
-  brand: {
-    fontFamily: SERIF,
-    fontWeight: '600',
-    fontSize: 18,
-    color: CC.white,
-  },
-  profile: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 8,
-    marginBottom: 24,
-    paddingBottom: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
-  },
-  profileName: {
-    fontWeight: '700',
-    fontSize: 14,
-    color: CC.white,
-  },
-  profileRole: {
-    fontSize: 12,
-    color: 'rgba(255,255,255,0.5)',
-    marginTop: 1,
-  },
-  nav: {
-    gap: 2,
-    marginBottom: 24,
-  },
-  navItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 11,
-  },
-  navItemActive: {
-    backgroundColor: CC.gold,
-  },
-  navIcon: {
-    width: 20,
-    alignItems: 'center',
-  },
-  navLabel: {
+  content: {
     flex: 1,
-    fontSize: 14,
-    fontWeight: '500',
-    color: 'rgba(255,255,255,0.65)',
-  },
-  navLabelActive: {
-    fontWeight: '700',
-    color: CC.black,
-  },
-  badge: {
-    backgroundColor: '#C0392B',
-    borderRadius: 100,
-    minWidth: 18,
-    height: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-  },
-  badgeText: {
-    color: CC.white,
-    fontSize: 10,
-    fontWeight: '700',
+    minWidth: 0,
   },
   helpBlock: {
     borderRadius: 14,
-    padding: 16,
+    padding: 14,
   },
   helpIconCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: 'rgba(255,255,255,0.25)',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 10,
+    marginBottom: 8,
   },
   helpTitle: {
     color: CC.white,
@@ -247,9 +168,5 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: CC.goldDark,
-  },
-  content: {
-    flex: 1,
-    minWidth: 0,
   },
 });

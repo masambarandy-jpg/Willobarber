@@ -663,6 +663,8 @@ const fr = {
   'clientSidebar.loyalClient': 'Client fidèle',
   'clientSidebar.nextRdvKicker': 'Votre prochain RDV',
   'clientSidebar.viewDetails': 'Voir les détails',
+  'clientSidebar.club': 'Mon Club',
+  'sidebar.collapse': 'Réduire la barre',
 
   // ── Cart (cart.tsx) ──────────────────────────────────────────────────────
   'cart.kicker': '— BOUTIQUE',
@@ -1473,6 +1475,8 @@ const nl: Record<TranslationKey, string> = {
   'clientSidebar.loyalClient': 'Trouwe klant',
   'clientSidebar.nextRdvKicker': 'Uw volgende afspraak',
   'clientSidebar.viewDetails': 'Bekijk details',
+  'clientSidebar.club': 'Mijn Club',
+  'sidebar.collapse': 'Balk inklappen',
 
   // ── Cart (cart.tsx) ──────────────────────────────────────────────────────
   'cart.kicker': '— WINKEL',
@@ -2280,6 +2284,8 @@ const en: Record<TranslationKey, string> = {
   'clientSidebar.loyalClient': 'Loyal client',
   'clientSidebar.nextRdvKicker': 'Your next appointment',
   'clientSidebar.viewDetails': 'View details',
+  'clientSidebar.club': 'My Club',
+  'sidebar.collapse': 'Collapse sidebar',
 
   // ── Cart (cart.tsx) ──────────────────────────────────────────────────────
   'cart.kicker': '— SHOP',
