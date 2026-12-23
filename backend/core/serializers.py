@@ -31,10 +31,14 @@ class UserSerializer(UniquePhoneMixin, serializers.ModelSerializer):
 class RegisterSerializer(UniquePhoneMixin, serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, min_length=8)
     password2 = serializers.CharField(write_only=True)
+    # Obligation RGPD : impossible de créer un compte sans acceptation explicite
+    # des CGU + politique de confidentialité. La vue RegisterView log ensuite
+    # un `UserConsent` append-only avec IP/UA extraits de la request.
+    consent_accepted = serializers.BooleanField(write_only=True)
 
     class Meta:
         model = User
-        fields = ['first_name', 'last_name', 'username', 'email', 'password', 'password2', 'phone']
+        fields = ['first_name', 'last_name', 'username', 'email', 'password', 'password2', 'phone', 'consent_accepted']
         # Sans email, le compte ne pourrait jamais être vérifié.
         extra_kwargs = {'email': {'required': True, 'allow_blank': False}}
 
@@ -45,12 +49,22 @@ class RegisterSerializer(UniquePhoneMixin, serializers.ModelSerializer):
             raise serializers.ValidationError('Cet email est déjà utilisé par un autre compte.')
         return value
 
+    def validate_consent_accepted(self, value):
+        if not value:
+            raise serializers.ValidationError(
+                'Vous devez accepter la politique de confidentialité et les CGU pour continuer.'
+            )
+        return value
+
     def validate(self, attrs):
         if attrs['password'] != attrs.pop('password2'):
             raise serializers.ValidationError({'password2': 'Les mots de passe ne correspondent pas.'})
         return attrs
 
     def create(self, validated_data):
+        # consent_accepted ne vit pas en base ; sa trace est posée par la vue
+        # dans `UserConsent` pour conserver IP et user-agent de la requête.
+        validated_data.pop('consent_accepted', None)
         return User.objects.create_user(**validated_data)
 
 

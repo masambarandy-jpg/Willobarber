@@ -25,6 +25,7 @@ import { BookingCartProvider } from '@/contexts/BookingCartContext';
 import { ClientNotificationsProvider } from '@/contexts/ClientNotificationsContext';
 import { LanguageProvider } from '@/contexts/LanguageContext';
 import { StripeWrapper } from '@/components/booking/StripeWrapper';
+import { CookieBanner } from '@/components/CookieBanner';
 import { injectWebGlobalCss } from '@/constants/webGlobalCss';
 
 SplashScreen.preventAutoHideAsync();
@@ -60,6 +61,8 @@ function RootNavigation() {
           }}
         />
       </Stack>
+      {/* Cookie banner — no-op hors Platform.OS === 'web' (cf. CookieBanner). */}
+      <CookieBanner />
     </>
   );
 }

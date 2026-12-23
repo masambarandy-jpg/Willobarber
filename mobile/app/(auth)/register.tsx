@@ -116,6 +116,9 @@ export default function RegisterScreen() {
         phone: phone.trim() || undefined,
         password,
         password2,
+        // Obligatoire côté backend : le serializer refuse 400 sinon et
+        // l'UserConsent est posé à la réponse 201 (cf. RegisterView).
+        consent_accepted: acceptedTerms,
       });
       showVerifyEmail(pending.email);
     } catch (err: unknown) {

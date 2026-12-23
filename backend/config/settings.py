@@ -234,6 +234,18 @@ WAITLIST_MAX_ACTIVE_PER_USER = int(os.environ.get('WAITLIST_MAX_ACTIVE_PER_USER'
 # en tête de file. Dépassée, l'offre passe au suivant via rotate_to_next
 # (déclenché par le cron expire_pending_payments toutes les 5 min).
 WAITLIST_OFFER_TTL_MINUTES = int(os.environ.get('WAITLIST_OFFER_TTL_MINUTES', '2'))
+
+# Versions actuellement servies par /api/legal/ et enregistrées dans
+# UserConsent au register. Bump quand on publie une nouvelle version markdown
+# (backend/core/legal/privacy_vN_*.md + cgu_vN_*.md). Les mobiles reverront
+# alors la checkbox au prochain register ; dette connue : les anciens users
+# ne sont pas re-prompted tant qu'ils ne se réinscrivent pas.
+LEGAL_PRIVACY_VERSION = os.environ.get('LEGAL_PRIVACY_VERSION', 'v2')
+LEGAL_CGU_VERSION = os.environ.get('LEGAL_CGU_VERSION', 'v2')
+# Placeholders rendus dans les markdown servis par /api/legal/ quand Willo
+# aura fourni ses numéros d'entreprise officiels.
+SALON_BCE = os.environ.get('SALON_BCE', '')
+SALON_VAT_NUMBER = os.environ.get('SALON_VAT_NUMBER', '')
 DATA_UPLOAD_MAX_MEMORY_SIZE = WILLO_MAX_IMAGE_BYTES + 2 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = WILLO_MAX_IMAGE_BYTES + 2 * 1024 * 1024
 

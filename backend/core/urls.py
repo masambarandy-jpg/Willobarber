@@ -3,7 +3,7 @@ from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView
 from . import checkin as checkin_module
 from . import dashboard_today
-from . import email_verification, fidelity_views, sse, views, walk_in
+from . import email_verification, fidelity_views, legal_views, sse, views, walk_in
 from .views import (
     BarbershopViewSet, BarberViewSet, ServiceViewSet, ReservationViewSet, ClosedPeriodViewSet,
     BarberLeaveViewSet, NotificationViewSet, ClientNotificationViewSet,
@@ -51,6 +51,11 @@ urlpatterns = [
     path('reservations/quick-create/', walk_in.QuickReservationView.as_view(), name='reservation-quick-create'),
     path('', include(router.urls)),
     path('auth/register/', views.RegisterView.as_view(), name='register'),
+    # RGPD : lecture des textes légaux versionnés + enregistrement du
+    # consentement post-register (cf. core/legal_views.py).
+    path('legal/privacy/', legal_views.privacy_document, name='legal-privacy'),
+    path('legal/cgu/', legal_views.cgu_document, name='legal-cgu'),
+    path('auth/consent/', legal_views.UserConsentView.as_view(), name='auth-consent'),
     path('auth/login/', views.LoginView.as_view(), name='login'),
     path('auth/logout/', views.LogoutView.as_view(), name='logout'),
     path('auth/me/', views.MeView.as_view(), name='me'),

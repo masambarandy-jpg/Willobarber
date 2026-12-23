@@ -777,3 +777,35 @@ class RewardRedemption(models.Model):
 
     def __str__(self):
         return f"RewardRedemption #{self.pk} — {self.user} ({self.status})"
+
+
+class UserConsent(models.Model):
+    """Trace append-only d'une acceptation RGPD (Politique + CGU) par un utilisateur.
+
+    Une ligne par acceptation : si l'utilisateur ré-accepte une v3 plus tard, on
+    append, on n'écrase pas. Dette V1 connue : les versions stockées sont celles
+    du serveur au moment de la demande (`settings.LEGAL_PRIVACY_VERSION` /
+    `LEGAL_CGU_VERSION`), pas forcément celles que le client mobile a vues si son
+    cache est en retard — cf. CLAUDE.md.
+    """
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='legal_consents',
+    )
+    version_privacy = models.CharField(max_length=16)
+    version_cgu = models.CharField(max_length=16)
+    consented_at = models.DateTimeField(auto_now_add=True)
+    # IPv4 ou IPv6. Sert à prouver le consentement en cas de litige RGPD.
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.CharField(max_length=512, blank=True, default='')
+
+    class Meta:
+        ordering = ['-consented_at']
+        indexes = [
+            models.Index(fields=['user', '-consented_at']),
+        ]
+
+    def __str__(self):
+        return (
+            f"UserConsent #{self.pk} — {self.user} "
+            f"(privacy={self.version_privacy}, cgu={self.version_cgu})"
+        )
