@@ -67,6 +67,8 @@ type Props = {
   /** Slot optionnel placé juste au-dessus du bouton collapse (promo RDV client, bloc support coiffeur). */
   footerSlot?: React.ReactNode;
   collapseLabel?: string;
+  /** Rend le bloc utilisateur (avatar + nom) tappable — câblé sur la page Profil côté client. */
+  onUserPress?: () => void;
 };
 
 export default function WilloSidebar({
@@ -77,6 +79,7 @@ export default function WilloSidebar({
   headerTitle = 'WilloBarber',
   footerSlot,
   collapseLabel = 'Réduire la barre',
+  onUserPress,
 }: Props) {
   const widthAnim = useRef(
     new Animated.Value(collapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH_EXPANDED),
@@ -113,7 +116,7 @@ export default function WilloSidebar({
 
       {footerSlot && !collapsed && <View style={styles.footerSlot}>{footerSlot}</View>}
 
-      {user && <UserBlock user={user} collapsed={collapsed} />}
+      {user && <UserBlock user={user} collapsed={collapsed} onPress={onUserPress} />}
 
       <CollapseButton collapsed={collapsed} onPress={onToggleCollapse} label={collapseLabel} />
     </Animated.View>
@@ -133,9 +136,17 @@ function Header({ collapsed, title }: { collapsed: boolean; title: string }) {
   );
 }
 
-function UserBlock({ user, collapsed }: { user: SidebarUser; collapsed: boolean }) {
+function UserBlock({
+  user,
+  collapsed,
+  onPress,
+}: {
+  user: SidebarUser;
+  collapsed: boolean;
+  onPress?: () => void;
+}) {
   const letter = (user.avatarLetter ?? user.name?.charAt(0) ?? 'W').toUpperCase();
-  return (
+  const content = (
     <View style={[styles.userBlock, collapsed && styles.userBlockCollapsed]}>
       <UserAvatar letter={letter} size={collapsed ? 36 : 38} />
       {!collapsed && (
@@ -151,6 +162,18 @@ function UserBlock({ user, collapsed }: { user: SidebarUser; collapsed: boolean 
         </View>
       )}
     </View>
+  );
+  if (!onPress) return content;
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => (pressed ? styles.userBlockPressed : undefined)}
+      testID="willo-sidebar-user"
+      accessibilityRole="button"
+      accessibilityLabel={user.name}
+    >
+      {content}
+    </Pressable>
   );
 }
 
@@ -346,6 +369,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
     paddingVertical: 12,
     alignItems: 'center',
+  },
+  userBlockPressed: {
+    opacity: 0.75,
   },
   userText: {
     flex: 1,

@@ -73,6 +73,33 @@ test('onPress sur le bouton collapse appelle onToggleCollapse', async () => {
   expect(toggle).toHaveBeenCalledTimes(1);
 });
 
+test('tap sur le user-block (onUserPress) route vers le profil', async () => {
+  const onUserPress = jest.fn();
+  await render(
+    <WilloSidebar
+      items={buildItems()}
+      user={{ name: 'Randy', subtitle: '320 pts · Or' }}
+      collapsed={false}
+      onToggleCollapse={jest.fn()}
+      onUserPress={onUserPress}
+    />,
+  );
+  fireEvent.press(screen.getByTestId('willo-sidebar-user'));
+  expect(onUserPress).toHaveBeenCalledTimes(1);
+});
+
+test("sans onUserPress, le user-block n'est pas Pressable (pas de testID)", async () => {
+  await render(
+    <WilloSidebar
+      items={buildItems()}
+      user={{ name: 'Randy' }}
+      collapsed={false}
+      onToggleCollapse={jest.fn()}
+    />,
+  );
+  expect(screen.queryByTestId('willo-sidebar-user')).toBeNull();
+});
+
 test("badge string ('À TRAITER (2)') se rend comme chip gold", async () => {
   const items: SidebarItem[] = [
     { key: 'dashboard', label: 'Vue d\u2019ensemble', icon: (c) => <Icon color={c} />, onPress: jest.fn(), badge: 'À TRAITER (2)' },

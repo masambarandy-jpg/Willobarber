@@ -17,6 +17,7 @@ import WilloSidebar, { SidebarItem, SidebarUser } from '@/components/navigation/
 import {
   GridIcon,
   CalendarIcon,
+  ScissorsIcon,
   StarIcon,
 } from '@/components/coiffeur/Icons';
 import Svg, { Path, Polyline } from 'react-native-svg';
@@ -104,6 +105,13 @@ export default function ClientIPadLayout({ active, children }: Props) {
       active: active === 'home',
     },
     {
+      key: 'catalogue',
+      label: t('nav.services'),
+      icon: (c) => <ScissorsIcon color={c} />,
+      onPress: () => router.push(ROUTES.catalogue as never),
+      active: active === 'catalogue',
+    },
+    {
       key: 'book',
       label: t('nav.book'),
       icon: (c) => <CalendarIcon color={c} />,
@@ -149,6 +157,9 @@ export default function ClientIPadLayout({ active, children }: Props) {
         onToggleCollapse={toggle}
         footerSlot={footerSlot}
         collapseLabel={t('sidebar.collapse')}
+        onUserPress={
+          isAuthenticated ? () => router.push(ROUTES.profile as never) : undefined
+        }
       />
       <View style={styles.content}>{children}</View>
     </View>
