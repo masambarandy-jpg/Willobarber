@@ -1220,6 +1220,18 @@ class RegisterView(APIView):
         if serializer.is_valid():
             # Pas de JWT : le compte reste inutilisable tant que l'email n'est pas vérifié.
             user = serializer.save(account_status='pending_verification')
+            # Trace RGPD : acceptation explicite CGU + politique au register.
+            # Append-only — si l'utilisateur ré-accepte une v3 plus tard, on
+            # créera une nouvelle ligne via `/api/auth/consent/`.
+            from .legal_views import _client_ip
+            from .models import UserConsent
+            UserConsent.objects.create(
+                user=user,
+                version_privacy=settings.LEGAL_PRIVACY_VERSION,
+                version_cgu=settings.LEGAL_CGU_VERSION,
+                ip_address=_client_ip(request),
+                user_agent=(request.META.get('HTTP_USER_AGENT') or '')[:512],
+            )
             send_verification_link(request, user)
             return Response({
                 'message': 'Vérifiez votre email : un lien vient de vous être envoyé.',

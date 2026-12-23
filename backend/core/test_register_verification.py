@@ -54,7 +54,7 @@ def post(outbox, django_capture_on_commit_callbacks):
 def register(post, **overrides):
     return post('register', {
         'first_name': 'Lucas', 'last_name': 'Martin', 'username': 'lucas', 'email': EMAIL,
-        'password': PASSWORD, 'password2': PASSWORD, **overrides,
+        'password': PASSWORD, 'password2': PASSWORD, 'consent_accepted': True, **overrides,
     })
 
 
