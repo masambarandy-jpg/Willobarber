@@ -20,7 +20,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
+import Svg, { Circle, RadialGradient, Stop } from 'react-native-svg';
 import { Fonts } from '@/constants';
 import { ChevronLeftIcon, ChevronRightIcon } from '@/components/coiffeur/Icons';
 
@@ -104,8 +104,6 @@ export default function WilloSidebar({
       >
         <Header collapsed={collapsed} title={headerTitle} />
 
-        {user && <UserBlock user={user} collapsed={collapsed} />}
-
         <View style={[styles.nav, collapsed && styles.navCollapsed]}>
           {items.map((item) => (
             <SidebarRow key={item.key} item={item} collapsed={collapsed} />
@@ -114,6 +112,8 @@ export default function WilloSidebar({
       </ScrollView>
 
       {footerSlot && !collapsed && <View style={styles.footerSlot}>{footerSlot}</View>}
+
+      {user && <UserBlock user={user} collapsed={collapsed} />}
 
       <CollapseButton collapsed={collapsed} onPress={onToggleCollapse} label={collapseLabel} />
     </Animated.View>
@@ -160,13 +160,11 @@ function UserAvatar({ letter, size }: { letter: string; size: number }) {
   return (
     <View style={{ width: size, height: size }}>
       <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-        <Defs>
-          <RadialGradient id="willoSidebarAvatar" cx="50%" cy="40%" r="60%">
-            <Stop offset="0%" stopColor="#F2D37E" stopOpacity="1" />
-            <Stop offset="60%" stopColor={COLORS.gold} stopOpacity="1" />
-            <Stop offset="100%" stopColor={COLORS.goldDeep} stopOpacity="1" />
-          </RadialGradient>
-        </Defs>
+        <RadialGradient id="willoSidebarAvatar" cx="38%" cy="32%" r="75%" fx="38%" fy="32%">
+          <Stop offset="0" stopColor="#F2D37E" />
+          <Stop offset="0.6" stopColor={COLORS.gold} />
+          <Stop offset="1" stopColor={COLORS.goldDeep} />
+        </RadialGradient>
         <Circle cx={half} cy={half} r={half - 1} fill="url(#willoSidebarAvatar)" />
       </Svg>
       <View style={[StyleSheet.absoluteFill, styles.avatarLetterWrapper]}>
@@ -283,7 +281,6 @@ function CollapseButton({
 const webScrollbarStyle =
   Platform.OS === 'web'
     ? ({
-        // @ts-expect-error — propriétés CSS spécifiques web, ignorées par RN natif.
         scrollbarWidth: 'thin',
         scrollbarColor: `${COLORS.border} transparent`,
       } as unknown as Record<string, unknown>)
@@ -338,18 +335,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: 4,
-    paddingBottom: 18,
-    marginBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
   },
   userBlockCollapsed: {
     flexDirection: 'column',
     gap: 0,
     paddingHorizontal: 0,
-    paddingBottom: 14,
-    marginBottom: 10,
+    paddingVertical: 12,
     alignItems: 'center',
   },
   userText: {
