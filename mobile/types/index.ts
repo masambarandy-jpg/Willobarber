@@ -18,6 +18,7 @@ export interface User {
   referral_code: string | null;
   late_cancellations: number;
   created_at: string;
+  profile_picture?: string | null;
 }
 
 export interface AuthTokens {

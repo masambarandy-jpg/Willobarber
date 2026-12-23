@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Animated,
+  Image,
   Modal,
   Platform,
   Pressable,
@@ -26,6 +27,7 @@ import type { SavedPaymentMethod } from '@/types';
 import { Fonts } from '@/constants';
 import { useIsTablet } from '@/components/client/useIsTablet';
 import { LegalModal } from '@/components/LegalModal';
+import { AvatarPicker, AvatarPickerAsset } from '@/components/AvatarPicker';
 import { WILLO_FAB_SAFE_AREA, WilloFab } from '@/components/willo/WilloFab';
 import { useScrollDirection } from '@/hooks/useScrollDirection';
 
@@ -43,7 +45,15 @@ function LoadingDots() {
 }
 
 
-function Avatar({ initial, size = 72 }: { initial: string; size?: number }) {
+function Avatar({ initial, size = 72, uri }: { initial: string; size?: number; uri?: string | null }) {
+  if (uri) {
+    return (
+      <Image
+        source={{ uri }}
+        style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}
+      />
+    );
+  }
   return (
     <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}>
       <Text style={[styles.avatarText, { fontSize: size * 0.4 }]}>{initial}</Text>
@@ -118,6 +128,12 @@ export default function ProfileScreen() {
   const [lastName, setLastName] = useState(user?.last_name ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
   const [aiRec, setAiRec] = useState(user?.ai_recommendations ?? true);
+  // Modale « Modifier ma photo » : choix via AvatarPicker, upload au tap sur
+  // « Enregistrer ». Le serveur délivre le nouveau user en réponse, qu'on
+  // propage via `refreshUser()`.
+  const [photoModal, setPhotoModal] = useState(false);
+  const [photoAsset, setPhotoAsset] = useState<AvatarPickerAsset | null>(null);
+  const [photoUploading, setPhotoUploading] = useState(false);
 
   const [aiLoading, setAiLoading] = useState(false);
   const [aiText, setAiText] = useState<string | null>(null);
@@ -293,6 +309,28 @@ export default function ProfileScreen() {
     }
   };
 
+  const handleUploadPhoto = async () => {
+    if (!photoAsset) return;
+    setPhotoUploading(true);
+    try {
+      await authApi.uploadProfilePicture(photoAsset);
+      await refreshUser();
+      setPhotoAsset(null);
+      setPhotoModal(false);
+    } catch (err: unknown) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      if (status === 413) {
+        Alert.alert(t('common.error'), 'Image trop volumineuse (max 5 Mo).');
+      } else if (status === 415) {
+        Alert.alert(t('common.error'), 'Format non supporté. Utilisez JPEG ou PNG.');
+      } else {
+        Alert.alert(t('common.error'), t('profile.saveError'));
+      }
+    } finally {
+      setPhotoUploading(false);
+    }
+  };
+
   const handleChangePassword = async () => {
     if (!oldPw || !newPw || !newPw2) { Alert.alert(t('common.error'), t('profile.pwModal.errorRequired')); return; }
     if (newPw !== newPw2) { Alert.alert(t('common.error'), t('profile.pwModal.errorMismatch')); return; }
@@ -397,7 +435,14 @@ export default function ProfileScreen() {
           <View style={[styles.hero, isTablet && styles.heroTablet]}>
             {/* Dark bg with subtle gradient */}
             <View style={styles.heroBg} />
-            <Avatar initial={initial} size={80} />
+            <Pressable
+              onPress={() => { setPhotoAsset(null); setPhotoModal(true); }}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Modifier la photo de profil"
+            >
+              <Avatar initial={initial} size={80} uri={user.profile_picture} />
+            </Pressable>
             <View style={styles.rolePill}>
               <Text style={styles.roleText}>{(user.role ?? 'client').toUpperCase()}</Text>
             </View>
@@ -428,6 +473,8 @@ export default function ProfileScreen() {
             {/* Account settings */}
             <View style={[styles.settingCard, isTablet && styles.settingCardTablet]}>
               <SectionTitle label={t('profile.account.title')} />
+              <View style={styles.settingDivider} />
+              <SettingRow icon="📷" label="Modifier ma photo" onPress={() => { setPhotoAsset(null); setPhotoModal(true); }} />
               <View style={styles.settingDivider} />
               <SettingRow icon="✏️" label={t('profile.account.editProfile')} onPress={() => { setFirstName(user.first_name); setLastName(user.last_name); setPhone(user.phone ?? ''); setAiRec(user.ai_recommendations); setEditModal(true); }} />
               <View style={styles.settingDivider} />
@@ -613,6 +660,36 @@ export default function ProfileScreen() {
                 </TouchableOpacity>
               )}
             </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Photo de profil */}
+      <Modal visible={photoModal} transparent animationType="slide" onRequestClose={() => setPhotoModal(false)}>
+        <View style={[styles.overlay, isTablet && styles.overlayTablet]}>
+          <View style={[styles.modal, isTablet && styles.modalTablet]}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Photo de profil</Text>
+              <Pressable onPress={() => setPhotoModal(false)}><Text style={styles.modalClose}>✕</Text></Pressable>
+            </View>
+            <View style={{ alignItems: 'center', paddingVertical: 12 }}>
+              <AvatarPicker
+                size={120}
+                onAssetSelected={setPhotoAsset}
+                helperText={photoAsset ? 'Nouvelle photo prête à être envoyée.' : 'Touchez le rond pour choisir une photo.'}
+                fallbackInitial={initial}
+                remoteUri={user.profile_picture}
+                disabled={photoUploading}
+              />
+            </View>
+            <TouchableOpacity
+              style={[styles.btnPrimary, (!photoAsset || photoUploading) && { opacity: 0.5 }]}
+              onPress={handleUploadPhoto}
+              disabled={!photoAsset || photoUploading}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.btnPrimaryText}>{photoUploading ? 'Envoi…' : 'Enregistrer'}</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>

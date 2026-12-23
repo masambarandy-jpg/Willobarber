@@ -48,6 +48,10 @@ class User(AbstractUser):
     activation_token = models.CharField(max_length=64, unique=True, null=True, blank=True, editable=False)
     activation_token_expires_at = models.DateTimeField(null=True, blank=True, editable=False)
     profile_picture = models.URLField(max_length=500, blank=True, default='')
+    # public_id Cloudinary de la photo de profil, pour pouvoir supprimer
+    # l'ancien asset au remplacement. Vide pour les comptes historiques
+    # créés avant la migration 0054 : dans ce cas, on skip le destroy().
+    profile_picture_cloudinary_id = models.CharField(max_length=255, blank=True, default='')
     ai_recommendations = models.BooleanField(default=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='nouveau')
     # Archivage CRM par le coiffeur : distinct de is_deleted (suppression RGPD).
