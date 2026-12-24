@@ -246,7 +246,7 @@ export function AuthModalProvider({ children }: { children: React.ReactNode }) {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: 'willo', password: gerantPassword }),
+          body: JSON.stringify({ username: gerantEmail, password: gerantPassword }),
         }
       );
       const data = await response.json();
