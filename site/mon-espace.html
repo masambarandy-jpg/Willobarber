@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>WilloBarber — Mon espace</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --gold-300: #e6c46a;
+    --gold-400: #d6a93a;
+    --gold-500: #c8951a;
+    --gold-600: #a87b15;
+    --gold-700: #8a6411;
+    --charcoal-800: #2a2a2a;
+    --charcoal-900: #1a1a1a;
+    --charcoal-950: #0e0e0e;
+    --black: #050505;
+    --white: #ffffff;
+    --green: #58c08a;
+    --red: #e2625a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Inter', sans-serif;
+    background:
+      radial-gradient(ellipse 80% 50% at 50% 0%, rgba(200,149,26,.10), transparent 55%),
+      var(--black);
+    color: var(--white);
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+  }
+  a { color: inherit; text-decoration: none; }
+  .mono { font-family: 'JetBrains Mono', monospace; }
+
+  /* ───── Top bar ───── */
+  nav.top {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 22px 56px;
+    border-bottom: 1px solid rgba(255,255,255,.06);
+    background: rgba(5,5,5,.7);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand svg { width: 38px; height: 38px; }
+  .brand .wm {
+    font-family: 'Playfair Display', serif;
+    font-size: 22px; color: var(--white); font-weight: 500; letter-spacing: 0.02em;
+  }
+  .brand .wm .w { color: var(--gold-400); }
+
+  .top-nav { display: flex; align-items: center; gap: 28px; }
+  .top-nav a {
+    font-size: 13.5px; color: rgba(255,255,255,.55); font-weight: 500;
+    transition: color .2s;
+  }
+  .top-nav a:hover { color: var(--white); }
+  .top-nav a.active { color: var(--gold-400); }
+
+  .user-chip {
+    display: flex; align-items: center; gap: 12px;
+    padding: 5px 14px 5px 5px; border-radius: 999px;
+    border: 1px solid rgba(214,169,58,.25); background: rgba(214,169,58,.06);
+    cursor: pointer; position: relative; text-decoration: none;
+  }
+  .user-chip .av {
+    width: 32px; height: 32px; border-radius: 999px;
+    background: linear-gradient(135deg, var(--gold-300), var(--gold-700));
+    color: var(--black); display: grid; place-items: center;
+    font-family: 'Playfair Display'; font-weight: 600; font-size: 13px;
+  }
+  .user-chip .name { font-size: 13px; font-weight: 500; }
+  .user-chip .chevron { width: 12px; height: 12px; opacity: .45; }
+
+  .user-dropdown {
+    position: absolute; top: calc(100% + 10px); right: 0;
+    background: #1c1c1c; border: 1px solid rgba(255,255,255,.09);
+    border-radius: 14px; padding: 8px; min-width: 190px;
+    display: none; box-shadow: 0 24px 48px -12px rgba(0,0,0,.65);
+    z-index: 100;
+  }
+  .user-chip:hover .user-dropdown,
+  .user-chip:focus-within .user-dropdown { display: block; }
+  .user-dropdown a, .user-dropdown button {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; border-radius: 9px;
+    font-size: 13.5px; color: rgba(255,255,255,.72);
+    text-decoration: none; transition: all .15s;
+    background: none; border: none; cursor: pointer; font-family: inherit; width: 100%;
+  }
+  .user-dropdown a:hover, .user-dropdown button:hover { background: rgba(255,255,255,.06); color: #fff; }
+  .user-dropdown a svg, .user-dropdown button svg { width: 14px; height: 14px; opacity: .6; }
+  .user-dropdown .ddivider { height: 1px; background: rgba(255,255,255,.07); margin: 4px 0; }
+  .user-dropdown .logout { color: rgba(226,98,90,.75); }
+  .user-dropdown .logout:hover { color: #e2625a; background: rgba(226,98,90,.08); }
+
+  /* ───── Buttons ───── */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    font-weight: 500; font-size: 14.5px;
+    padding: 14px 24px; border-radius: 999px;
+    border: 1px solid transparent; cursor: pointer;
+    transition: all .25s ease;
+    font-family: inherit;
+  }
+  .btn-primary {
+    background: var(--gold-500); color: var(--black);
+    box-shadow: 0 14px 30px -10px rgba(200,149,26,.5);
+  }
+  .btn-primary:hover { background: var(--gold-400); transform: translateY(-1px); }
+  .btn-ghost {
+    background: transparent; color: rgba(255,255,255,.75);
+    border-color: rgba(255,255,255,.12);
+  }
+  .btn-ghost:hover { color: var(--white); border-color: var(--gold-400); }
+  .btn svg { width: 16px; height: 16px; }
+  .btn-sm { padding: 10px 18px; font-size: 13px; }
+  .btn-sm svg { width: 13px; height: 13px; }
+
+  /* ───── Page ───── */
+  .page {
+    max-width: 1200px; margin: 0 auto;
+    padding: 48px 56px 80px;
+  }
+
+  /* ───── Header greeting ───── */
+  .greet {
+    display: flex; justify-content: space-between; align-items: flex-end;
+    gap: 24px; flex-wrap: wrap;
+    margin-bottom: 40px;
+  }
+  .greet .left .eyebrow {
+    color: var(--gold-400); font-size: 11.5px; font-weight: 500;
+    letter-spacing: 0.28em; text-transform: uppercase; margin-bottom: 14px;
+  }
+  .greet h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(38px, 4vw, 54px);
+    font-weight: 500; line-height: 1.04; letter-spacing: -0.015em;
+  }
+  .greet h1 em { font-style: italic; color: var(--gold-400); font-weight: 400; }
+  .greet .lede {
+    margin-top: 12px;
+    color: rgba(255,255,255,.55); font-size: 14.5px;
+    max-width: 500px; line-height: 1.6;
+  }
+  .greet .right { display: flex; gap: 12px; }
+
+  /* ───── Stat strip ───── */
+  .stat-strip {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 14px; margin-bottom: 32px;
+  }
+  .stat {
+    background: linear-gradient(180deg, var(--charcoal-900) 0%, #131313 100%);
+    border: 1px solid rgba(255,255,255,.06);
+    border-radius: 16px;
+    padding: 18px 20px;
+    display: flex; flex-direction: column; gap: 6px;
+    position: relative; overflow: hidden;
+  }
+  .stat .lbl {
+    font-size: 10.5px; letter-spacing: 0.22em; text-transform: uppercase;
+    color: rgba(255,255,255,.45); font-weight: 500;
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  .stat .lbl svg { width: 12px; height: 12px; color: var(--gold-400); }
+  .stat .val {
+    font-family: 'Playfair Display', serif;
+    font-size: 30px; font-weight: 500; line-height: 1;
+    letter-spacing: -0.01em;
+  }
+  .stat .val small {
+    font-family: 'Inter'; font-size: 12px; font-weight: 400;
+    color: rgba(255,255,255,.45); margin-left: 4px;
+  }
+  .stat .sub { font-size: 12px; color: rgba(255,255,255,.5); }
+  .stat.gold {
+    background: linear-gradient(180deg, rgba(214,169,58,.08) 0%, rgba(214,169,58,.02) 100%);
+    border-color: rgba(214,169,58,.22);
+  }
+  .stat.gold .val { color: var(--gold-300); }
+
+  /* ───── Section heading ───── */
+  .section-head {
+    display: flex; align-items: baseline; justify-content: space-between;
+    margin-bottom: 18px;
+  }
+  .section-head h2 {
+    font-family: 'Playfair Display', serif;
+    font-size: 22px; font-weight: 500;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .section-head h2::before { content: ''; width: 22px; height: 1px; background: var(--gold-500); }
+  .section-head .link {
+    font-size: 13px; color: rgba(255,255,255,.55);
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .section-head .link:hover { color: var(--gold-400); }
+  .section-head .link svg { width: 12px; height: 12px; }
+
+  /* ───── Hero next RDV ───── */
+  .next {
+    background:
+      radial-gradient(ellipse 60% 80% at 90% 10%, rgba(214,169,58,.18), transparent 60%),
+      linear-gradient(180deg, var(--charcoal-900) 0%, #0d0d0d 100%);
+    border: 1px solid rgba(214,169,58,.18);
+    border-radius: 24px;
+    padding: 32px 36px;
+    margin-bottom: 36px;
+    position: relative;
+    overflow: hidden;
+  }
+  .next .corner-deco {
+    position: absolute; top: 0; right: 0;
+    width: 220px; height: 220px;
+    background: radial-gradient(circle at top right, rgba(214,169,58,.12), transparent 60%);
+    pointer-events: none;
+  }
+  .next-grid {
+    display: grid; grid-template-columns: auto 1fr auto;
+    gap: 32px; align-items: center; position: relative;
+  }
+  .date-tile {
+    width: 116px;
+    border-radius: 18px;
+    background: linear-gradient(180deg, #221a09 0%, #0e0a04 100%);
+    border: 1px solid rgba(214,169,58,.28);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 18px 0;
+    text-align: center;
+  }
+  .date-tile .month {
+    font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase;
+    color: var(--gold-400); font-weight: 500;
+  }
+  .date-tile .day {
+    font-family: 'Playfair Display', serif;
+    font-size: 56px; line-height: 1; font-weight: 500;
+    color: var(--white); margin: 6px 0;
+  }
+  .date-tile .dow {
+    font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase;
+    color: rgba(255,255,255,.55);
+  }
+
+  .next-info { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .next-info .label-row {
+    font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase;
+    color: var(--green); font-weight: 500;
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  .next-info .label-row .pulse {
+    width: 7px; height: 7px; border-radius: 999px; background: var(--green);
+    box-shadow: 0 0 0 4px rgba(88,192,138,.18);
+    animation: pulse 1.8s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%,100% { opacity: 1; transform: scale(1); }
+    50% { opacity: .5; transform: scale(1.2); }
+  }
+  .next-info h2 {
+    font-family: 'Playfair Display', serif;
+    font-size: 30px; font-weight: 500; line-height: 1.1;
+  }
+  .next-info h2 em { font-style: italic; color: var(--gold-300); font-weight: 400; }
+  .next-info .meta {
+    display: flex; gap: 22px; flex-wrap: wrap;
+    color: rgba(255,255,255,.7); font-size: 13.5px;
+  }
+  .next-info .meta span {
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  .next-info .meta svg { width: 14px; height: 14px; color: var(--gold-400); }
+  .next-info .ref {
+    font-size: 11.5px; color: rgba(255,255,255,.4);
+    font-family: 'JetBrains Mono', monospace;
+    margin-top: 2px;
+  }
+
+  .next-actions { display: flex; flex-direction: column; gap: 10px; }
+
+  /* ───── Rebook grid ───── */
+  .rebook-grid {
+    display: grid; grid-template-columns: 1.4fr 1fr;
+    gap: 22px;
+    margin-bottom: 36px;
+  }
+
+  .repeat-card {
+    background:
+      radial-gradient(ellipse 50% 70% at 100% 0%, rgba(214,169,58,.10), transparent 60%),
+      linear-gradient(180deg, var(--charcoal-900) 0%, #131313 100%);
+    border: 1px solid rgba(255,255,255,.06);
+    border-radius: 20px;
+    padding: 28px 30px;
+    display: flex; flex-direction: column; gap: 18px;
+    position: relative; overflow: hidden;
+  }
+  .repeat-card .tag {
+    align-self: flex-start;
+    font-size: 10.5px; letter-spacing: 0.24em; text-transform: uppercase;
+    color: var(--gold-400); font-weight: 500;
+    padding: 6px 12px;
+    background: rgba(214,169,58,.10);
+    border: 1px solid rgba(214,169,58,.2);
+    border-radius: 999px;
+  }
+  .repeat-card .body { display: flex; gap: 22px; align-items: center; }
+  .repeat-card .visual {
+    width: 110px; height: 110px; border-radius: 16px;
+    flex-shrink: 0;
+    background:
+      repeating-linear-gradient(135deg, rgba(214,169,58,.18) 0 6px, transparent 6px 14px),
+      linear-gradient(180deg, #1a1408 0%, #0e0a04 100%);
+    border: 1px solid rgba(214,169,58,.25);
+    display: grid; place-items: center;
+    position: relative;
+  }
+  .repeat-card .visual::after {
+    content: 'COUPE';
+    position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+    font-family: 'JetBrains Mono', monospace; font-size: 8px;
+    color: rgba(214,169,58,.7); letter-spacing: 0.2em;
+  }
+  .repeat-card .visual svg { width: 48px; height: 48px; color: var(--gold-300); }
+  .repeat-card h3 {
+    font-family: 'Playfair Display', serif;
+    font-size: 26px; font-weight: 500; line-height: 1.15;
+    margin-bottom: 6px;
+  }
+  .repeat-card h3 em { font-style: italic; color: var(--gold-300); font-weight: 400; }
+  .repeat-card .details { color: rgba(255,255,255,.6); font-size: 13.5px; line-height: 1.6; }
+  .repeat-card .details strong { color: var(--white); font-weight: 500; }
+  .repeat-card .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+
+  .new-card {
+    background:
+      linear-gradient(180deg, rgba(214,169,58,.16) 0%, rgba(214,169,58,.04) 100%);
+    border: 1px solid rgba(214,169,58,.35);
+    border-radius: 20px;
+    padding: 28px 26px;
+    display: flex; flex-direction: column; justify-content: space-between;
+    gap: 18px;
+    position: relative; overflow: hidden;
+  }
+  .new-card::before {
+    content: '';
+    position: absolute;
+    inset: -50px -50px auto auto;
+    width: 200px; height: 200px;
+    border-radius: 999px;
+    background: radial-gradient(circle, rgba(214,169,58,.25), transparent 60%);
+    pointer-events: none;
+  }
+  .new-card .ic {
+    width: 48px; height: 48px; border-radius: 14px;
+    background: var(--gold-500); color: var(--black);
+    display: grid; place-items: center;
+    position: relative;
+  }
+  .new-card .ic svg { width: 22px; height: 22px; }
+  .new-card h3 {
+    font-family: 'Playfair Display', serif;
+    font-size: 24px; font-weight: 500; line-height: 1.15;
+    position: relative;
+  }
+  .new-card p { color: rgba(255,255,255,.7); font-size: 13.5px; line-height: 1.55; position: relative; }
+  .new-card .btn { position: relative; align-self: flex-start; }
+
+  /* ───── Favorites ───── */
+  .fav-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 14px; margin-bottom: 36px;
+  }
+  .fav {
+    background: var(--charcoal-900);
+    border: 1px solid rgba(255,255,255,.06);
+    border-radius: 16px;
+    padding: 18px 20px;
+    display: flex; flex-direction: column; gap: 6px;
+    cursor: pointer; transition: all .25s;
+    position: relative;
+  }
+  .fav:hover {
+    border-color: var(--gold-400);
+    transform: translateY(-2px);
+    background: linear-gradient(180deg, var(--charcoal-900) 0%, #1f1a10 100%);
+  }
+  .fav .star { position: absolute; top: 14px; right: 14px; color: var(--gold-400); }
+  .fav .star svg { width: 14px; height: 14px; }
+  .fav h4 { font-family: 'Playfair Display', serif; font-size: 17px; font-weight: 500; padding-right: 24px; }
+  .fav .info { color: rgba(255,255,255,.5); font-size: 12.5px; }
+  .fav .info .dot { color: rgba(255,255,255,.25); margin: 0 6px; }
+  .fav .foot {
+    margin-top: 10px;
+    display: flex; justify-content: space-between; align-items: center;
+    border-top: 1px dashed rgba(255,255,255,.08);
+    padding-top: 10px;
+  }
+  .fav .price { font-family: 'Playfair Display'; color: var(--gold-300); font-size: 17px; font-weight: 500; }
+  .fav .last { font-size: 11.5px; color: rgba(255,255,255,.4); font-family: 'JetBrains Mono', monospace; }
+
+  /* ───── History ───── */
+  .history {
+    background: linear-gradient(180deg, var(--charcoal-900) 0%, #131313 100%);
+    border: 1px solid rgba(255,255,255,.06);
+    border-radius: 20px;
+    overflow: hidden;
+  }
+  .history-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 22px 26px;
+    border-bottom: 1px dashed rgba(255,255,255,.08);
+  }
+  .history-head h2 {
+    font-family: 'Playfair Display', serif;
+    font-size: 22px; font-weight: 500;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .history-head h2::before { content: ''; width: 22px; height: 1px; background: var(--gold-500); }
+  .history-head .tabs { display: flex; gap: 6px; }
+  .history-head .tab {
+    background: transparent; border: 1px solid rgba(255,255,255,.08);
+    color: rgba(255,255,255,.7); font-size: 12.5px;
+    padding: 8px 14px; border-radius: 999px;
+    cursor: pointer; font-family: inherit; font-weight: 500;
+    transition: all .2s;
+  }
+  .history-head .tab.active { background: var(--white); color: var(--black); border-color: var(--white); }
+  .history-head .tab:hover:not(.active) { border-color: var(--gold-400); color: var(--white); }
+
+  .hist-row {
+    display: grid;
+    grid-template-columns: 80px 1.4fr 1fr 0.8fr auto;
+    gap: 24px; align-items: center;
+    padding: 22px 26px;
+    border-bottom: 1px solid rgba(255,255,255,.04);
+    transition: background .2s;
+  }
+  .hist-row:last-child { border-bottom: 0; }
+  .hist-row:hover { background: rgba(255,255,255,.02); }
+
+  .hist-date { text-align: center; }
+  .hist-date .d { font-family: 'Playfair Display', serif; font-size: 26px; font-weight: 500; line-height: 1; }
+  .hist-date .m { font-size: 10.5px; letter-spacing: 0.2em; text-transform: uppercase; color: rgba(255,255,255,.45); margin-top: 4px; }
+
+  .hist-service { display: flex; flex-direction: column; gap: 4px; }
+  .hist-service strong { font-family: 'Playfair Display', serif; font-size: 18px; font-weight: 500; }
+  .hist-service small { color: rgba(255,255,255,.5); font-size: 12.5px; }
+
+  .hist-with { color: rgba(255,255,255,.7); font-size: 13px; display: flex; align-items: center; gap: 10px; }
+  .hist-with .mini-av {
+    width: 28px; height: 28px; border-radius: 999px;
+    background: linear-gradient(135deg, var(--gold-300), var(--gold-700));
+    color: var(--black); display: grid; place-items: center;
+    font-family: 'Playfair Display'; font-weight: 600; font-size: 11px;
+  }
+
+  .hist-price { font-family: 'JetBrains Mono', monospace; color: rgba(255,255,255,.85); font-size: 13.5px; text-align: right; }
+  .hist-price small { display: block; font-family: 'Inter'; font-size: 10.5px; color: rgba(255,255,255,.4); margin-top: 2px; }
+
+  .hist-actions { display: flex; gap: 8px; }
+  .icon-btn {
+    width: 36px; height: 36px; border-radius: 10px;
+    background: transparent; border: 1px solid rgba(255,255,255,.08);
+    color: rgba(255,255,255,.65); cursor: pointer;
+    display: grid; place-items: center;
+    transition: all .2s;
+  }
+  .icon-btn:hover { border-color: var(--gold-400); color: var(--gold-300); background: rgba(214,169,58,.06); }
+  .icon-btn svg { width: 14px; height: 14px; }
+
+  .hist-foot { padding: 18px 26px; text-align: center; color: rgba(255,255,255,.5); font-size: 13px; }
+  .hist-foot a { color: var(--gold-400); }
+  .hist-foot a:hover { text-decoration: underline; }
+
+  .section { margin-bottom: 36px; }
+
+  /* ───── Footer ───── */
+  footer { background: #050505; color: #fff; padding: 70px 56px 36px; }
+  .footer-inner { max-width: 1320px; margin: 0 auto; }
+  .footer-grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 48px; margin-bottom: 60px; }
+  .footer-brand { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+  .footer-brand-name { font-family: 'Playfair Display', serif; font-size: 22px; font-weight: 500; letter-spacing: 0.02em; }
+  .footer-brand-name .w { color: var(--gold-400); }
+  .footer-desc { color: rgba(255,255,255,.55); font-size: 14px; line-height: 1.7; max-width: 320px; }
+  .footer-col h4 { font-size: 13px; letter-spacing: 0.22em; text-transform: uppercase; font-weight: 600; margin-bottom: 22px; }
+  .footer-col ul { list-style: none; display: flex; flex-direction: column; gap: 12px; }
+  .footer-col a { color: rgba(255,255,255,.65); font-size: 14.5px; }
+  .footer-col a:hover { color: var(--gold-400); }
+  .footer-bottom {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-top: 24px; border-top: 1px solid rgba(255,255,255,.08);
+    color: rgba(255,255,255,.4); font-size: 13px;
+  }
+
+  @media (max-width: 980px) {
+    .page { padding: 32px 22px 60px; }
+    nav.top { padding: 18px 22px; }
+    .top-nav { display: none; }
+    .stat-strip { grid-template-columns: 1fr 1fr; }
+    .next-grid { grid-template-columns: 1fr; }
+    .next-actions { flex-direction: row; flex-wrap: wrap; }
+    .rebook-grid { grid-template-columns: 1fr; }
+    .fav-grid { grid-template-columns: 1fr; }
+    .repeat-card .body { flex-direction: column; align-items: flex-start; }
+    .hist-row { grid-template-columns: 60px 1fr auto; }
+    .hist-with, .hist-price { display: none; }
+    .footer-grid { grid-template-columns: 1fr 1fr; gap: 32px; }
+    footer { padding: 48px 24px 32px; }
+  }
+  @media (max-width: 600px) {
+    .stat-strip { grid-template-columns: 1fr; }
+    .footer-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ─────────── TOP BAR ─────────── -->
+<nav class="top">
+  <a href="index.html" class="brand" aria-label="Accueil">
+    <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <g fill="#d4a93a">
+        <path d="M22 14 Q14 22 14 34 Q16 32 18 31 Q15 26 18 18 Z"/>
+        <path d="M18 22 Q12 28 13 38 Q16 35 19 34 Q15 30 17 24 Z"/>
+        <path d="M16 32 Q11 38 13 47 Q16 44 19 43 Q15 39 16 33 Z"/>
+        <path d="M16 42 Q13 47 17 54 Q19 50 22 49 Q19 46 18 41 Z"/>
+      </g>
+      <g fill="#d4a93a" transform="translate(64,0) scale(-1,1)">
+        <path d="M22 14 Q14 22 14 34 Q16 32 18 31 Q15 26 18 18 Z"/>
+        <path d="M18 22 Q12 28 13 38 Q16 35 19 34 Q15 30 17 24 Z"/>
+        <path d="M16 32 Q11 38 13 47 Q16 44 19 43 Q15 39 16 33 Z"/>
+        <path d="M16 42 Q13 47 17 54 Q19 50 22 49 Q19 46 18 41 Z"/>
+      </g>
+      <text x="32" y="40" text-anchor="middle"
+            font-family="Playfair Display, serif" font-size="26" font-weight="500"
+            fill="#ffffff">w</text>
+    </svg>
+    <span class="wm"><span class="w">w</span>illobarber</span>
+  </a>
+
+  <div class="top-nav">
+    <a href="mon-espace.html" class="active">Mon espace</a>
+    <a href="booking.html">Réserver</a>
+    <a href="#">Cartes cadeaux</a>
+  </div>
+
+  <div class="user-chip" tabindex="0">
+    <div class="av" id="chipAv">A</div>
+    <span class="name" id="chipName">Mon espace</span>
+    <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+    <div class="user-dropdown">
+      <a href="booking.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Nouveau rendez-vous
+      </a>
+      <div class="ddivider"></div>
+      <button type="button" class="logout" onclick="willoLogout()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        Se déconnecter
+      </button>
+    </div>
+  </div>
+</nav>
+
+<!-- ─────────── PAGE ─────────── -->
+<div class="page">
+
+  <!-- Greeting -->
+  <header class="greet">
+    <div class="left">
+      <div class="eyebrow">— Bonjour Antoine</div>
+      <h1>Votre espace, <em>au poil.</em></h1>
+      <p class="lede">Retrouvez votre prochain rendez-vous, votre historique et reprenez votre coupe en deux clics.</p>
+    </div>
+    <div class="right">
+      <a href="booking.html" class="btn btn-primary">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Nouveau rendez-vous
+      </a>
+    </div>
+  </header>
+
+  <!-- Stat strip -->
+  <div class="stat-strip">
+    <div class="stat">
+      <div class="lbl">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        Visites
+      </div>
+      <div class="val">12</div>
+      <div class="sub">Depuis nov. 2024</div>
+    </div>
+    <div class="stat">
+      <div class="lbl">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
+        Dernière visite
+      </div>
+      <div class="val">28 <small>jours</small></div>
+      <div class="sub">Coupe + Barbe · 24 avril</div>
+    </div>
+    <div class="stat gold">
+      <div class="lbl">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15 8.5 22 9.3 17 14 18.2 21 12 17.8 5.8 21 7 14 2 9.3 9 8.5 12 2"/></svg>
+        Points fidélité
+      </div>
+      <div class="val">240 <small>/ 300</small></div>
+      <div class="sub">Plus que 60 pts pour −20 €</div>
+    </div>
+  </div>
+
+  <!-- Next appointment hero -->
+  <section class="section">
+    <div class="next">
+      <div class="corner-deco"></div>
+      <div class="next-grid">
+        <div class="date-tile">
+          <div class="month" id="rdvMonth">Mai</div>
+          <div class="day" id="rdvDay">23</div>
+          <div class="dow" id="rdvDow">Sam.</div>
+        </div>
+        <div class="next-info">
+          <div class="label-row"><span class="pulse"></span>Prochain rendez-vous · dans 4 jours</div>
+          <h2 id="rdvTitle">Coupe <em>+ Barbe</em></h2>
+          <div class="meta">
+            <span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
+              <span id="rdvTime">14:00 → 15:15 · 1h15</span>
+            </span>
+            <span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 22c0-4 4-7 8-7s8 3 8 7"/></svg>
+              <span id="rdvBarber">Avec Willo</span>
+            </span>
+            <span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
+              78 r. A. van Zande, Ixelles
+            </span>
+            <span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="13" rx="2"/><line x1="2" y1="11" x2="22" y2="11"/></svg>
+              Solde 42,70 € au salon
+            </span>
+          </div>
+          <div class="ref" id="rdvRef">Réf. WB-2026-04827 · acompte 10 € réglé le 24 mai</div>
+        </div>
+        <div class="next-actions">
+          <a href="#" class="btn btn-primary btn-sm" id="calBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            Ajouter au calendrier
+          </a>
+          <a href="#" class="btn btn-ghost btn-sm">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0"/><polyline points="12 7 12 12 15 14"/></svg>
+            Reprogrammer
+          </a>
+          <a href="#" class="btn btn-ghost btn-sm" style="color:rgba(226,98,90,.85);border-color:rgba(226,98,90,.2);">
+            Annuler
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Rebook + new RDV -->
+  <section class="section">
+    <div class="section-head">
+      <h2>Reprenez là où vous en étiez</h2>
+    </div>
+    <div class="rebook-grid">
+      <article class="repeat-card">
+        <span class="tag">Votre coupe habituelle · 8 fois</span>
+        <div class="body">
+          <div class="visual" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 13c0-4 2.5-7 6-7s6 3 6 7"/>
+              <path d="M6 13c0 1 .5 2 1.5 2.5"/>
+              <path d="M18 13c0 1-.5 2-1.5 2.5"/>
+              <path d="M8 17c1.5 1 5 1 7 0"/>
+              <path d="M8.5 18.5l-1 2"/>
+              <path d="M15.5 18.5l1 2"/>
+            </svg>
+          </div>
+          <div>
+            <h3>Coupe <em>+ Barbe</em> + Soin du visage</h3>
+            <p class="details">
+              <strong>Avec Willo</strong> · 1h15 · dégradé bas + barbe sculptée<br/>
+              Dernière fois le <strong>24 avr.</strong> à 14:30 · <strong>62,00 €</strong>
+            </p>
+          </div>
+        </div>
+        <div class="actions">
+          <a href="booking.html" class="btn btn-primary">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 4 21 10 15 10"/></svg>
+            Reprendre la même coupe
+          </a>
+          <a href="booking.html" class="btn btn-ghost">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+            Adapter
+          </a>
+        </div>
+      </article>
+
+      <article class="new-card">
+        <div>
+          <div class="ic">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </div>
+        </div>
+        <div>
+          <h3>Envie de changer ?</h3>
+          <p>Explorez la carte complète, choisissez un nouveau service ou un autre barbier.</p>
+        </div>
+        <a href="booking.html" class="btn btn-primary">
+          Nouveau rendez-vous
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </a>
+      </article>
+    </div>
+  </section>
+
+  <!-- Favorites -->
+  <section class="section">
+    <div class="section-head">
+      <h2>Vos favoris</h2>
+      <a href="booking.html" class="link">Voir toute la carte
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+      </a>
+    </div>
+    <div class="fav-grid">
+      <article class="fav">
+        <span class="star"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15 8.5 22 9.3 17 14 18.2 21 12 17.8 5.8 21 7 14 2 9.3 9 8.5"/></svg></span>
+        <h4>Coupe + Barbe</h4>
+        <div class="info">45 min<span class="dot">·</span>Avec Willo</div>
+        <div class="foot">
+          <span class="price">30 €</span>
+          <span class="last">8× · dernière 24/04</span>
+        </div>
+      </article>
+      <article class="fav">
+        <span class="star"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15 8.5 22 9.3 17 14 18.2 21 12 17.8 5.8 21 7 14 2 9.3 9 8.5"/></svg></span>
+        <h4>Soin du visage</h4>
+        <div class="info">30 min<span class="dot">·</span>Add-on</div>
+        <div class="foot">
+          <span class="price">32 €</span>
+          <span class="last">3× · dernière 24/04</span>
+        </div>
+      </article>
+      <article class="fav">
+        <span class="star"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15 8.5 22 9.3 17 14 18.2 21 12 17.8 5.8 21 7 14 2 9.3 9 8.5"/></svg></span>
+        <h4>Coupe express</h4>
+        <div class="info">25 min<span class="dot">·</span>Tout barbier</div>
+        <div class="foot">
+          <span class="price">22 €</span>
+          <span class="last">1× · dernière 12/01</span>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- History -->
+  <section class="section">
+    <div class="history">
+      <div class="history-head">
+        <h2>Historique</h2>
+        <div class="tabs">
+          <button class="tab active" data-tab="all">Tous</button>
+          <button class="tab" data-tab="2026">2026</button>
+          <button class="tab" data-tab="2025">2025</button>
+        </div>
+      </div>
+
+      <div class="hist-row">
+        <div class="hist-date"><div class="d">23</div><div class="m">Mai 26</div></div>
+        <div class="hist-service"><strong>Coupe + Barbe + Soin du visage</strong><small>Réf. WB-2026-04827 · à venir</small></div>
+        <div class="hist-with"><div class="mini-av">W</div>Avec Willo</div>
+        <div class="hist-price">52,70 € <small>acompte 10 €</small></div>
+        <div class="hist-actions">
+          <button class="icon-btn" aria-label="Reprogrammer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
+          </button>
+          <button class="icon-btn" aria-label="Voir détails">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="hist-row">
+        <div class="hist-date"><div class="d">24</div><div class="m">Avr 26</div></div>
+        <div class="hist-service"><strong>Coupe + Barbe</strong><small>Dégradé bas + barbe sculptée</small></div>
+        <div class="hist-with"><div class="mini-av">W</div>Avec Willo</div>
+        <div class="hist-price">30,00 € <small>Payé carte</small></div>
+        <div class="hist-actions">
+          <button class="icon-btn" aria-label="Reprendre">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 4 21 10 15 10"/></svg>
+          </button>
+          <button class="icon-btn" aria-label="Facture">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="hist-row">
+        <div class="hist-date"><div class="d">22</div><div class="m">Mar 26</div></div>
+        <div class="hist-service"><strong>Coupe + Barbe</strong><small>Habituel</small></div>
+        <div class="hist-with"><div class="mini-av">W</div>Avec Willo</div>
+        <div class="hist-price">30,00 € <small>Payé espèces</small></div>
+        <div class="hist-actions">
+          <button class="icon-btn" aria-label="Reprendre">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 4 21 10 15 10"/></svg>
+          </button>
+          <button class="icon-btn" aria-label="Facture">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="hist-row">
+        <div class="hist-date"><div class="d">18</div><div class="m">Fév 26</div></div>
+        <div class="hist-service"><strong>Coupe + Barbe + Soin du visage</strong><small>Saint Valentin · pack rituel</small></div>
+        <div class="hist-with"><div class="mini-av">W</div>Avec Willo</div>
+        <div class="hist-price">62,00 € <small>Payé carte</small></div>
+        <div class="hist-actions">
+          <button class="icon-btn" aria-label="Reprendre">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 4 21 10 15 10"/></svg>
+          </button>
+          <button class="icon-btn" aria-label="Facture">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="hist-row">
+        <div class="hist-date"><div class="d">12</div><div class="m">Jan 26</div></div>
+        <div class="hist-service"><strong>Coupe express</strong><small>Service rapide</small></div>
+        <div class="hist-with"><div class="mini-av">L</div>Avec Lucas</div>
+        <div class="hist-price">22,00 € <small>Payé carte</small></div>
+        <div class="hist-actions">
+          <button class="icon-btn" aria-label="Reprendre">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 4 21 10 15 10"/></svg>
+          </button>
+          <button class="icon-btn" aria-label="Facture">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="hist-foot">
+        <a href="#">Voir tout l'historique (12 visites) →</a>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<!-- ─────────── FOOTER ─────────── -->
+<footer>
+  <div class="footer-inner">
+    <div class="footer-grid">
+      <div>
+        <div class="footer-brand">
+          <svg viewBox="0 0 64 64" width="40" height="40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <g fill="#d4a93a">
+              <path d="M22 14 Q14 22 14 34 Q16 32 18 31 Q15 26 18 18 Z"/>
+              <path d="M18 22 Q12 28 13 38 Q16 35 19 34 Q15 30 17 24 Z"/>
+              <path d="M16 32 Q11 38 13 47 Q16 44 19 43 Q15 39 16 33 Z"/>
+              <path d="M16 42 Q13 47 17 54 Q19 50 22 49 Q19 46 18 41 Z"/>
+            </g>
+            <g fill="#d4a93a" transform="translate(64,0) scale(-1,1)">
+              <path d="M22 14 Q14 22 14 34 Q16 32 18 31 Q15 26 18 18 Z"/>
+              <path d="M18 22 Q12 28 13 38 Q16 35 19 34 Q15 30 17 24 Z"/>
+              <path d="M16 32 Q11 38 13 47 Q16 44 19 43 Q15 39 16 33 Z"/>
+              <path d="M16 42 Q13 47 17 54 Q19 50 22 49 Q19 46 18 41 Z"/>
+            </g>
+            <text x="32" y="40" text-anchor="middle" font-family="Playfair Display, serif" font-size="26" font-weight="500" fill="#ffffff">w</text>
+          </svg>
+          <span class="footer-brand-name"><span class="w">w</span>illobarber</span>
+        </div>
+        <p class="footer-desc">L'art de la coupe, l'esprit du détail. Barbier privé · Rue Auguste van Zande 78, sur rendez-vous uniquement.</p>
+      </div>
+      <div class="footer-col">
+        <h4>Salon</h4>
+        <ul>
+          <li><a href="index.html#services">Prestations</a></li>
+          <li><a href="index.html#equipe">Équipe</a></li>
+          <li><a href="index.html#avis">Avis clients</a></li>
+          <li><a href="dashboard.html">Espace admin</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>Pratique</h4>
+        <ul>
+          <li><a href="booking.html">Réserver</a></li>
+          <li><a href="#">Carte cadeau</a></li>
+          <li><a href="#">Politique d'annulation</a></li>
+          <li><a href="#">Mentions légales</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>Contact</h4>
+        <ul>
+          <li><a href="#">Rue Auguste van Zande 78, 1082</a></li>
+          <li><a href="tel:+32465782970">0465 78 29 70</a></li>
+          <li><a href="mailto:hello@willobarber.fr">hello@willobarber.fr</a></li>
+          <li><a href="#">Mar — Dim · 11h — 21h</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>© 2026 WilloBarber. Tous droits réservés.</span>
+      <span>Site conçu pour les hommes qui prennent leur temps.</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+  // ── Auth ──
+  function getUser() {
+    try { return JSON.parse(localStorage.getItem('willo_user')); } catch { return null; }
+  }
+
+  function willoLogout() {
+    localStorage.removeItem('willo_user');
+    window.location.href = 'index.html';
+  }
+
+  (function initAuth() {
+    const user = getUser();
+    if (!user) {
+      // Non connecté → retour accueil avec paramètre pour ouvrir la modale
+      window.location.href = 'index.html?login=1';
+      return;
+    }
+    const initiale = (user.prenom || user.email || 'U')[0].toUpperCase();
+    const prenom = user.prenom || user.email.split('@')[0];
+
+    document.getElementById('chipAv').textContent = initiale;
+    document.getElementById('chipName').textContent = prenom;
+
+    // Greeting dynamique
+    const eyebrow = document.querySelector('.greet .eyebrow');
+    if (eyebrow) eyebrow.textContent = '— Bonjour ' + prenom;
+  })();
+
+  // ── Tab switcher ──
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', function () {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      this.classList.add('active');
+    });
+  });
+
+  // Load booking data from localStorage
+  const rdv = JSON.parse(localStorage.getItem('willo_booking') || 'null');
+  if (rdv) {
+    const MONTHS = ['Jan','Fév','Mar','Avr','Mai','Juin','Juil','Août','Sep','Oct','Nov','Déc'];
+    const DAYS   = ['Dim.','Lun.','Mar.','Mer.','Jeu.','Ven.','Sam.'];
+    const mMap   = {jan:0,'fév':1,fev:1,mar:2,avr:3,mai:4,juin:5,juil:6,'août':7,aout:7,sep:8,oct:9,nov:10,'déc':11,dec:11};
+    if (rdv.date) {
+      const parts = rdv.date.split(' ');
+      const d = parseInt(parts[0]);
+      const mKey = (parts[1] || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+      const mIdx = mMap[mKey];
+      if (!isNaN(d) && mIdx !== undefined) {
+        const dateObj = new Date(2026, mIdx, d);
+        document.getElementById('rdvDay').textContent   = d;
+        document.getElementById('rdvMonth').textContent = MONTHS[mIdx];
+        document.getElementById('rdvDow').textContent   = DAYS[dateObj.getDay()];
+      }
+    }
+    if (rdv.svc)    document.getElementById('rdvTitle').textContent  = rdv.svc.name;
+    if (rdv.time)   document.getElementById('rdvTime').textContent   = rdv.time + (rdv.svc?.dur ? ' · ' + rdv.svc.dur : '');
+    if (rdv.barber) document.getElementById('rdvBarber').textContent = 'Avec ' + rdv.barber;
+    if (rdv.refCode) document.getElementById('rdvRef').textContent   = 'Réf. ' + rdv.refCode + ' · acompte 10 € réglé';
+  }
+
+  // Calendar button
+  document.getElementById('calBtn').addEventListener('click', function (e) {
+    e.preventDefault();
+    const start = '20260523T140000';
+    const end   = '20260523T151500';
+    const title = encodeURIComponent('Coupe + Barbe — WilloBarber');
+    const loc   = encodeURIComponent('78 rue Auguste van Zande, 1082');
+    window.open(
+      `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${start}/${end}&location=${loc}`,
+      '_blank'
+    );
+  });
+</script>
+</body>
+</html>
