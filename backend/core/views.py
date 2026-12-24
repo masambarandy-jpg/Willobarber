@@ -2339,13 +2339,17 @@ def download_final_invoice(request, pk):
     except Reservation.DoesNotExist:
         return Response({'error': 'Réservation introuvable.'}, status=status.HTTP_404_NOT_FOUND)
 
-    if reservation.payment_status != 'paid_onsite':
+    if reservation.payment_status == 'paid_onsite':
+        pdf_bytes, invoice_number = build_final_invoice_pdf(reservation)
+    elif reservation.payment_status == 'paid_online':
+        invoice_number = online_invoice_number(reservation)
+        pdf_bytes = build_online_invoice_pdf(reservation, invoice_number)
+    else:
         return Response(
-            {'error': "La réservation n'est pas marquée comme payée au salon."},
+            {'error': "La réservation n'est pas marquée comme payée."},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    pdf_bytes, invoice_number = build_final_invoice_pdf(reservation)
     response = HttpResponse(pdf_bytes, content_type='application/pdf')
     response['Content-Disposition'] = f'attachment; filename="{invoice_number}.pdf"'
     return response
