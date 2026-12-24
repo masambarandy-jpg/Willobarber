@@ -275,7 +275,6 @@ const fr = {
   'reservations.receiptTitle': 'Reçu',
   'reservations.viewAllHistoryPrefix': "Voir tout l'historique",
   'reservations.rdvCountWord': 'RDV',
-  'reservations.operationsCountWord': 'opérations',
   'reservations.hideHistory': "Masquer l'historique",
   'reservations.loadErrorTitle': 'Impossible de charger votre historique',
   'reservations.loadErrorSubtitle': 'Vérifie ta connexion puis réessaie.',
@@ -370,8 +369,6 @@ const fr = {
   'reservations.loyalty.redeemSuccessTitle': 'Succès',
   'reservations.loyalty.redeemSuccess': 'Coupe offerte ajoutée à votre prochain RDV !',
 
-  'reservations.pointsHistoryTitle': 'HISTORIQUE DES POINTS',
-  'reservations.transactionsEmpty': 'Aucune transaction pour le moment.',
   'reservations.pointsSuffix': 'pts',
 
 
@@ -392,7 +389,6 @@ const fr = {
   'comment.collapsed.sent': 'Voir votre message',
   'comment.collapsed.message': 'Message',
   'comment.replyToast': 'Votre barbier vous a répondu !',
-  'reservations.tx.perChild': '10 pts par enfant',
 
   'reservations.cancelModal.title': 'Annuler ce rendez-vous',
   'reservations.cancelModal.remaining': 'Il reste {delay} avant le RDV',
@@ -1088,7 +1084,6 @@ const nl: Record<TranslationKey, string> = {
   'reservations.receiptTitle': 'Bon',
   'reservations.viewAllHistoryPrefix': 'Bekijk de volledige geschiedenis',
   'reservations.rdvCountWord': 'afspraken',
-  'reservations.operationsCountWord': 'bewerkingen',
   'reservations.hideHistory': 'Geschiedenis verbergen',
   'reservations.loadErrorTitle': 'Je kunt je geschiedenis niet laden',
   'reservations.loadErrorSubtitle': 'Controleer je verbinding en probeer opnieuw.',
@@ -1183,8 +1178,6 @@ const nl: Record<TranslationKey, string> = {
   'reservations.loyalty.redeemSuccessTitle': 'Gelukt',
   'reservations.loyalty.redeemSuccess': 'Gratis knipbeurt toegevoegd aan uw volgende afspraak!',
 
-  'reservations.pointsHistoryTitle': 'PUNTENGESCHIEDENIS',
-  'reservations.transactionsEmpty': 'Nog geen transacties.',
   'reservations.pointsSuffix': 'pt',
 
 
@@ -1205,7 +1198,6 @@ const nl: Record<TranslationKey, string> = {
   'comment.collapsed.sent': 'Bekijk je bericht',
   'comment.collapsed.message': 'Bericht',
   'comment.replyToast': 'Je barbier heeft geantwoord!',
-  'reservations.tx.perChild': '10 pt per kind',
 
   'reservations.cancelModal.title': 'Deze afspraak annuleren',
   'reservations.cancelModal.remaining': 'Nog {delay} tot de afspraak',
@@ -1897,7 +1889,6 @@ const en: Record<TranslationKey, string> = {
   'reservations.receiptTitle': 'Receipt',
   'reservations.viewAllHistoryPrefix': 'Show full history',
   'reservations.rdvCountWord': 'appointments',
-  'reservations.operationsCountWord': 'operations',
   'reservations.hideHistory': 'Hide history',
   'reservations.loadErrorTitle': "Couldn't load your history",
   'reservations.loadErrorSubtitle': 'Check your connection and try again.',
@@ -1992,8 +1983,6 @@ const en: Record<TranslationKey, string> = {
   'reservations.loyalty.redeemSuccessTitle': 'Success',
   'reservations.loyalty.redeemSuccess': 'Free cut added to your next appointment!',
 
-  'reservations.pointsHistoryTitle': 'POINTS HISTORY',
-  'reservations.transactionsEmpty': 'No transactions yet.',
   'reservations.pointsSuffix': 'pts',
 
 
@@ -2014,7 +2003,6 @@ const en: Record<TranslationKey, string> = {
   'comment.collapsed.sent': 'View your message',
   'comment.collapsed.message': 'Message',
   'comment.replyToast': 'Your barber replied!',
-  'reservations.tx.perChild': '10 pts per child',
 
   'reservations.cancelModal.title': 'Cancel this appointment',
   'reservations.cancelModal.remaining': '{delay} left before the appointment',

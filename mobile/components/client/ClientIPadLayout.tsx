@@ -24,6 +24,7 @@ import Svg, { Path, Polyline } from 'react-native-svg';
 import { useAuth } from '@/hooks/useAuth';
 import { useReservations } from '@/hooks/useReservations';
 import { useSidebarCollapsed } from '@/hooks/useSidebarCollapsed';
+import { useClientNotifications } from '@/contexts/ClientNotificationsContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import type { TranslationKey } from '@/i18n/translations';
 import type { Reservation } from '@/types';
@@ -87,6 +88,7 @@ export default function ClientIPadLayout({ active, children }: Props) {
   const { t } = useLanguage();
   // Store partagé avec Mon espace : un RDV réservé ou annulé recompose la carte.
   const { upcomingSorted } = useReservations();
+  const { unreadCount } = useClientNotifications();
   const { collapsed, toggle } = useSidebarCollapsed();
 
   const firstName = user?.first_name || user?.username || 'Client';
@@ -94,7 +96,6 @@ export default function ClientIPadLayout({ active, children }: Props) {
   const avatarLetter = (firstName ?? '').charAt(0).toUpperCase() || 'W';
 
   const nextReservation = isAuthenticated ? upcomingSorted[0] ?? null : null;
-  const upcomingCount = isAuthenticated ? upcomingSorted.length : 0;
 
   const items: SidebarItem[] = [
     {
@@ -124,7 +125,7 @@ export default function ClientIPadLayout({ active, children }: Props) {
       icon: (c) => <GridIcon color={c} />,
       onPress: () => router.push(ROUTES.space as never),
       active: active === 'space',
-      badge: upcomingCount > 0 ? upcomingCount : null,
+      badge: unreadCount > 0 ? unreadCount : null,
     },
     {
       key: 'club',

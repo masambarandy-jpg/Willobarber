@@ -433,6 +433,18 @@ export default function ReservationsScreen() {
     refetch();
     refreshUser().catch(() => {});
   }, [refetch, refreshUser]));
+
+  // Mon espace fait office d'inbox : arriver dessus consomme les notifs client
+  // non-lues (le badge « Mon espace » de la sidebar se vide). Appel idempotent :
+  // un second focus ne trouve plus rien à marquer (filter renvoie []).
+  const {
+    notifications: clientNotifications,
+    markRead: markClientNotifRead,
+    commentReplyVersion,
+  } = useClientNotifications();
+  useFocusEffect(useCallback(() => {
+    clientNotifications.filter((n) => n.unread).forEach((n) => markClientNotifRead(n.id));
+  }, [clientNotifications, markClientNotifRead]));
   const [histFilter, setHistFilter] = useState('Tous');
   // null = aucun RDV sélectionné — le panneau de détail (tablette) affiche alors un
   // message de sélection par défaut plutôt que le premier élément de la liste.
@@ -442,7 +454,6 @@ export default function ReservationsScreen() {
   // affichée (colonne droite tablette ou écran téléphone).
   const historyScroll = useTrackedScroll();
   const histAccordion = useListAccordion(historyScroll);
-  const pointsAccordion = useListAccordion(historyScroll);
   // « Mes autres RDV à venir » vit dans la colonne gauche sur tablette/web,
   // dans l'unique ScrollView sur téléphone.
   const leftColScroll = useTrackedScroll();
@@ -539,8 +550,8 @@ export default function ReservationsScreen() {
     : Math.round((todayMidnight.getTime() - parseApiDate(lastVisitDate).getTime()) / (1000 * 60 * 60 * 24));
   const lastVisitLabel = formatLastVisit(lastVisitDays, t);
 
-  // Commentaires du client, rechargés quand le barbier répond (SSE new_comment_reply).
-  const { commentReplyVersion } = useClientNotifications();
+  // Commentaires du client, rechargés quand le barbier répond (SSE new_comment_reply),
+  // cf. le hook plus haut qui destructure déjà `commentReplyVersion`.
   const [myReviews, setMyReviews] = useState<Review[]>([]);
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -596,38 +607,6 @@ export default function ReservationsScreen() {
   );
   const nextRdvBalance = nextReservation ? balanceOf(nextReservation) : 0;
   const nextRdvBalanceLabel = balanceLabel(nextRdvBalance);
-
-  // Historique des points : un gain par RDV non annulé (points attribués dès la
-  // réservation, cf. core/loyalty.py). Les enfants d'un même groupe (même
-  // prestation enfant, même jour) sont regroupés : « Coupe enfant × 3 · +30 pts ».
-  const TRANSACTIONS: { id: string; date: string; reason: string; points: number; type: string }[] = (() => {
-    const groups = new Map<string, { r: Reservation & { time: string }; count: number; points: number }>();
-    [...allReservations]
-      .filter((r) => !NOT_A_VISIT_STATUSES.includes(r.status))
-      .sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`))
-      .forEach((r) => {
-        const key = r.service_category === 'enfant' ? `kids:${r.date}:${r.service_name}` : `rdv:${r.id}`;
-        const group = groups.get(key);
-        if (group) {
-          group.count += 1;
-          group.points += r.loyalty_points ?? 0;
-        } else {
-          groups.set(key, { r, count: 1, points: r.loyalty_points ?? 0 });
-        }
-      });
-    return [...groups.entries()].map(([key, { r, count, points }]) => {
-      const d = parseApiDate(r.date);
-      const date = `${d.getDate()} ${t(`reservations.monthAbbr.${d.getMonth()}` as TranslationKey)} ${d.getFullYear()}`;
-      const isKids = r.service_category === 'enfant';
-      return {
-        id: key,
-        date: isKids ? `${date} · ${t('reservations.tx.perChild')}` : date,
-        reason: count > 1 ? `${r.service_name} × ${count}` : r.service_name,
-        points,
-        type: 'earn',
-      };
-    });
-  })();
 
   const TIERS = TIERS_META.map(tier => ({
     ...tier,
@@ -790,29 +769,6 @@ export default function ReservationsScreen() {
     : HISTORIQUE.filter(h => h.annee === histFilter);
 
   const visibleHist = histAccordion.expanded ? filteredHist : filteredHist.slice(0, HISTORY_PREVIEW_COUNT);
-  const visibleTransactions = pointsAccordion.expanded ? TRANSACTIONS : TRANSACTIONS.slice(0, HISTORY_PREVIEW_COUNT);
-  const renderTransaction = (tx: (typeof TRANSACTIONS)[number]) => {
-    const isSpend = tx.type === 'spend';
-    const isBonus = tx.type === 'bonus';
-    const iconColor = isSpend ? '#E53935' : isBonus ? '#64B5F6' : '#C9A84C';
-    const ptColor   = isSpend ? '#E53935' : isBonus ? '#64B5F6' : '#4CAF50';
-    const ptPrefix  = isSpend ? '' : '+';
-    const iconChar  = isSpend ? '−' : isBonus ? '+' : '★';
-    return (
-      <View key={tx.id} style={styles.txRow}>
-        <View style={[styles.txIconCircle, { backgroundColor: iconColor + '22', borderColor: iconColor + '55' }]}>
-          <Text style={{ color: iconColor, fontSize: 14 }}>{iconChar}</Text>
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.txReason}>{tx.reason}</Text>
-          <Text style={styles.txDate}>{tx.date}</Text>
-        </View>
-        <Text style={[styles.txPoints, { color: ptColor }]}>
-          {ptPrefix}{Math.abs(tx.points)} pts
-        </Text>
-      </View>
-    );
-  };
 
   const histToggle = filteredHist.length > HISTORY_PREVIEW_COUNT && (
     <HistoryToggleButton
@@ -873,16 +829,6 @@ export default function ReservationsScreen() {
           : t('history.showHiddenCoupes').replace('{n}', String(hiddenCount))}
       </Text>
     </TouchableOpacity>
-  );
-
-  const pointsToggle = TRANSACTIONS.length > HISTORY_PREVIEW_COUNT && (
-    <HistoryToggleButton
-      expanded={pointsAccordion.expanded}
-      hiddenCount={TRANSACTIONS.length - HISTORY_PREVIEW_COUNT}
-      unit={t('reservations.operationsCountWord')}
-      onPress={pointsAccordion.toggle}
-      testID="btn-toggle-points-history"
-    />
   );
 
   const handleCancel = async (reason: string) => {
@@ -1548,21 +1494,6 @@ export default function ReservationsScreen() {
                 )}
               </View>
 
-              {/* Historique des points */}
-              <Text style={[styles.sectionKicker, { marginTop: 24 }]}>{t('reservations.pointsHistoryTitle')}</Text>
-              {showInitialLoader ? (
-                <ActivityIndicator color="#C9A84C" size="large" style={{ marginVertical: 30 }} />
-              ) : loadFailed ? (
-                <HistoryErrorBanner onRetry={refetch} testID="points-error-banner" />
-              ) : TRANSACTIONS.length === 0 ? (
-                <Text style={styles.emptyHist}>{t('reservations.transactionsEmpty')}</Text>
-              ) : (
-                <>
-                  <View onLayout={pointsAccordion.onListLayout}>{visibleTransactions.map(renderTransaction)}</View>
-                  {pointsToggle}
-                </>
-              )}
-
               {/* Mes alertes (liste d'attente par créneau) */}
               <WaitlistAlerts titleStyle={[styles.sectionKicker, { marginTop: 28 }]} />
             </ScrollView>
@@ -1906,22 +1837,7 @@ export default function ReservationsScreen() {
           )}
         </View>
 
-        {/* ── 8. HISTORIQUE DES POINTS ──────────────────────────────── */}
-        <Text style={[styles.sectionKicker, { marginTop: 24 }]}>{t('reservations.pointsHistoryTitle')}</Text>
-        {showInitialLoader ? (
-          <ActivityIndicator color="#C9A84C" size="large" style={{ marginVertical: 30 }} />
-        ) : loadFailed ? (
-          <HistoryErrorBanner onRetry={refetch} testID="points-error-banner" />
-        ) : TRANSACTIONS.length === 0 ? (
-          <Text style={styles.emptyHist}>{t('reservations.transactionsEmpty')}</Text>
-        ) : (
-          <>
-            <View onLayout={pointsAccordion.onListLayout}>{visibleTransactions.map(renderTransaction)}</View>
-            {pointsToggle}
-          </>
-        )}
-
-        {/* ── 9. MES ALERTES (liste d'attente par créneau) ───────────────── */}
+        {/* ── 8. MES ALERTES (liste d'attente par créneau) ───────────────── */}
         <WaitlistAlerts titleStyle={[styles.sectionKicker, { marginTop: 28 }]} />
         </>
         )}
@@ -2453,30 +2369,6 @@ const styles = StyleSheet.create({
   loyaltyCtaText:     { fontFamily: Fonts.semiBold, color: '#1A1208', fontWeight: '600', fontSize: 14 },
   loyaltyCtaNote:     { fontSize: 12, color: 'rgba(255,255,255,0.4)', textAlign: 'center' },
   loyaltyCtaDisabled: { fontSize: 12.5, color: 'rgba(255,255,255,0.35)', textAlign: 'center' },
-
-  // ── Transaction history ────────────────────────────────────────────────────────
-  txRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: '#1A1814',
-    borderRadius: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    marginBottom: 8,
-  },
-  txIconCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  txReason: { fontSize: 15, color: '#fff', marginBottom: 2 },
-  txDate:   { fontSize: 12, color: 'rgba(255,255,255,0.45)' },
-  txPoints: { fontFamily: Fonts.bold, fontSize: 18, fontWeight: '700' },
 
   // Cancel modal
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
