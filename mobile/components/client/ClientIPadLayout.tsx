@@ -86,16 +86,12 @@ function tierFromPoints(pts: number): string | null {
 export default function ClientIPadLayout({ active, children }: Props) {
   const { user, isAuthenticated } = useAuth();
   const { t } = useLanguage();
-  // Store partagé avec Mon espace : un RDV réservé ou annulé recompose la carte.
-  const { upcomingSorted } = useReservations();
   const { unreadCount } = useClientNotifications();
   const { collapsed, toggle } = useSidebarCollapsed();
 
   const firstName = user?.first_name || user?.username || 'Client';
   const lastName = user?.last_name || '';
   const avatarLetter = (firstName ?? '').charAt(0).toUpperCase() || 'W';
-
-  const nextReservation = isAuthenticated ? upcomingSorted[0] ?? null : null;
 
   const items: SidebarItem[] = [
     {
@@ -145,10 +141,6 @@ export default function ClientIPadLayout({ active, children }: Props) {
       }
     : null;
 
-  const footerSlot = nextReservation ? (
-    <NextRdvPromo reservation={nextReservation} t={t} />
-  ) : null;
-
   return (
     <View style={styles.root} pointerEvents="box-none">
       <WilloSidebar
@@ -156,7 +148,6 @@ export default function ClientIPadLayout({ active, children }: Props) {
         user={sidebarUser}
         collapsed={collapsed}
         onToggleCollapse={toggle}
-        footerSlot={footerSlot}
         collapseLabel={t('sidebar.collapse')}
         onUserPress={
           isAuthenticated ? () => router.push(ROUTES.profile as never) : undefined
