@@ -149,10 +149,13 @@ STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 # l'app native. Origines autorisées lues depuis l'env, séparées par des virgules.
 CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOWED_ORIGINS = _env_list('CORS_ALLOWED_ORIGINS')
-if DEBUG:
-    # En local : localhost, 127.0.0.1 et *.localhost, quel que soit le port
-    # (Expo web 8081, tests E2E 8090…).
-    CORS_ALLOWED_ORIGIN_REGEXES = [r'^https?://(localhost|127\.0\.0\.1|[\w-]+\.localhost)(:\d+)?$']
+# Autorise toujours les hôtes locaux (Expo web 8081, tests E2E, 127.0.0.1,
+# *.localhost), même en prod : CORS ne protège que les navigateurs, et
+# localhost ne peut être exploité que depuis la machine qui tape le
+# navigateur. Toutes les routes restent protégées par JWT.
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r'^https?://(localhost|127\.0\.0\.1|[\w-]+\.localhost)(:\d+)?$',
+]
 
 # CSRF : origines autorisées pour les requêtes POST (admin Django, formulaires).
 # Lues depuis l'env (séparées par des virgules), avec un fallback automatique
