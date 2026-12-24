@@ -18,8 +18,6 @@ import { reservationHref, useClientNotifications, waitlistBookingHref } from '@/
 import { RecommendationModal } from '@/components/RecommendationModal';
 import type { ClientNotification, ClientNotificationType } from '@/types';
 import { goBackOr } from '@/services/navigation';
-import { WILLO_FAB_SAFE_AREA, WilloFab } from '@/components/willo/WilloFab';
-import { useScrollDirection } from '@/hooks/useScrollDirection';
 
 const GOLD = '#C9A84C';
 const GREY = '#6B6560';
@@ -50,7 +48,6 @@ export default function ClientNotificationsScreen() {
   const router = useRouter();
   const { notifications, loading, refresh, markRead } = useClientNotifications();
   const [recoNotif, setRecoNotif] = useState<ClientNotification | null>(null);
-  const willoFab = useScrollDirection();
 
   const open = (n: ClientNotification) => {
     if (n.unread) markRead(n.id);
@@ -86,8 +83,6 @@ export default function ClientNotificationsScreen() {
           data={notifications}
           keyExtractor={(n) => String(n.id)}
           contentContainerStyle={styles.list}
-          onScroll={willoFab.onScroll}
-          scrollEventThrottle={16}
           refreshControl={<RefreshControl refreshing={loading} onRefresh={refresh} tintColor={GOLD} />}
           ListEmptyComponent={
             <Text style={styles.empty}>Aucune notification pour le moment.</Text>
@@ -127,8 +122,6 @@ export default function ClientNotificationsScreen() {
         />
       )}
 
-      <WilloFab hidden={willoFab.hidden} />
-
       <RecommendationModal
         visible={recoNotif !== null}
         onClose={() => setRecoNotif(null)}
@@ -153,7 +146,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: { fontFamily: Fonts.semiBold, fontSize: 22, fontWeight: '600', color: '#fff' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  list: { padding: 20, paddingBottom: WILLO_FAB_SAFE_AREA, gap: 12, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  list: { padding: 20, gap: 12, maxWidth: 720, width: '100%', alignSelf: 'center' },
   empty: { color: GREY, textAlign: 'center', marginTop: 60, fontSize: 14 },
   card: {
     flexDirection: 'row',
