@@ -3,7 +3,6 @@ import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-nativ
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import MaskedView from '@react-native-masked-view/masked-view';
 import { useAuth } from '@/hooks/useAuth';
 import { useAuthModal } from '@/contexts/AuthModalContext';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -272,23 +271,14 @@ export function WilloFab({ hidden = false, bottomOffset = 0 }: Props) {
             />
           </View>
 
-          {/* Lettre « w » Cormorant italic, masquée par un dégradé or 4 stops. */}
-          <MaskedView
-            style={styles.wMask}
-            maskElement={
-              <View style={styles.wMaskInner}>
-                <Text style={styles.wLetter}>w</Text>
-              </View>
-            }
-          >
-            <LinearGradient
-              colors={['#FDF4D1', '#F5D97B', '#D4AF37', '#8A6A2C']}
-              locations={[0, 0.3, 0.65, 1]}
-              start={{ x: 0.5, y: 0 }}
-              end={{ x: 0.5, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
-          </MaskedView>
+          {/* Lettre « w » Cormorant italic en or fixe (#D4AF37). Le dégradé
+              or appliqué via MaskedView + LinearGradient ne rend pas sur
+              react-native-web (masque SVG peu fiable) ; une couleur unie
+              reste visible partout — l'effet premium vient du shimmer et
+              du halo externe, pas du dégradé sur la lettre. */}
+          <View style={styles.wWrap} pointerEvents="none">
+            <Text style={styles.wLetter}>w</Text>
+          </View>
         </Pressable>
       </View>
     </Animated.View>
@@ -364,22 +354,21 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 999,
   },
-  wMask: {
+  wWrap: {
     width: 40,
     height: 42,
-  },
-  wMaskInner: {
-    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'transparent',
   },
   wLetter: {
     fontFamily: Fonts.italic,
     fontSize: 36,
     lineHeight: 36,
-    color: '#000000',
+    color: '#D4AF37',
     textAlign: 'center',
+    textShadowColor: 'rgba(0,0,0,0.6)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 4,
   },
   tooltip: {
     position: 'absolute',
