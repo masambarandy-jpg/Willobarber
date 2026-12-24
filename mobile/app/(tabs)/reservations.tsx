@@ -433,6 +433,18 @@ export default function ReservationsScreen() {
     refetch();
     refreshUser().catch(() => {});
   }, [refetch, refreshUser]));
+
+  // Mon espace fait office d'inbox : arriver dessus consomme les notifs client
+  // non-lues (le badge « Mon espace » de la sidebar se vide). Appel idempotent :
+  // un second focus ne trouve plus rien à marquer (filter renvoie []).
+  const {
+    notifications: clientNotifications,
+    markRead: markClientNotifRead,
+    commentReplyVersion,
+  } = useClientNotifications();
+  useFocusEffect(useCallback(() => {
+    clientNotifications.filter((n) => n.unread).forEach((n) => markClientNotifRead(n.id));
+  }, [clientNotifications, markClientNotifRead]));
   const [histFilter, setHistFilter] = useState('Tous');
   // null = aucun RDV sélectionné — le panneau de détail (tablette) affiche alors un
   // message de sélection par défaut plutôt que le premier élément de la liste.
@@ -539,8 +551,8 @@ export default function ReservationsScreen() {
     : Math.round((todayMidnight.getTime() - parseApiDate(lastVisitDate).getTime()) / (1000 * 60 * 60 * 24));
   const lastVisitLabel = formatLastVisit(lastVisitDays, t);
 
-  // Commentaires du client, rechargés quand le barbier répond (SSE new_comment_reply).
-  const { commentReplyVersion } = useClientNotifications();
+  // Commentaires du client, rechargés quand le barbier répond (SSE new_comment_reply),
+  // cf. le hook plus haut qui destructure déjà `commentReplyVersion`.
   const [myReviews, setMyReviews] = useState<Review[]>([]);
   useEffect(() => {
     if (!isAuthenticated) return;
