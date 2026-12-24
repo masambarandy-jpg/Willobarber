@@ -112,9 +112,9 @@ export default function WilloSidebar({
             <SidebarRow key={item.key} item={item} collapsed={collapsed} />
           ))}
         </View>
-      </ScrollView>
 
-      {footerSlot && !collapsed && <View style={styles.footerSlot}>{footerSlot}</View>}
+        {footerSlot && !collapsed && <View style={styles.footerSlot}>{footerSlot}</View>}
+      </ScrollView>
 
       {user && <UserBlock user={user} collapsed={collapsed} onPress={onUserPress} />}
 
