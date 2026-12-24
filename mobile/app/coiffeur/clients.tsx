@@ -657,7 +657,7 @@ export default function CoiffeurClientsScreen() {
           >
             <View style={styles.clientTopRow}>
               <Avatar letter={c.letter} size={42} />
-              <Text style={styles.clientName}>{c.name}</Text>
+              <Text style={styles.clientName} numberOfLines={1}>{c.name}</Text>
               {c.ban.is_banned ? <BannedBadge /> : (
                 <View style={[styles.badge, badgeStyle(c.badge)]}>
                   <Text style={[styles.badgeText, badgeTextStyle(c.badge)]}>{badgeLabel(c.badge)}</Text>
@@ -682,7 +682,7 @@ export default function CoiffeurClientsScreen() {
                 }
               </TouchableOpacity>
             </View>
-            <Text style={styles.clientEmail}>{c.email}</Text>
+            <Text style={styles.clientEmail} numberOfLines={1}>{c.email}</Text>
 
             <View style={styles.divider} />
 

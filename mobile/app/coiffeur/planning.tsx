@@ -1404,6 +1404,10 @@ export default function CoiffeurPlanningScreen() {
             <CloseIcon size={13} />
           </TouchableOpacity>
 
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ paddingBottom: 16 }}
+          >
           {selectedRdv && (
             <>
               <View style={[styles.rdvBarberCircle, { backgroundColor: BARBER_STYLE[selectedRdv.barber].border }]}>
@@ -1625,6 +1629,7 @@ export default function CoiffeurPlanningScreen() {
               </View>
             </>
           )}
+          </ScrollView>
         </Pressable>
       </Pressable>
     </Modal>
@@ -1998,6 +2003,7 @@ const styles = StyleSheet.create({
   rdvCard: {
     width: '100%',
     maxWidth: 360,
+    maxHeight: '90%',
     backgroundColor: CC.white,
     borderRadius: 20,
     padding: 24,
