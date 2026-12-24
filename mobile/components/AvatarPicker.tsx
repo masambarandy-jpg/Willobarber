@@ -98,6 +98,14 @@ export function AvatarPicker({
 
   const openSheet = useCallback(() => {
     if (disabled || busy) return;
+    // Sur desktop web, expo-image-picker « camera » retombe silencieusement sur un
+    // <input type="file"> qui ouvre la galerie : proposer un choix « Prendre une photo »
+    // qui finit en galerie est source de confusion. On bypasse le sheet et on appelle
+    // directement la galerie.
+    if (Platform.OS === 'web') {
+      void launch('library');
+      return;
+    }
     if (Platform.OS === 'ios') {
       ActionSheetIOS.showActionSheetWithOptions(
         {

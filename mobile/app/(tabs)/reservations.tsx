@@ -30,6 +30,7 @@ import { Fonts } from '@/constants';
 import { useIsTablet } from '@/components/client/useIsTablet';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useClientNotifications } from '@/contexts/ClientNotificationsContext';
+import { CalendarIcon, QrIcon } from '@/components/coiffeur/Icons';
 import type { TranslationKey } from '@/i18n/translations';
 import { ACOMPTE_FIXE, SERVICES, fmtPrice } from '@/components/booking/data';
 import { useClientMedia } from '@/hooks/useClientMedia';
@@ -359,11 +360,13 @@ function RdvActions({ onReschedule, onCancel, onQr, onCalendar, idPrefix = '' }:
       </View>
       <View style={styles.rdvActionsRow}>
         {onQr && (
-          <TouchableOpacity testID={`${idPrefix}btn-mon-qr`} style={[styles.btnOutline, styles.rdvActionBtn]} onPress={onQr} activeOpacity={0.85}>
+          <TouchableOpacity testID={`${idPrefix}btn-mon-qr`} style={[styles.btnOutline, styles.rdvActionBtn, styles.rdvActionBtnWithIcon]} onPress={onQr} activeOpacity={0.85}>
+            <QrIcon color="rgba(255,255,255,0.8)" size={16} />
             <Text style={[styles.btnOutlineText, styles.rdvActionText]}>{t('reservations.myQrBtn')}</Text>
           </TouchableOpacity>
         )}
-        <TouchableOpacity testID={`${idPrefix}btn-add-calendar`} style={[styles.btnPrimary, styles.rdvActionBtn]} onPress={onCalendar} activeOpacity={0.85}>
+        <TouchableOpacity testID={`${idPrefix}btn-add-calendar`} style={[styles.btnPrimary, styles.rdvActionBtn, styles.rdvActionBtnWithIcon]} onPress={onCalendar} activeOpacity={0.85}>
+          <CalendarIcon color="#1A1208" size={16} />
           <Text style={[styles.btnPrimaryText, styles.rdvActionText]}>{t('reservations.addToCalendar')}</Text>
         </TouchableOpacity>
       </View>
@@ -1111,7 +1114,14 @@ export default function ReservationsScreen() {
       {isTablet ? (
         <View style={styles.tabletContainer}>
           {/* ── HEADER (pleine largeur, au-dessus des 2 colonnes) ────── */}
-          <Text style={styles.kicker}>{t('reservations.greetingPrefix')} {username.toUpperCase()}</Text>
+          <TouchableOpacity
+            onPress={() => router.push('/profile')}
+            activeOpacity={0.6}
+            accessibilityRole="button"
+            accessibilityLabel={t('reservations.greetingA11y')}
+          >
+            <Text style={styles.kicker}>{t('reservations.greetingPrefix')} {username.toUpperCase()}</Text>
+          </TouchableOpacity>
           <Text style={styles.pageTitle}>
             {t('reservations.pageTitle1')} <GoldItalic>{t('reservations.pageTitleGold')}</GoldItalic>
           </Text>
@@ -1512,7 +1522,14 @@ export default function ReservationsScreen() {
       >
 
         {/* ── 1. HEADER ─────────────────────────────────────────────── */}
-        <Text style={styles.kicker}>{t('reservations.greetingPrefix')} {username.toUpperCase()}</Text>
+        <TouchableOpacity
+          onPress={() => router.push('/profile')}
+          activeOpacity={0.6}
+          accessibilityRole="button"
+          accessibilityLabel={t('reservations.greetingA11y')}
+        >
+          <Text style={styles.kicker}>{t('reservations.greetingPrefix')} {username.toUpperCase()}</Text>
+        </TouchableOpacity>
         <Text style={styles.pageTitle}>
           {t('reservations.pageTitle1')} <GoldItalic>{t('reservations.pageTitleGold')}</GoldItalic>
         </Text>
@@ -2250,11 +2267,14 @@ const styles = StyleSheet.create({
   },
 
   // ── Actions d'un RDV à venir (2 × 2) ─────────────────────────────────────────
-  rdvActions:    { gap: 10 },
-  rdvActionsRow: { flexDirection: 'row', gap: 10 },
-  rdvActionBtn:  { flex: 1, paddingHorizontal: 10, justifyContent: 'center' },
-  // Libellés longs (« 📅 Ajouter au calendrier ») : retour à la ligne plutôt que tronqués.
-  rdvActionText: { textAlign: 'center' },
+  rdvActions:    { gap: 8 },
+  rdvActionsRow: { flexDirection: 'row', gap: 8 },
+  // paddingVertical rescopé ici (vs 13/14 par défaut des variantes btnPrimary/
+  // btnOutline/btnDangerSm partagées) pour alléger visuellement les 4 chips du
+  // hero « Prochain RDV » sans impacter les autres boutons de l'écran.
+  rdvActionBtn:  { flex: 1, paddingHorizontal: 10, paddingVertical: 10, justifyContent: 'center' },
+  rdvActionBtnWithIcon: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  rdvActionText: { textAlign: 'center', fontSize: 12.5 },
 
   // ── Mes autres RDV à venir ───────────────────────────────────────────────────
   miniCard: {
