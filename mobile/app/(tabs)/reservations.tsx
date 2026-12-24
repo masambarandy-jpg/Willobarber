@@ -1111,7 +1111,14 @@ export default function ReservationsScreen() {
       {isTablet ? (
         <View style={styles.tabletContainer}>
           {/* ── HEADER (pleine largeur, au-dessus des 2 colonnes) ────── */}
-          <Text style={styles.kicker}>{t('reservations.greetingPrefix')} {username.toUpperCase()}</Text>
+          <TouchableOpacity
+            onPress={() => router.push('/profile')}
+            activeOpacity={0.6}
+            accessibilityRole="button"
+            accessibilityLabel={t('reservations.greetingA11y')}
+          >
+            <Text style={styles.kicker}>{t('reservations.greetingPrefix')} {username.toUpperCase()}</Text>
+          </TouchableOpacity>
           <Text style={styles.pageTitle}>
             {t('reservations.pageTitle1')} <GoldItalic>{t('reservations.pageTitleGold')}</GoldItalic>
           </Text>
@@ -1512,7 +1519,14 @@ export default function ReservationsScreen() {
       >
 
         {/* ── 1. HEADER ─────────────────────────────────────────────── */}
-        <Text style={styles.kicker}>{t('reservations.greetingPrefix')} {username.toUpperCase()}</Text>
+        <TouchableOpacity
+          onPress={() => router.push('/profile')}
+          activeOpacity={0.6}
+          accessibilityRole="button"
+          accessibilityLabel={t('reservations.greetingA11y')}
+        >
+          <Text style={styles.kicker}>{t('reservations.greetingPrefix')} {username.toUpperCase()}</Text>
+        </TouchableOpacity>
         <Text style={styles.pageTitle}>
           {t('reservations.pageTitle1')} <GoldItalic>{t('reservations.pageTitleGold')}</GoldItalic>
         </Text>

@@ -8,6 +8,7 @@ const fr = {
   'nav.mySpace': 'Mon espace',
   'nav.mySpaceShort': 'Espace',
   'nav.profile': 'Profil',
+  'nav.club': 'Club',
 
   // ── Common ───────────────────────────────────────────────────────────────
   'common.bookNow': 'Réserver maintenant',
@@ -198,6 +199,7 @@ const fr = {
   'reservations.notAuth.sub': 'Connectez-vous pour accéder à vos rendez-vous, votre historique et vos points fidélité.',
   'reservations.notAuth.loginPrompt': 'Connectez-vous pour accéder à votre espace.',
   'reservations.greetingPrefix': '— BONJOUR',
+  'reservations.greetingA11y': 'Ouvrir mon profil',
   'reservations.pageTitle1': 'Votre espace,',
   'reservations.pageTitleGold': 'au poil.',
   'reservations.newRdvBtn': '📅  Nouveau rendez-vous →',
@@ -824,6 +826,7 @@ const nl: Record<TranslationKey, string> = {
   'nav.mySpace': 'Mijn ruimte',
   'nav.mySpaceShort': 'Ruimte',
   'nav.profile': 'Profiel',
+  'nav.club': 'Club',
 
   'common.bookNow': 'Nu boeken',
   'common.select': 'Selecteren',
@@ -1007,6 +1010,7 @@ const nl: Record<TranslationKey, string> = {
   'reservations.notAuth.sub': 'Log in om toegang te krijgen tot uw afspraken, geschiedenis en spaarpunten.',
   'reservations.notAuth.loginPrompt': 'Log in om toegang te krijgen tot uw ruimte.',
   'reservations.greetingPrefix': '— HALLO',
+  'reservations.greetingA11y': 'Mijn profiel openen',
   'reservations.pageTitle1': 'Uw ruimte,',
   'reservations.pageTitleGold': 'tot in de puntjes.',
   'reservations.newRdvBtn': '📅  Nieuwe afspraak →',
@@ -1629,6 +1633,7 @@ const en: Record<TranslationKey, string> = {
   'nav.mySpace': 'My space',
   'nav.mySpaceShort': 'My space',
   'nav.profile': 'Profile',
+  'nav.club': 'Club',
 
   'common.bookNow': 'Book now',
   'common.select': 'Select',
@@ -1812,6 +1817,7 @@ const en: Record<TranslationKey, string> = {
   'reservations.notAuth.sub': 'Log in to access your appointments, history and loyalty points.',
   'reservations.notAuth.loginPrompt': 'Log in to access your space.',
   'reservations.greetingPrefix': '— HELLO',
+  'reservations.greetingA11y': 'Open my profile',
   'reservations.pageTitle1': 'Your space,',
   'reservations.pageTitleGold': 'on point.',
   'reservations.newRdvBtn': '📅  New appointment →',

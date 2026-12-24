@@ -4,6 +4,7 @@ import Svg, { Path, Circle, Rect, Line, Polyline } from 'react-native-svg';
 import { useIsTablet } from '@/components/client/useIsTablet';
 import ClientIPadLayout, { ClientRoute } from '@/components/client/ClientIPadLayout';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { StarIcon } from '@/components/coiffeur/Icons';
 
 const GOLD     = '#C9A84C';
 const INACTIVE = '#9A9490';
@@ -15,6 +16,7 @@ const SEGMENT_TO_ROUTE: Record<string, ClientRoute> = {
   book: 'book',
   reservations: 'space',
   profile: 'profile',
+  club: 'club',
 };
 
 export default function TabsLayout() {
@@ -130,6 +132,17 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="club"
+        options={{
+          title: t('nav.club'),
+          tabBarIcon: ({ color }) => (
+            <View style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}>
+              <StarIcon color={color} size={22} filled={false} />
+            </View>
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="equipe"
         options={{
           href: null,
@@ -141,20 +154,15 @@ export default function TabsLayout() {
           href: null,
         }}
       />
+      {/*
+        Profil reste accessible via route directe /profile (sidebar iPad, greeting
+        "Bonjour …" dans Mon espace, avatar header Accueil), mais retiré du tab bar
+        GSM pour laisser la place à Club sans dépasser 5 onglets.
+      */}
       <Tabs.Screen
         name="profile"
         options={{
-          title: t('nav.profile'),
-          tabBarIcon: ({ color }) => (
-            <View style={{ width: 24, height: 24 }}>
-              <Svg width="22" height="22" viewBox="0 0 24 24"
-                   fill="none" stroke={color} strokeWidth="1"
-                   strokeLinecap="round" strokeLinejoin="round">
-                <Path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-                <Circle cx="12" cy="7" r="4"/>
-              </Svg>
-            </View>
-          ),
+          href: null,
         }}
       />
     </Tabs>
