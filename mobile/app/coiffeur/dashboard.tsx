@@ -154,13 +154,6 @@ const MOCK_TOP_SERVICES: TopServiceWithCount[] = [
   { name: 'Soin du visage', pct: 8, count: 30 },
 ];
 
-const MOCK_UPCOMING_CLIENTS: UpcomingClient[] = [
-  { id: -1, letter: 'A', name: 'Antoine Rivière', service: 'Signature', barber: 'Willo', time: '10:30' },
-  { id: -2, letter: 'K', name: 'Karim Benali', service: 'Barbe', barber: 'Malik', time: '11:15' },
-  { id: -3, letter: 'L', name: 'Léo Martin', service: 'Le Rituel', barber: 'Willo', time: '14:00' },
-  { id: -4, letter: 'N', name: 'Noé Vasseur', service: 'Camouflage', barber: 'Idris', time: '16:30' },
-];
-
 const MOCK_STATS = { clientsTotal: 2412, prestationsCount: 14, equipeCount: 3, rdvCount: 386, rdvCountMonth: 386 };
 
 const MOCK_ANALYTICS: AnalyticsData = {
@@ -195,7 +188,7 @@ function useDashboardData() {
   const { reservationsVersion } = useCoiffeurNotifications();
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState(MOCK_STATS);
-  const [upcomingClients, setUpcomingClients] = useState<UpcomingClient[]>(MOCK_UPCOMING_CLIENTS);
+  const [upcomingClients, setUpcomingClients] = useState<UpcomingClient[]>([]);
   const [caData, setCaData] = useState<Record<Period, CaPeriodData>>(MOCK_CA_DATA);
   const [topServices, setTopServices] = useState<TopServiceWithCount[]>(MOCK_TOP_SERVICES);
   const [moisBarsReport, setMoisBarsReport] = useState(MOCK_CA_DATA.mois.bars);
@@ -390,7 +383,7 @@ function useDashboardData() {
           rdvCount: reservations.length,
           rdvCountMonth,
         });
-        setUpcomingClients(realUpcoming.length > 0 ? realUpcoming : MOCK_UPCOMING_CLIENTS);
+        setUpcomingClients(realUpcoming);
         setCaData({
           jour: { total: fmtEuro(jourTotal), bars: jourBars, active: `${now.getHours()}h` },
           semaine: { total: fmtEuro(semaineTotal), bars: semaineBars, active: JOURS_SEMAINE[dayOfWeek] },
@@ -1061,28 +1054,36 @@ export default function CoiffeurDashboardScreen() {
           </TouchableOpacity>
         </View>
 
-        {upcomingClients.map((c, i) => (
-          <View key={c.id} style={[styles.clientRow, i === upcomingClients.length - 1 && styles.clientRowLast]}>
-            <Avatar letter={c.letter} size={40} />
-            <View style={styles.clientInfo}>
-              <Text style={styles.clientName}>{c.name}</Text>
-              <Text style={styles.clientMeta}>
-                {c.service} · {c.barber}
-              </Text>
-            </View>
-            <Text style={styles.clientTime}>{c.time}</Text>
-            {c.reservation && isCancellableStatus(c.reservation.status) && (
-              <TouchableOpacity
-                style={styles.actionsBtn}
-                onPress={() => setActionsTarget(c.reservation ?? null)}
-                accessibilityLabel="Actions"
-                testID={`btn-actions-${c.id}`}
-              >
-                <Text style={styles.actionsBtnText}>⋮ Actions</Text>
-              </TouchableOpacity>
-            )}
+        {upcomingClients.length === 0 ? (
+          <View style={styles.emptyWrap}>
+            <Text style={styles.emptyIcon}>📅</Text>
+            <Text style={styles.emptyTitle}>{t('coiffeur.dashboard.noUpcomingToday')}</Text>
+            <Text style={styles.emptyText}>{t('coiffeur.dashboard.noUpcomingHint')}</Text>
           </View>
-        ))}
+        ) : (
+          upcomingClients.map((c, i) => (
+            <View key={c.id} style={[styles.clientRow, i === upcomingClients.length - 1 && styles.clientRowLast]}>
+              <Avatar letter={c.letter} size={40} />
+              <View style={styles.clientInfo}>
+                <Text style={styles.clientName}>{c.name}</Text>
+                <Text style={styles.clientMeta}>
+                  {c.service} · {c.barber}
+                </Text>
+              </View>
+              <Text style={styles.clientTime}>{c.time}</Text>
+              {c.reservation && isCancellableStatus(c.reservation.status) && (
+                <TouchableOpacity
+                  style={styles.actionsBtn}
+                  onPress={() => setActionsTarget(c.reservation ?? null)}
+                  accessibilityLabel="Actions"
+                  testID={`btn-actions-${c.id}`}
+                >
+                  <Text style={styles.actionsBtnText}>⋮ Actions</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          ))
+        )}
       </View>
 
       <View style={styles.card}>
@@ -1481,6 +1482,26 @@ const styles = StyleSheet.create({
   },
   clientInfo: {
     flex: 1,
+  },
+  emptyWrap: {
+    alignItems: 'center',
+    paddingVertical: 24,
+  },
+  emptyIcon: {
+    fontSize: 28,
+    marginBottom: 10,
+  },
+  emptyTitle: {
+    fontFamily: SERIF,
+    fontSize: 16,
+    color: CC.black,
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  emptyText: {
+    fontSize: 13,
+    color: CC.textSecondary,
+    textAlign: 'center',
   },
   clientName: {
     fontSize: 14.5,
