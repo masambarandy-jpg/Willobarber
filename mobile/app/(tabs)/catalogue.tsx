@@ -32,15 +32,21 @@ const API_CATEGORY_MAP: Record<string, string> = {
   enfant: 'ENFANT',
 };
 
+// Fallback image par défaut (Signature) utilisé quand le nom seedé en prod ne matche
+// aucune clé — évite les cartes avec un fond vide si Willo renomme un service un jour.
+const DEFAULT_PHOTO = 'https://images.unsplash.com/photo-1517832606299-7ae9b720a186?w=800&q=80';
+
+// Clés alignées sur les noms réellement seedés côté backend (cf. seed_initial_services).
+// Le tiret des services enfants est U+2212 (tiret unicode), pas un ASCII '-'.
 const PHOTO_BY_NAME: Record<string, string> = {
-  'Signature WilloBarber': 'https://images.unsplash.com/photo-1517832606299-7ae9b720a186?w=800&q=80',
-  'Taille & rasage': 'https://images.unsplash.com/photo-1761148438883-e34e0289a214?w=800&q=80',
+  'Signature WilloBarber': DEFAULT_PHOTO,
+  "Taille & rasage à l'ancienne": 'https://images.unsplash.com/photo-1761148438883-e34e0289a214?w=800&q=80',
   'Le Rituel': 'https://images.unsplash.com/photo-1503951914875-452162b0f3f1?w=800&q=80',
   'Coupe express': 'https://images.unsplash.com/photo-1622286342621-4bd786c2447c?w=800&q=80',
   'Camouflage gris': 'https://images.unsplash.com/photo-1783908700793-ea8b35d6d53a?w=800&q=80',
-  'Soin visage': 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=800&q=80',
-  'Coupe enfant -15': 'https://images.unsplash.com/photo-1703792685152-d13e206924d8?w=800&q=80',
-  'Coupe enfant +15': 'https://images.unsplash.com/photo-1521490683712-35a1cb235d1c?w=800&q=80',
+  'Soin du visage': 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=800&q=80',
+  'Coupe enfant \u221215 ans': 'https://images.unsplash.com/photo-1703792685152-d13e206924d8?w=800&q=80',
+  'Coupe enfant +15 ans': 'https://images.unsplash.com/photo-1521490683712-35a1cb235d1c?w=800&q=80',
 };
 
 // Tant que la migration ajoutant 'category' au Service Django n'est pas déployée sur
@@ -77,7 +83,7 @@ function mapApiService(s: Service): StaticService {
     dur: `${s.duration} min`,
     price: parseFloat(s.price),
     popular: s.is_popular ?? false,
-    photo: PHOTO_BY_NAME[s.name],
+    photo: PHOTO_BY_NAME[s.name] ?? DEFAULT_PHOTO,
   };
 }
 
