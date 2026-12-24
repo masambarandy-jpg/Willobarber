@@ -682,7 +682,7 @@ export default function CoiffeurClientsScreen() {
                 }
               </TouchableOpacity>
             </View>
-            <Text style={styles.clientEmail}>{c.email}</Text>
+            <Text style={styles.clientEmail} numberOfLines={1}>{c.email}</Text>
 
             <View style={styles.divider} />
 
