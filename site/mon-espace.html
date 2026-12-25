@@ -561,7 +561,7 @@
         Nouveau rendez-vous
       </a>
       <div class="ddivider"></div>
-      <button type="button" class="logout" onclick="willoLogout()">
+      <button type="button" class="logout" onclick="WilloAuth.handleLogout()">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
         Se déconnecter
       </button>
@@ -916,33 +916,32 @@
   </div>
 </footer>
 
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
 <script>
-  // ── Auth ──
-  function getUser() {
-    try { return JSON.parse(localStorage.getItem('willo_user')); } catch { return null; }
-  }
-
-  function willoLogout() {
-    localStorage.removeItem('willo_user');
-    window.location.href = 'index.html';
-  }
-
-  (function initAuth() {
-    const user = getUser();
+  // ── Auth guard : la page exige un JWT valide côté backend ──
+  // On bloque le rendu du contenu personnel tant que `/auth/me/` n'a pas
+  // répondu. Si l'appel échoue (pas de token, token expiré, refresh KO)
+  // on renvoie vers index.html avec le flag qui rouvre la modale.
+  (async function initAuth() {
+    document.body.style.visibility = 'hidden';
+    const user = await window.WilloAPI.me();
     if (!user) {
-      // Non connecté → retour accueil avec paramètre pour ouvrir la modale
-      window.location.href = 'index.html?login=1';
+      window.location.replace('index.html?login=1');
       return;
     }
-    const initiale = (user.prenom || user.email || 'U')[0].toUpperCase();
-    const prenom = user.prenom || user.email.split('@')[0];
+
+    const prenom = user.first_name || (user.email ? user.email.split('@')[0] : 'Vous');
+    const initiale = (user.first_name || user.email || 'U')[0].toUpperCase();
 
     document.getElementById('chipAv').textContent = initiale;
     document.getElementById('chipName').textContent = prenom;
 
-    // Greeting dynamique
     const eyebrow = document.querySelector('.greet .eyebrow');
     if (eyebrow) eyebrow.textContent = '— Bonjour ' + prenom;
+
+    document.body.style.visibility = '';
   })();
 
   // ── Tab switcher ──
