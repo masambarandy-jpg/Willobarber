@@ -1215,17 +1215,40 @@
 
 </div>
 
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
 <script>
+(async function () {
+  'use strict';
+
+  // Auth guard : booking.html exige un compte (JWT requis pour POST /reservations/).
+  // Pas d'authFetch avant ce point, sinon un user non connecté voit flasher la page.
+  if (!window.WilloAPI || !window.WilloAPI.isAuthenticated()) {
+    window.location.replace('index.html?login=1&next=booking.html');
+    return;
+  }
+
+  const API = window.WilloAPI;
+  const BASE = API.API_BASE_URL;
+
   const state = { step: 1, svc: null, barber: null, date: null, time: null };
-  const stepCount = 5;
 
   const $ = (s, p=document) => p.querySelector(s);
   const $$ = (s, p=document) => Array.from(p.querySelectorAll(s));
 
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
+      { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]
+    ));
+  }
+
   function setStep(n) {
+    // Étape 4 = paiement : on redirige vers payment.html plutôt que d'afficher
+    // le pane 4 de booking.html (conservé dans le DOM pour ne pas casser le CSS
+    // mais plus utilisé). La stash du draft se fait dans goPay().
+    if (n === 4) { goPay(); return; }
     state.step = n;
     $$('.pane').forEach(p => p.classList.toggle('active', +p.dataset.pane === n));
-    // Stepper visuals (steps 1-4 are the visible stepper; 5 = success)
     const visualStep = Math.min(n, 4);
     $$('.step').forEach(s => {
       const sn = +s.dataset.step;
@@ -1240,7 +1263,7 @@
   }
 
   // Nav buttons
-  $$('[data-go]').forEach(btn => btn.addEventListener('click', e => {
+  $$('[data-go]').forEach(btn => btn.addEventListener('click', () => {
     if (btn.disabled) return;
     setStep(+btn.dataset.go);
   }));
@@ -1257,187 +1280,344 @@
     summaryChevron.setAttribute('transform', open ? 'rotate(180 12 12)' : '');
   });
 
-  // ── Amount choice ──
-  let payFull = false;
+  function fmtEUR(n) {
+    const v = Number(n || 0);
+    return v.toLocaleString('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' €';
+  }
 
-  function updatePayBtn() {
-    const price = payFull && state.svc ? state.svc.price : 10;
-    const label = payFull && state.svc
-      ? `Payer ${price} € et réserver`
-      : 'Payer 10 € et réserver';
-    $('#payBtn').textContent = label;
-    if (state.svc) {
-      $('#fullAmtDisplay').textContent = state.svc.price + ' €';
+  function fmtDurationMin(mins) {
+    const m = parseInt(mins, 10) || 0;
+    if (m >= 60) {
+      const h = Math.floor(m / 60);
+      const r = m % 60;
+      return r ? `${h}h${String(r).padStart(2, '0')}` : `${h}h`;
     }
+    return `${m} min`;
+  }
+
+  function humanDate(iso) {
+    try {
+      const [y, m, d] = iso.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      const s = dt.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'long' });
+      return s.charAt(0).toUpperCase() + s.slice(1);
+    } catch (_) { return iso; }
   }
 
   function updateBar() {
-    const price = state.svc ? state.svc.price + ' €' : '— €';
-    $('#barTotal').textContent = price;
-    $('#barTotalFull').textContent = price;
+    $('#barTotal').textContent = state.svc ? fmtEUR(state.svc.price) : '— €';
+    $('#barTotalFull').textContent = state.svc ? fmtEUR(state.svc.price) : '— €';
     if (state.svc) {
-      const qty = state.svc.qty || 1;
-      $('#barSvc').textContent = qty > 1 ? `${qty}× ${state.svc.name}` : state.svc.name;
+      $('#barSvc').textContent = state.svc.name;
       $('#barSvc').classList.remove('muted');
-      $('#barDur').textContent = state.svc.dur;
+      $('#barDur').textContent = fmtDurationMin(state.svc.dur);
     }
     if (state.barber) {
       $('#barBarber').textContent = state.barber;
       $('#barBarber').classList.remove('muted');
     }
     if (state.date || state.time) {
-      const when = (state.date || '') + (state.time ? ' · ' + state.time : '');
+      const when = (state.date ? humanDate(state.date) : '') + (state.time ? ' · ' + state.time : '');
       $('#barWhen').textContent = when;
       $('#barWhen').classList.remove('muted');
     }
   }
 
-  $$('.amount-opt').forEach(btn => btn.addEventListener('click', () => {
-    $$('.amount-opt').forEach(b => { b.classList.remove('ao-active'); b.querySelector('.ao-check').textContent = ''; });
-    btn.classList.add('ao-active');
-    btn.querySelector('.ao-check').textContent = '✓';
-    payFull = btn.dataset.amount === 'full';
-    updatePayBtn();
-  }));
-
-  // ── Service select ──
-  $$('.svc').forEach(card => card.addEventListener('click', e => {
-    if (e.target.closest('.qty-btn')) return; // handled separately
+  // ─────────── Services (backend) ───────────
+  function onServiceClick(ev) {
+    const card = ev.currentTarget;
     $$('.svc').forEach(c => c.classList.remove('selected'));
     card.classList.add('selected');
-    const isChild = card.dataset.svc.startsWith('enfant');
-    // Reset qty display when switching cards
-    if (!isChild) {
-      $$('.svc .qty-val').forEach(v => v.textContent = '1');
-      $$('.svc .qty-minus').forEach(b => b.disabled = true);
-      $$('.svc .svc-price').forEach(sp => { if (sp.dataset.baseLabel) sp.textContent = sp.dataset.baseLabel; });
-    }
-    const qty = isChild ? +card.querySelector('.qty-val').textContent : 1;
     state.svc = {
-      id: card.dataset.svc,
+      id: +card.dataset.id,
       name: card.dataset.name,
-      basePrice: +card.dataset.price,
-      price: +card.dataset.price * qty,
-      qty,
-      dur: card.dataset.dur
+      price: +card.dataset.price,
+      dur: +card.dataset.dur,
     };
     updateBar();
-    updatePayBtn();
     $('[data-pane="1"] [data-go="2"]').disabled = false;
-  }));
+  }
 
-  // ── Quantity buttons (enfants only) ──
-  $$('.svc .qty-btn').forEach(btn => {
-    btn.addEventListener('click', e => {
-      e.stopPropagation();
-      const card = btn.closest('.svc');
-      const valEl = card.querySelector('.qty-val');
-      const minusBtn = card.querySelector('.qty-minus');
-      const priceEl = card.querySelector('.svc-price');
-      let qty = +valEl.textContent;
-      if (btn.classList.contains('qty-plus')) qty++;
-      else if (qty > 1) qty--;
-      valEl.textContent = qty;
-      minusBtn.disabled = qty <= 1;
-      const basePrice = +card.dataset.price;
-      priceEl.textContent = qty === 1 ? `${basePrice} €` : `${qty} × ${basePrice} € = ${qty * basePrice} €`;
-      if (state.svc && state.svc.id === card.dataset.svc) {
-        state.svc.qty = qty;
-        state.svc.price = basePrice * qty;
-        updateBar();
-        updatePayBtn();
-      }
+  function renderServices(services) {
+    const grid = $('.svc-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    if (!services.length) {
+      grid.innerHTML = '<div style="grid-column: 1 / -1; color: rgba(255,255,255,.5); font-size: 14px; padding: 24px; text-align: center;">Aucune prestation disponible pour le moment.</div>';
+      return;
+    }
+    services.forEach(s => {
+      const price = parseFloat(s.price) || 0;
+      const duration = parseInt(s.duration, 10) || 30;
+      const card = document.createElement('div');
+      card.className = 'svc';
+      card.dataset.id = s.id;
+      card.dataset.name = s.name;
+      card.dataset.price = price;
+      card.dataset.dur = duration;
+      card.innerHTML = `
+        <div class="check"></div>
+        <div class="svc-cat">${escapeHtml(s.category || 'Prestation')}</div>
+        <div class="svc-name">${escapeHtml(s.name)}</div>
+        <div class="svc-meta">
+          <span class="svc-dur">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            ${escapeHtml(fmtDurationMin(duration))}
+          </span>
+          <span class="svc-price">${escapeHtml(fmtEUR(price))}</span>
+        </div>
+      `;
+      card.addEventListener('click', onServiceClick);
+      grid.appendChild(card);
     });
-  });
+  }
 
-  // ── Barber select ──
-  $$('.barber, .any-barber').forEach(card => card.addEventListener('click', () => {
+  async function loadServices() {
+    try {
+      const res = await API.authFetch(BASE + '/services/');
+      if (!res.ok) throw new Error('services http ' + res.status);
+      const data = await res.json();
+      const list = Array.isArray(data) ? data : (data.results || []);
+      renderServices(list);
+    } catch (e) {
+      console.error('[booking] loadServices', e);
+      const grid = $('.svc-grid');
+      if (grid) grid.innerHTML = '<div style="grid-column: 1 / -1; color: #e2625a; font-size: 14px; padding: 24px; text-align: center;">Impossible de charger les prestations. Vérifiez votre connexion.</div>';
+    }
+  }
+
+  // ─────────── Barbers (backend) ───────────
+  function onBarberClick(ev) {
+    const card = ev.currentTarget;
     $$('.barber, .any-barber').forEach(c => c.classList.remove('selected'));
     card.classList.add('selected');
     state.barber = card.dataset.barber;
     updateBar();
     $('[data-pane="2"] [data-go="3"]').disabled = false;
-  }));
+    // Changement de barbier : on relâche le créneau et on recharge les slots.
+    state.time = null;
+    $('[data-pane="3"] [data-go="4"]').disabled = true;
+    if (state.date) loadSlots();
+  }
 
-  // ── Calendar day ──
-  $$('.day').forEach(d => {
-    if (d.classList.contains('muted') || d.classList.contains('full')) return;
-    d.addEventListener('click', () => {
-      $$('.day').forEach(x => x.classList.remove('selected'));
-      d.classList.add('selected');
-      state.date = d.dataset.date || d.textContent.trim();
-      $('#slotDay').textContent = state.date;
-      updateWhen();
+  function renderBarbers(barbers) {
+    const container = $('.barbers');
+    if (!container) return;
+    container.innerHTML = '';
+    if (!barbers.length) {
+      container.innerHTML = '<div style="grid-column: 1 / -1; color: rgba(255,255,255,.5); font-size: 14px; padding: 24px; text-align: center;">Aucun barbier disponible.</div>';
+      return;
+    }
+    barbers.forEach((b, i) => {
+      const fullName = b.name || b.first_name || '';
+      // Backend BARBER_CHOICES attend le prénom seul (Willo, Malik, Idris) mais
+      // les seeds en base portent "Willo Diallo" etc. (migration 0018).
+      const firstName = fullName.split(' ')[0] || fullName;
+      const initial = (firstName.charAt(0) || '?').toUpperCase();
+      const role = b.role || 'Barbier';
+      const card = document.createElement('div');
+      card.className = `barber b${i + 1}`;
+      card.dataset.barber = firstName;
+      card.innerHTML = `
+        <div class="barber-av">${escapeHtml(initial)}</div>
+        <div class="barber-name">${escapeHtml(firstName)}</div>
+        <div class="barber-role">${escapeHtml(role)}</div>
+      `;
+      card.addEventListener('click', onBarberClick);
+      container.appendChild(card);
     });
-  });
-
-  // ── Slot ──
-  $$('.slot:not(.disabled)').forEach(s => s.addEventListener('click', () => {
-    $$('.slot').forEach(x => x.classList.remove('selected'));
-    s.classList.add('selected');
-    state.time = s.dataset.time;
-    updateWhen();
-  }));
-
-  function updateWhen() {
-    if (state.date && state.time) {
-      updateBar();
-      $('[data-pane="3"] [data-go="4"]').disabled = false;
-    } else if (state.date) {
-      updateBar();
+    // "Premier dispo" : prénom par défaut côté backend (DEFAULT_BARBER = Willo).
+    const any = $('.any-barber');
+    if (any) {
+      any.dataset.barber = 'Willo';
+      any.addEventListener('click', onBarberClick);
     }
   }
 
-  // ── Payment method ──
-  $$('.pay-method').forEach(b => b.addEventListener('click', () => {
-    $$('.pay-method').forEach(x => x.classList.remove('active'));
-    b.classList.add('active');
-  }));
+  async function loadBarbers() {
+    try {
+      const res = await API.authFetch(BASE + '/barbers/');
+      if (!res.ok) throw new Error('barbers http ' + res.status);
+      const data = await res.json();
+      const list = Array.isArray(data) ? data : (data.results || []);
+      renderBarbers(list);
+    } catch (e) {
+      console.error('[booking] loadBarbers', e);
+    }
+  }
 
-  // ── Card formatting + preview ──
-  const cardNum = $('#cardNum');
-  cardNum.addEventListener('input', () => {
-    let v = cardNum.value.replace(/\D/g, '').slice(0, 16);
-    v = v.replace(/(.{4})/g, '$1 ').trim();
-    cardNum.value = v;
-    $('#cardPrev').textContent = (v || '•••• •••• •••• ••••').padEnd(19, '•');
-  });
-  const cardExp = $('#cardExp');
-  cardExp.addEventListener('input', () => {
-    let v = cardExp.value.replace(/\D/g, '').slice(0, 4);
-    if (v.length >= 3) v = v.slice(0, 2) + ' / ' + v.slice(2);
-    cardExp.value = v;
-    $('#expPrev').textContent = v || 'MM / AA';
-  });
-  ['fname', 'lname'].forEach(id => {
-    $('#' + id).addEventListener('input', () => {
-      const n = ($('#fname').value + ' ' + $('#lname').value).trim();
-      $('#holderPrev').textContent = n || 'Titulaire de la carte';
+  // ─────────── Calendar ───────────
+  let viewYear, viewMonth;
+  function isoDay(y, m, d) {
+    return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
+
+  function renderCalendar() {
+    const monthEl = $('.cal-head .month');
+    const monthLabel = new Date(viewYear, viewMonth, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    if (monthEl) monthEl.textContent = monthLabel.charAt(0).toUpperCase() + monthLabel.slice(1);
+
+    const grid = $('.cal-grid');
+    if (!grid) return;
+    // Conserve les 7 en-têtes .cal-dow, retire les cellules .day.
+    Array.from(grid.children).forEach(ch => { if (!ch.classList.contains('cal-dow')) grid.removeChild(ch); });
+
+    const firstDow = (new Date(viewYear, viewMonth, 1).getDay() + 6) % 7; // Lun=0..Dim=6
+    const lastDate = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const prevLast = new Date(viewYear, viewMonth, 0).getDate();
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+
+    for (let i = firstDow - 1; i >= 0; i--) {
+      const d = document.createElement('div');
+      d.className = 'day muted';
+      d.textContent = prevLast - i;
+      grid.appendChild(d);
+    }
+    for (let dnum = 1; dnum <= lastDate; dnum++) {
+      const d = document.createElement('div');
+      const date = new Date(viewYear, viewMonth, dnum);
+      d.className = 'day';
+      d.textContent = dnum;
+      if (date.getTime() < today.getTime()) {
+        d.classList.add('muted');
+      } else if (date.getDay() === 1) {
+        // Lundi fermé (horaires du salon). Le backend renverra is_closed=true
+        // de toute façon, mais on évite un aller-retour inutile.
+        d.classList.add('full');
+        d.title = 'Fermé le lundi';
+      } else {
+        d.dataset.date = isoDay(viewYear, viewMonth, dnum);
+        if (date.getTime() === today.getTime()) d.classList.add('today');
+        if (state.date === d.dataset.date) d.classList.add('selected');
+        d.addEventListener('click', onDayClick);
+      }
+      grid.appendChild(d);
+    }
+    const trail = (7 - ((firstDow + lastDate) % 7)) % 7;
+    for (let i = 1; i <= trail; i++) {
+      const d = document.createElement('div');
+      d.className = 'day muted';
+      d.textContent = i;
+      grid.appendChild(d);
+    }
+  }
+
+  function onDayClick(ev) {
+    const d = ev.currentTarget;
+    $$('.day').forEach(x => x.classList.remove('selected'));
+    d.classList.add('selected');
+    state.date = d.dataset.date;
+    state.time = null;
+    $('[data-pane="3"] [data-go="4"]').disabled = true;
+    $('#slotDay').textContent = humanDate(state.date);
+    loadSlots();
+    updateBar();
+  }
+
+  // ─────────── Slots ───────────
+  function renderSlotsGroup(groupIdx, slots) {
+    const grids = $$('.slot-group .slot-grid');
+    const grid = grids[groupIdx];
+    if (!grid) return;
+    grid.innerHTML = '';
+    if (!slots.length) {
+      grid.innerHTML = '<div style="grid-column: 1 / -1; color: rgba(255,255,255,.3); font-size: 12px; padding: 4px 0;">—</div>';
+      return;
+    }
+    slots.forEach(s => {
+      const btn = document.createElement('button');
+      btn.className = 'slot';
+      btn.type = 'button';
+      btn.textContent = s.start_time;
+      if (!s.is_available) {
+        btn.classList.add('disabled');
+        btn.disabled = true;
+      } else {
+        btn.dataset.time = s.start_time;
+        btn.addEventListener('click', onSlotClick);
+      }
+      grid.appendChild(btn);
     });
+  }
+
+  function onSlotClick(ev) {
+    const s = ev.currentTarget;
+    $$('.slot').forEach(x => x.classList.remove('selected'));
+    s.classList.add('selected');
+    state.time = s.dataset.time;
+    $('[data-pane="3"] [data-go="4"]').disabled = false;
+    updateBar();
+  }
+
+  function renderSlotsEmpty(label) {
+    $$('.slot-group .slot-grid').forEach(g => {
+      g.innerHTML = `<div style="grid-column: 1 / -1; color: rgba(255,255,255,.4); font-size: 12.5px; padding: 6px 0;">${escapeHtml(label)}</div>`;
+    });
+  }
+
+  async function loadSlots() {
+    if (!state.date) return;
+    // Sans barbier choisi, on prend le défaut backend (Willo) pour afficher
+    // quelque chose — l'étape 2 est obligatoire avant la 3 de toute façon.
+    const barber = state.barber || 'Willo';
+    renderSlotsEmpty('Chargement…');
+    try {
+      const url = `${BASE}/slots/available/?date=${encodeURIComponent(state.date)}&barber=${encodeURIComponent(barber)}`;
+      const res = await API.authFetch(url);
+      if (!res.ok) throw new Error('slots http ' + res.status);
+      const data = await res.json();
+      if (data.is_closed) { renderSlotsEmpty('Salon fermé ce jour-là.'); return; }
+      const slots = Array.isArray(data.slots) ? data.slots : [];
+      const matin = [], apres = [], soir = [];
+      slots.forEach(s => {
+        const h = parseInt(String(s.start_time).slice(0, 2), 10);
+        if (h < 13) matin.push(s);
+        else if (h < 18) apres.push(s);
+        else soir.push(s);
+      });
+      renderSlotsGroup(0, matin);
+      renderSlotsGroup(1, apres);
+      renderSlotsGroup(2, soir);
+    } catch (e) {
+      console.error('[booking] loadSlots', e);
+      renderSlotsEmpty('Impossible de charger les créneaux.');
+    }
+  }
+
+  // ─────────── Redirect to payment.html ───────────
+  function goPay() {
+    if (!state.svc || !state.barber || !state.date || !state.time) return;
+    const draft = {
+      service_id: state.svc.id,
+      service_name: state.svc.name,
+      service_price: (+state.svc.price).toFixed(2),
+      service_duration: state.svc.dur,
+      barber: state.barber,
+      date: state.date,
+      time: state.time,
+    };
+    localStorage.setItem('willo_booking_draft', JSON.stringify(draft));
+    window.location.href = 'payment.html';
+  }
+
+  // ─────────── Init ───────────
+  const now = new Date();
+  viewYear = now.getFullYear();
+  viewMonth = now.getMonth();
+  renderCalendar();
+  const navArr = $$('.cal-head .nav-arr button');
+  if (navArr[0]) navArr[0].addEventListener('click', () => {
+    viewMonth--; if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+    renderCalendar();
+  });
+  if (navArr[1]) navArr[1].addEventListener('click', () => {
+    viewMonth++; if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+    renderCalendar();
   });
 
-  // ── Pay button ──
-  $('#payBtn').addEventListener('click', e => {
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    btn.innerHTML = '<span class="arrow">⟳</span> Traitement…';
-    setTimeout(() => {
-      const code = 'WB-2026-' + String(Math.floor(Math.random() * 99999)).padStart(5, '0');
-      const amountPaid = payFull && state.svc ? state.svc.price : 10;
-      localStorage.setItem('willo_booking', JSON.stringify({
-        refCode: code,
-        svc: state.svc,
-        barber: state.barber,
-        date: state.date,
-        time: state.time,
-        bookedAt: new Date().toISOString(),
-        payFull,
-        amountPaid,
-        balanceDue: payFull ? 0 : (state.svc ? state.svc.price - 10 : 0),
-      }));
-      window.location.href = 'confirmation.html';
-    }, 1100);
-  });
+  loadServices();
+  loadBarbers();
+})();
 </script>
 
 </body>
