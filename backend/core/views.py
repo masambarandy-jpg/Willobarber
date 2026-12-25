@@ -1244,7 +1244,26 @@ class LoginView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
+        # Rate-limit par IP d'abord : barrage anti-spray avant même de toucher
+        # la DB. `_over_limit` est l'implémentation in-memory partagée avec
+        # email_verification / chatbot / check-client (cf. dette technique #7).
+        ip = (request.META.get('HTTP_X_FORWARDED_FOR', '').split(',')[0].strip()
+              or request.META.get('REMOTE_ADDR', '')) or 'unknown'
+        if _over_limit(f'login-ip:{ip}', 10, 15 * 60):
+            return Response(
+                {'detail': 'Trop de tentatives, réessayez dans quelques minutes.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
         username = request.data.get('username')
+        # Rate-limit par username : coupe le brute-force ciblé contre un compte
+        # précis même si l'attaquant tourne ses IP. Appliqué avant authenticate()
+        # pour ne pas laisser 100 bcrypt par minute brûler le CPU Railway.
+        if isinstance(username, str) and username:
+            if _over_limit(f'login-user:{username.lower()}', 10, 60 * 60):
+                return Response(
+                    {'detail': 'Compte temporairement bloqué, réessayez dans 1 heure.'},
+                    status=status.HTTP_429_TOO_MANY_REQUESTS,
+                )
         password = request.data.get('password')
         user = authenticate(request=request, username=username, password=password)
         if user is None and isinstance(username, str) and '@' in username:
@@ -1277,7 +1296,7 @@ class LoginView(APIView):
                 'access': access,
             })
         return Response(
-            {'detail': 'Identifiants invalides.', 'debug': {'username_received': username, 'password_empty': not password}},
+            {'detail': 'Identifiants invalides.'},
             status=status.HTTP_401_UNAUTHORIZED,
         )
 

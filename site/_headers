@@ -1,0 +1,21 @@
+# Netlify applique ces en-têtes à chaque réponse. Priorité la plus fiable :
+# tout casser en prod d'abord si on oublie une origine, pas l'inverse — c'est
+# pour ça que les origines sont listées en dur ci-dessous.
+#
+# Dépendances externes audités dans site/*.html + site/js/*.js au 2026-12-25 :
+# - Google Fonts (CSS)      : fonts.googleapis.com, fonts.gstatic.com
+# - Stripe.js + Elements    : js.stripe.com (script), api.stripe.com (XHR),
+#                             hooks.stripe.com (iframe)
+# - Backend Django          : willobarber-production.up.railway.app
+#
+# 'unsafe-inline' toléré sur script-src et style-src : les 5 pages portent du
+# <script> / <style> inline. Durcissement nonce/externalisation à faire plus
+# tard (backlog sécu).
+
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://willobarber-production.up.railway.app https://api.stripe.com; frame-src https://js.stripe.com https://hooks.stripe.com; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: same-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()

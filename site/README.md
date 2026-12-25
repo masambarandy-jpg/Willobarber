@@ -28,13 +28,7 @@ cd site && python3 -m http.server 8000
 
 Puis ouvrir `http://localhost:8000` dans un navigateur. **Ouvrir le fichier directement (`file://`) ne marche pas pour tester l'auth** : l'origine `null` n'est pas whitelistée dans le CORS Django (le regex côté backend autorise `localhost` + `127.0.0.1`).
 
-Scénarios de smoke test (phase 1a) :
-
-1. Login avec `willo@willobarber.fr` / `Willo2026!` → chip user en haut avec "Willo".
-2. Login avec email bidon → bannière "Email ou mot de passe incorrect".
-3. Logout → chip disparaît, bouton "Se connecter" réapparaît. Le refresh token est blacklisté côté backend (fire-and-forget).
-4. Accès direct à `mon-espace.html` sans login → redirection vers `index.html?login=1` qui rouvre la modale.
-5. Après login, `mon-espace.html` affiche "Bonjour <prenom>".
+Credentials de test : demander à l'admin (jamais commiter dans ce repo public).
 
 ## Prochaines étapes (chantier #21)
 
