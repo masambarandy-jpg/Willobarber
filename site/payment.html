@@ -229,6 +229,43 @@
   }
   .field input::placeholder { color: rgba(255,255,255,.3); }
   .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+  /* ── Stripe Elements wrapper (visuellement aligné sur .field input) ── */
+  .stripe-field-wrap {
+    background: var(--charcoal-800);
+    border: 1px solid rgba(255,255,255,.06);
+    padding: 15px 16px; border-radius: 12px;
+    transition: all .2s;
+  }
+  .stripe-field-wrap.focused {
+    border-color: var(--gold-500); background: var(--charcoal-900);
+    box-shadow: 0 0 0 3px rgba(200,149,26,.15);
+  }
+  .stripe-field-wrap.invalid {
+    border-color: #e2625a;
+  }
+  #stripe-card-element { min-height: 24px; }
+  .stripe-error {
+    color: #e2625a; font-size: 12.5px; margin-top: 8px;
+    min-height: 14px; line-height: 1.4;
+  }
+  .pay-error {
+    background: rgba(226,98,90,.08);
+    border: 1px solid rgba(226,98,90,.3);
+    color: #f1a39e; font-size: 13px;
+    padding: 12px 16px; border-radius: 10px;
+    margin-bottom: 16px; display: none;
+  }
+  .pay-error.show { display: block; }
+  .method[disabled], .method.soon {
+    cursor: not-allowed; opacity: 0.55;
+  }
+  .method[disabled]:hover, .method.soon:hover { transform: none; }
+  .method .soon-tag {
+    position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+    font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase;
+    color: rgba(255,255,255,.4); white-space: nowrap;
+  }
   .field-row.three { grid-template-columns: 1.4fr 1fr 1fr; }
   .input-wrap { position: relative; }
   .input-wrap input { padding-right: 120px; }
@@ -461,55 +498,41 @@
         <svg id="summaryChevron" viewBox="0 0 24 24" fill="none" stroke="#d6a93a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;"><polyline points="6 9 12 15 18 9"/></svg>
         <span id="summaryLabel">Voir le récapitulatif de commande</span>
       </span>
-      <span class="summary-toggle-price">10,00 €</span>
+      <span class="summary-toggle-price" id="summaryTogglePrice">— €</span>
     </button>
 
     <div class="summary-body" id="summaryBody">
       <div class="summary-items">
         <div class="summary-item">
           <div>
-            <strong class="summary-item-name">Coupe + Barbe</strong>
-            <small class="summary-item-detail">Avec Willo · 45 min</small>
+            <strong class="summary-item-name" id="sumSvcName">Prestation</strong>
+            <small class="summary-item-detail" id="sumSvcDetail">Avec — · —</small>
           </div>
-          <span class="summary-item-price">30 €</span>
-        </div>
-        <div class="summary-item">
-          <div>
-            <strong class="summary-item-name">Soin du visage</strong>
-            <small class="summary-item-detail">Add-on · 30 min</small>
-          </div>
-          <span class="summary-item-price">32 €</span>
+          <span class="summary-item-price" id="sumSvcPrice">— €</span>
         </div>
         <div class="summary-item">
           <div>
             <strong class="summary-item-name">RDV</strong>
-            <small class="summary-item-detail">Samedi 23 mai · 14:00</small>
+            <small class="summary-item-detail" id="sumWhen">—</small>
           </div>
           <span class="summary-item-address">78 rue Auguste van Zande</span>
         </div>
       </div>
 
-      <div class="promo-row">
-        <input class="promo-input" type="text" placeholder="Code promo / carte cadeau" />
-        <button class="promo-btn">Appliquer</button>
-      </div>
-
       <div class="totals">
-        <div class="total-row"><span>Sous-total</span><span>62,00 €</span></div>
-        <div class="total-row"><span>TVA incluse</span><span>—</span></div>
-        <div class="total-row"><span>Première visite −15 %</span><span style="color: var(--green);">−9,30 €</span></div>
+        <div class="total-row"><span>Sous-total</span><span id="sumSubtotal">— €</span></div>
         <div class="total-final">
           <span class="total-lbl">À régler maintenant</span>
           <div style="text-align:right;">
-            <div class="total-val">10,00 €</div>
-            <div class="total-sub">solde 37,70 € au salon</div>
+            <div class="total-val" id="sumNow">— €</div>
+            <div class="total-sub" id="sumBalance">solde — au salon</div>
           </div>
         </div>
       </div>
 
       <div class="deposit-note">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
-        <div>L'acompte de <strong style="color: var(--gold-300);">10€</strong> sera déduit du total. Le solde se règle au salon, en CB ou en espèces.</div>
+        <div>Un acompte de <strong style="color: var(--gold-300);">5 €</strong> suffit à sécuriser votre créneau — le solde se règle au salon, en CB ou en espèces.</div>
       </div>
     </div>
   </div>
@@ -548,38 +571,42 @@
         <span class="m-label">Carte bancaire</span>
       </button>
 
-      <button class="method" data-method="applepay">
+      <button class="method soon" data-method="applepay" disabled title="Bientôt disponible">
         <div class="method-check"></div>
         <div class="m-logo" style="color:#fff;font-size:18px;font-weight:500;display:flex;align-items:center;gap:4px;">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M17.5 12.3c0-2 1.6-3 1.7-3-.9-1.4-2.4-1.5-2.9-1.6-1.2-.1-2.4.7-3 .7-.6 0-1.6-.7-2.7-.7-1.4 0-2.7.8-3.4 2.1-1.4 2.5-.4 6.2 1 8.2.7 1 1.5 2.1 2.6 2 1 0 1.4-.7 2.7-.7 1.2 0 1.6.7 2.7.6 1.1 0 1.8-1 2.5-2 .8-1.2 1.1-2.3 1.1-2.4 0-.1-2.3-.9-2.3-3.2zM15.6 6c.5-.7.9-1.6.8-2.5-.8 0-1.7.5-2.3 1.2-.5.6-.9 1.5-.8 2.4.9.1 1.8-.4 2.3-1.1z"/></svg>
           Pay
         </div>
         <span class="m-label">Apple Pay</span>
+        <span class="soon-tag">Bientôt</span>
       </button>
 
-      <button class="method" data-method="googlepay">
+      <button class="method soon" data-method="googlepay" disabled title="Bientôt disponible">
         <div class="method-check"></div>
         <div class="m-logo" style="display:flex;align-items:center;gap:2px;font-size:14px;font-weight:700;">
           <span style="color:#4285F4;">G</span><span style="color:#EA4335;">P</span><span style="color:#FBBC05;">a</span><span style="color:#34A853;">y</span>
         </div>
         <span class="m-label">Google Pay</span>
+        <span class="soon-tag">Bientôt</span>
       </button>
 
-      <button class="method" data-method="paypal">
+      <button class="method soon" data-method="paypal" disabled title="Bientôt disponible">
         <div class="method-check"></div>
         <div class="m-logo" style="display:flex;align-items:center;">
           <span style="font-family:Inter,sans-serif;font-weight:800;font-style:italic;font-size:18px;"><span style="color:#003087;">Pay</span><span style="color:#009cde;">Pal</span></span>
         </div>
         <span class="m-label">PayPal</span>
+        <span class="soon-tag">Bientôt</span>
       </button>
 
-      <button class="method" data-method="bancontact">
+      <button class="method soon" data-method="bancontact" disabled title="Bientôt disponible">
         <div class="method-check"></div>
         <div class="m-logo" style="display:flex;align-items:center;gap:3px;">
           <span style="width:14px;height:18px;background:#005498;border-radius:3px;display:block;"></span>
           <span style="width:14px;height:18px;background:#ffd200;border-radius:3px;display:block;"></span>
         </div>
         <span class="m-label">Bancontact</span>
+        <span class="soon-tag">Bientôt</span>
       </button>
     </div>
   </section>
@@ -627,44 +654,26 @@
       </div>
     </div>
 
-    <!-- CARD pane -->
+    <!-- CARD pane — Stripe Elements (PCI-compliant) -->
     <div class="pay-pane active" data-pane="card">
       <div class="card-prev">
         <div class="cp-row">
           <div class="cp-chip"></div>
           <div class="cp-brand">willobarber</div>
         </div>
-        <div class="cp-num" id="cardPrev">•••• •••• •••• ••••</div>
+        <div class="cp-num">•••• •••• •••• ••••</div>
         <div class="cp-foot">
-          <div><small>Titulaire</small><span id="holderPrev">Titulaire de la carte</span></div>
-          <div style="text-align:right;"><small>Expiration</small><span id="expPrev">MM / AA</span></div>
+          <div><small>Paiement sécurisé par</small><span>Stripe</span></div>
+          <div style="text-align:right;"><small>3D Secure</small><span>Activé</span></div>
         </div>
       </div>
       <div class="form-fields">
         <div class="field">
-          <label for="cardNum">Numéro de carte</label>
-          <div class="input-wrap">
-            <input id="cardNum" type="text" placeholder="1234 5678 9012 3456" maxlength="19" />
-            <div class="badge-icons">
-              <span class="badge-visa">VISA</span>
-              <span class="badge-mc"></span>
-              <span class="badge-amex">AMEX</span>
-            </div>
+          <label for="stripe-card-element">Carte bancaire</label>
+          <div class="stripe-field-wrap" id="stripeFieldWrap">
+            <div id="stripe-card-element"><!-- Stripe Elements monté ici --></div>
           </div>
-        </div>
-        <div class="field-row three">
-          <div class="field">
-            <label for="cardHolder">Nom du titulaire</label>
-            <input id="cardHolder" type="text" placeholder="ANTOINE RIVIERE" />
-          </div>
-          <div class="field">
-            <label for="cardExp">Expiration</label>
-            <input id="cardExp" type="text" placeholder="MM / AA" maxlength="7" />
-          </div>
-          <div class="field">
-            <label for="cardCvc">CVC</label>
-            <input id="cardCvc" type="text" placeholder="•••" maxlength="4" />
-          </div>
+          <div class="stripe-error" id="stripeError" role="alert"></div>
         </div>
       </div>
     </div>
@@ -722,13 +731,13 @@
       <button type="button" class="amount-opt ao-active" data-amount="deposit" id="optDeposit">
         <div class="ao-check">✓</div>
         <div class="ao-tag">Obligatoire</div>
-        <div class="ao-price">10,00 €</div>
-        <div class="ao-note">Acompte · solde de 42,70 € au salon</div>
+        <div class="ao-price">5,00 €</div>
+        <div class="ao-note" id="optDepositNote">Acompte · solde au salon</div>
       </button>
       <button type="button" class="amount-opt" data-amount="full" id="optFull">
         <div class="ao-check"></div>
         <div class="ao-tag">Optionnel</div>
-        <div class="ao-price">52,70 €</div>
+        <div class="ao-price" id="optFullPrice">— €</div>
         <div class="ao-note">Tout payer maintenant · rien au salon</div>
       </button>
     </div>
@@ -736,6 +745,7 @@
 
   <!-- Pay button + trust + cancel -->
   <div class="pay-section">
+    <div class="pay-error" id="payError" role="alert"></div>
     <button id="payBtn">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;"><path d="M12 2l9 4v6c0 5-3.5 9-9 10-5.5-1-9-5-9-10V6l9-4z"/></svg>
       <span id="payBtnLabel">Payer 10,00 € · sécurisé</span>
@@ -827,34 +837,107 @@
   </div>
 </footer>
 
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script src="https://js.stripe.com/v3/"></script>
 <script>
+(async function () {
+  'use strict';
+
   const $ = (s, p = document) => p.querySelector(s);
   const $$ = (s, p = document) => Array.from(p.querySelectorAll(s));
 
-  // ── Amount choice ──
-  const DEPOSIT = 10.00;
-  const FULL    = 52.70;
-  let payFull = false;
+  // Auth guard + draft guard : sans compte ou sans draft, retour au booking.
+  if (!window.WilloAPI || !window.WilloAPI.isAuthenticated()) {
+    window.location.replace('index.html?login=1&next=booking.html');
+    return;
+  }
+  const API = window.WilloAPI;
+  const BASE = API.API_BASE_URL;
 
-  function updatePayBtn() {
-    const amt = payFull ? FULL : DEPOSIT;
-    $('#payBtnLabel').textContent = `Payer ${amt.toFixed(2).replace('.', ',')} € · sécurisé`;
+  const draftRaw = localStorage.getItem('willo_booking_draft');
+  if (!draftRaw) {
+    window.location.replace('booking.html');
+    return;
+  }
+  let draft;
+  try { draft = JSON.parse(draftRaw); }
+  catch (_) { window.location.replace('booking.html'); return; }
+  if (!draft || !draft.service_id || !draft.barber || !draft.date || !draft.time) {
+    window.location.replace('booking.html');
+    return;
   }
 
+  // ── Format helpers ──
+  function fmtEUR(n) {
+    const v = Number(n || 0);
+    return v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  }
+  function fmtDur(mins) {
+    const m = parseInt(mins, 10) || 0;
+    if (m >= 60) {
+      const h = Math.floor(m / 60);
+      const r = m % 60;
+      return r ? `${h}h${String(r).padStart(2, '0')}` : `${h}h`;
+    }
+    return `${m} min`;
+  }
+  function humanDate(iso) {
+    try {
+      const [y, m, d] = iso.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      const s = dt.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'long' });
+      return s.charAt(0).toUpperCase() + s.slice(1);
+    } catch (_) { return iso; }
+  }
+
+  // ── Constants ──
+  const DEPOSIT = 5.00;
+  const FULL = parseFloat(draft.service_price) || 0;
+
+  // ── Fill summary bar ──
+  const whenStr = `${humanDate(draft.date)} · ${draft.time}`;
+  $('#sumSvcName').textContent = draft.service_name;
+  $('#sumSvcDetail').textContent = `Avec ${draft.barber} · ${fmtDur(draft.service_duration)}`;
+  $('#sumSvcPrice').textContent = fmtEUR(FULL);
+  $('#sumWhen').textContent = whenStr;
+  $('#sumSubtotal').textContent = fmtEUR(FULL);
+  $('#optFullPrice').textContent = fmtEUR(FULL);
+  $('#optDepositNote').textContent = `Acompte · solde de ${fmtEUR(Math.max(FULL - DEPOSIT, 0))} au salon`;
+
+  function updateAmountSummary() {
+    const amt = payFull ? FULL : DEPOSIT;
+    $('#sumNow').textContent = fmtEUR(amt);
+    $('#summaryTogglePrice').textContent = fmtEUR(amt);
+    if (payFull) {
+      $('#sumBalance').textContent = 'rien au salon';
+    } else {
+      $('#sumBalance').textContent = `solde ${fmtEUR(Math.max(FULL - DEPOSIT, 0))} au salon`;
+    }
+  }
+
+  // ── Amount choice ──
+  let payFull = false;
+  function updatePayBtn() {
+    const amt = payFull ? FULL : DEPOSIT;
+    $('#payBtnLabel').textContent = `Payer ${fmtEUR(amt)} · sécurisé`;
+  }
   $$('.amount-opt').forEach(btn => btn.addEventListener('click', () => {
     $$('.amount-opt').forEach(b => { b.classList.remove('ao-active'); b.querySelector('.ao-check').textContent = ''; });
     btn.classList.add('ao-active');
     btn.querySelector('.ao-check').textContent = '✓';
     payFull = btn.dataset.amount === 'full';
     updatePayBtn();
+    updateAmountSummary();
   }));
+  updatePayBtn();
+  updateAmountSummary();
 
   // ── Collapsible summary ──
   const toggle = $('#summaryToggle');
   const body = $('#summaryBody');
   const label = $('#summaryLabel');
   const chevron = $('#summaryChevron');
-
   toggle.addEventListener('click', () => {
     const open = body.classList.toggle('open');
     toggle.setAttribute('aria-expanded', open);
@@ -862,76 +945,200 @@
     chevron.setAttribute('transform', open ? 'rotate(180 12 12)' : '');
   });
 
-  // ── Method switcher ──
-  const methodMeta = {
-    card:       { t: 'Détails de la carte',         s: 'Vos données sont chiffrées de bout en bout.' },
-    applepay:   { t: 'Apple Pay',                   s: 'Confirmez avec Face ID ou Touch ID au moment du paiement.' },
-    googlepay:  { t: 'Google Pay',                  s: 'Vous serez redirigé vers Google pour valider.' },
-    paypal:     { t: 'PayPal',                      s: 'Connectez-vous à votre compte PayPal pour confirmer.' },
-    bancontact: { t: 'Bancontact / Payconiq',       s: 'Paiement via votre banque belge — instantané.' },
-  };
-
-  $$('.method').forEach(btn => btn.addEventListener('click', () => {
+  // ── Method switcher : seule la carte est active en V1, les autres sont désactivés
+  // mais conservés visuellement (brief). Click sur un method .soon affiche
+  // juste un message passager, sans switcher de pane.
+  $$('.method').forEach(btn => btn.addEventListener('click', (e) => {
+    if (btn.classList.contains('soon')) {
+      e.preventDefault();
+      showError('Ce moyen de paiement arrive bientôt — utilisez la carte pour l\'instant.');
+      return;
+    }
     $$('.method').forEach(b => {
       b.classList.remove('active');
-      b.querySelector('.method-check').textContent = '';
+      const chk = b.querySelector('.method-check');
+      if (chk) chk.textContent = '';
     });
     btn.classList.add('active');
     btn.querySelector('.method-check').textContent = '✓';
-    const m = btn.dataset.method;
-    $$('.pay-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === m));
-    if (methodMeta[m]) {
-      $('#payTitle').textContent = methodMeta[m].t;
-      $('#paySub').textContent = methodMeta[m].s;
-    }
   }));
 
-  // ── Card preview ──
-  $('#cardNum').addEventListener('input', function () {
-    let v = this.value.replace(/\D/g, '').slice(0, 16);
-    v = v.replace(/(.{4})/g, '$1 ').trim();
-    this.value = v;
-    let display = v;
-    if (!display) display = '•••• •••• •••• ••••';
-    else while (display.replace(/\s/g, '').length < 16) display += '•';
-    $('#cardPrev').textContent = display;
+  // ── Prefill contact fields from /auth/me/ ──
+  try {
+    const me = await API.me();
+    if (me) {
+      if (me.first_name) $('#fname').value = me.first_name;
+      if (me.last_name) $('#lname').value = me.last_name;
+      if (me.email) $('#email').value = me.email;
+      if (me.phone) $('#phone').value = me.phone;
+    }
+  } catch (_) { /* best effort */ }
+
+  // ── Stripe Elements ──
+  if (!window.Stripe) {
+    showError('Impossible de charger Stripe. Vérifiez votre connexion et rechargez la page.');
+    $('#payBtn').disabled = true;
+    return;
+  }
+  const stripe = Stripe(window.WILLO_CONFIG.STRIPE_PK);
+  const elements = stripe.elements({ locale: 'fr' });
+  const style = {
+    base: {
+      color: '#ffffff',
+      fontFamily: 'Inter, sans-serif',
+      fontSize: '14.5px',
+      fontSmoothing: 'antialiased',
+      '::placeholder': { color: 'rgba(255,255,255,0.35)' },
+      iconColor: '#d6a93a',
+    },
+    invalid: { color: '#e2625a', iconColor: '#e2625a' },
+  };
+  const cardElement = elements.create('card', { style, hidePostalCode: true });
+  cardElement.mount('#stripe-card-element');
+
+  const wrap = $('#stripeFieldWrap');
+  const err = $('#stripeError');
+  cardElement.on('focus', () => wrap.classList.add('focused'));
+  cardElement.on('blur', () => wrap.classList.remove('focused'));
+  cardElement.on('change', (event) => {
+    if (event.error) {
+      wrap.classList.add('invalid');
+      err.textContent = event.error.message;
+    } else {
+      wrap.classList.remove('invalid');
+      err.textContent = '';
+    }
   });
 
-  $('#cardExp').addEventListener('input', function () {
-    let v = this.value.replace(/\D/g, '').slice(0, 4);
-    if (v.length >= 3) v = v.slice(0, 2) + ' / ' + v.slice(2);
-    this.value = v;
-    $('#expPrev').textContent = v || 'MM / AA';
-  });
-
-  $('#cardHolder').addEventListener('input', function () {
-    $('#holderPrev').textContent = this.value.toUpperCase() || 'Titulaire de la carte';
-  });
+  // ── Errors UI ──
+  function showError(msg) {
+    const box = $('#payError');
+    box.textContent = msg;
+    box.classList.add('show');
+  }
+  function clearError() {
+    const box = $('#payError');
+    box.textContent = '';
+    box.classList.remove('show');
+  }
 
   // ── Pay button ──
-  $('#payBtn').addEventListener('click', function () {
-    this.disabled = true;
+  const payBtn = $('#payBtn');
+  payBtn.addEventListener('click', async function () {
+    clearError();
+    const fname = ($('#fname').value || '').trim();
+    const lname = ($('#lname').value || '').trim();
+    const email = ($('#email').value || '').trim();
+    const phone = ($('#phone').value || '').trim();
+    if (!fname || !lname || !email) {
+      showError('Veuillez renseigner votre prénom, nom et email.');
+      return;
+    }
+
+    payBtn.disabled = true;
     const lbl = $('#payBtnLabel');
-    lbl.textContent = 'Traitement en cours…';
+    const savedLabel = lbl.textContent;
+    lbl.textContent = 'Création de la réservation…';
+
+    // 1) Créer la réservation pending_payment. Le backend recalcule le montant
+    // depuis le Service en base, jamais depuis le client.
+    let reservation;
+    try {
+      const resResa = await API.authFetch(BASE + '/reservations/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          service: draft.service_id,
+          barber: draft.barber,
+          date: draft.date,
+          time: draft.time,
+          status: 'pending_payment',
+        }),
+      });
+      if (!resResa.ok) {
+        let msg = 'Impossible de créer la réservation.';
+        try {
+          const j = await resResa.json();
+          msg = (j && (j.error || j.detail)) || msg;
+          if (resResa.status === 409) msg = 'Ce créneau vient d\'être pris. Revenez au choix de l\'horaire.';
+        } catch (_) {}
+        throw new Error(msg);
+      }
+      reservation = await resResa.json();
+    } catch (e) {
+      showError(e.message || String(e));
+      payBtn.disabled = false;
+      lbl.textContent = savedLabel;
+      return;
+    }
+
+    // 2) PaymentIntent (montant calculé serveur). Réponse : clientSecret (camelCase).
+    lbl.textContent = 'Préparation du paiement sécurisé…';
+    let clientSecret;
+    try {
+      const resPI = await API.authFetch(BASE + '/payments/create-payment-intent/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          reservation_id: reservation.id,
+          payment_type: payFull ? 'full' : 'deposit',
+        }),
+      });
+      if (!resPI.ok) {
+        let msg = 'Préparation du paiement impossible.';
+        try { const j = await resPI.json(); msg = (j && (j.error || j.detail)) || msg; } catch (_) {}
+        throw new Error(msg);
+      }
+      const dataPI = await resPI.json();
+      clientSecret = dataPI.clientSecret || dataPI.client_secret;
+      if (!clientSecret) throw new Error('Réponse Stripe invalide (clientSecret manquant).');
+    } catch (e) {
+      showError(e.message || String(e));
+      payBtn.disabled = false;
+      lbl.textContent = savedLabel;
+      return;
+    }
+
+    // 3) Confirmation Stripe (Stripe Elements gère 3DS automatiquement si besoin).
+    lbl.textContent = 'Paiement en cours…';
+    const billingName = [fname, lname].filter(Boolean).join(' ').trim();
+    const billingDetails = { name: billingName || undefined, email: email || undefined };
+    if (phone) billingDetails.phone = phone;
+
+    let confirm;
+    try {
+      confirm = await stripe.confirmCardPayment(clientSecret, {
+        payment_method: { card: cardElement, billing_details: billingDetails },
+      });
+    } catch (e) {
+      showError('Erreur Stripe : ' + (e.message || e));
+      payBtn.disabled = false;
+      lbl.textContent = savedLabel;
+      return;
+    }
+
+    if (confirm.error) {
+      showError(confirm.error.message || 'Paiement refusé.');
+      payBtn.disabled = false;
+      lbl.textContent = savedLabel;
+      return;
+    }
+    if (!confirm.paymentIntent || confirm.paymentIntent.status !== 'succeeded') {
+      showError('Paiement non finalisé (' + (confirm.paymentIntent && confirm.paymentIntent.status) + ').');
+      payBtn.disabled = false;
+      lbl.textContent = savedLabel;
+      return;
+    }
+
+    // 4) Le webhook Stripe côté backend confirme la réservation côté serveur ;
+    // confirmation.html affiche la réservation réelle via son id.
+    lbl.textContent = '✓ Paiement confirmé — redirection…';
+    payBtn.classList.add('confirmed');
     setTimeout(() => {
-      const code = 'WB-2026-' + String(Math.floor(Math.random() * 99999)).padStart(5, '0');
-      const existing = JSON.parse(localStorage.getItem('willo_booking') || '{}');
-      const amountPaid = payFull ? FULL : DEPOSIT;
-      localStorage.setItem('willo_booking', JSON.stringify({
-        ...existing,
-        refCode: code,
-        depositPaid: true,
-        payFull,
-        amountPaid,
-        balanceDue: payFull ? 0 : (FULL - DEPOSIT),
-      }));
-      lbl.textContent = '✓ Paiement confirmé — redirection…';
-      this.classList.add('confirmed');
-      setTimeout(() => {
-        window.location.href = 'confirmation.html';
-      }, 800);
-    }, 1300);
+      window.location.href = 'confirmation.html?reservation_id=' + encodeURIComponent(reservation.id);
+    }, 600);
   });
+})();
 </script>
 </body>
 </html>
