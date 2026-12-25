@@ -284,126 +284,43 @@
 
   .next-actions { display: flex; flex-direction: column; gap: 10px; }
 
-  /* ───── Rebook grid ───── */
-  .rebook-grid {
-    display: grid; grid-template-columns: 1.4fr 1fr;
-    gap: 22px;
+  /* ───── Empty state ───── */
+  .empty-next {
+    background: linear-gradient(180deg, var(--charcoal-900) 0%, #0d0d0d 100%);
+    border: 1px dashed rgba(255,255,255,.12);
+    border-radius: 24px;
+    padding: 56px 32px;
+    text-align: center;
     margin-bottom: 36px;
   }
-
-  .repeat-card {
-    background:
-      radial-gradient(ellipse 50% 70% at 100% 0%, rgba(214,169,58,.10), transparent 60%),
-      linear-gradient(180deg, var(--charcoal-900) 0%, #131313 100%);
-    border: 1px solid rgba(255,255,255,.06);
-    border-radius: 20px;
-    padding: 28px 30px;
-    display: flex; flex-direction: column; gap: 18px;
-    position: relative; overflow: hidden;
+  .empty-next .ic {
+    width: 56px; height: 56px; border-radius: 16px;
+    background: rgba(214,169,58,.10); border: 1px solid rgba(214,169,58,.25);
+    color: var(--gold-300);
+    display: grid; place-items: center; margin: 0 auto 18px;
   }
-  .repeat-card .tag {
-    align-self: flex-start;
-    font-size: 10.5px; letter-spacing: 0.24em; text-transform: uppercase;
+  .empty-next .ic svg { width: 26px; height: 26px; }
+  .empty-next h3 {
+    font-family: 'Playfair Display', serif; font-size: 24px;
+    font-weight: 500; margin-bottom: 10px;
+  }
+  .empty-next h3 em { font-style: italic; color: var(--gold-300); font-weight: 400; }
+  .empty-next p { color: rgba(255,255,255,.55); font-size: 14px; max-width: 420px; margin: 0 auto 22px; line-height: 1.6; }
+
+  /* Disabled button + "Bientôt" chip */
+  .btn[aria-disabled="true"] {
+    opacity: .5; cursor: not-allowed; pointer-events: none;
+  }
+  .soon-tag {
+    display: inline-block;
+    font-size: 9.5px; letter-spacing: 0.2em; text-transform: uppercase;
     color: var(--gold-400); font-weight: 500;
-    padding: 6px 12px;
-    background: rgba(214,169,58,.10);
-    border: 1px solid rgba(214,169,58,.2);
+    padding: 2px 7px; margin-left: 8px;
+    background: rgba(214,169,58,.08);
+    border: 1px solid rgba(214,169,58,.22);
     border-radius: 999px;
+    vertical-align: middle;
   }
-  .repeat-card .body { display: flex; gap: 22px; align-items: center; }
-  .repeat-card .visual {
-    width: 110px; height: 110px; border-radius: 16px;
-    flex-shrink: 0;
-    background:
-      repeating-linear-gradient(135deg, rgba(214,169,58,.18) 0 6px, transparent 6px 14px),
-      linear-gradient(180deg, #1a1408 0%, #0e0a04 100%);
-    border: 1px solid rgba(214,169,58,.25);
-    display: grid; place-items: center;
-    position: relative;
-  }
-  .repeat-card .visual::after {
-    content: 'COUPE';
-    position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
-    font-family: 'JetBrains Mono', monospace; font-size: 8px;
-    color: rgba(214,169,58,.7); letter-spacing: 0.2em;
-  }
-  .repeat-card .visual svg { width: 48px; height: 48px; color: var(--gold-300); }
-  .repeat-card h3 {
-    font-family: 'Playfair Display', serif;
-    font-size: 26px; font-weight: 500; line-height: 1.15;
-    margin-bottom: 6px;
-  }
-  .repeat-card h3 em { font-style: italic; color: var(--gold-300); font-weight: 400; }
-  .repeat-card .details { color: rgba(255,255,255,.6); font-size: 13.5px; line-height: 1.6; }
-  .repeat-card .details strong { color: var(--white); font-weight: 500; }
-  .repeat-card .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
-
-  .new-card {
-    background:
-      linear-gradient(180deg, rgba(214,169,58,.16) 0%, rgba(214,169,58,.04) 100%);
-    border: 1px solid rgba(214,169,58,.35);
-    border-radius: 20px;
-    padding: 28px 26px;
-    display: flex; flex-direction: column; justify-content: space-between;
-    gap: 18px;
-    position: relative; overflow: hidden;
-  }
-  .new-card::before {
-    content: '';
-    position: absolute;
-    inset: -50px -50px auto auto;
-    width: 200px; height: 200px;
-    border-radius: 999px;
-    background: radial-gradient(circle, rgba(214,169,58,.25), transparent 60%);
-    pointer-events: none;
-  }
-  .new-card .ic {
-    width: 48px; height: 48px; border-radius: 14px;
-    background: var(--gold-500); color: var(--black);
-    display: grid; place-items: center;
-    position: relative;
-  }
-  .new-card .ic svg { width: 22px; height: 22px; }
-  .new-card h3 {
-    font-family: 'Playfair Display', serif;
-    font-size: 24px; font-weight: 500; line-height: 1.15;
-    position: relative;
-  }
-  .new-card p { color: rgba(255,255,255,.7); font-size: 13.5px; line-height: 1.55; position: relative; }
-  .new-card .btn { position: relative; align-self: flex-start; }
-
-  /* ───── Favorites ───── */
-  .fav-grid {
-    display: grid; grid-template-columns: repeat(3, 1fr);
-    gap: 14px; margin-bottom: 36px;
-  }
-  .fav {
-    background: var(--charcoal-900);
-    border: 1px solid rgba(255,255,255,.06);
-    border-radius: 16px;
-    padding: 18px 20px;
-    display: flex; flex-direction: column; gap: 6px;
-    cursor: pointer; transition: all .25s;
-    position: relative;
-  }
-  .fav:hover {
-    border-color: var(--gold-400);
-    transform: translateY(-2px);
-    background: linear-gradient(180deg, var(--charcoal-900) 0%, #1f1a10 100%);
-  }
-  .fav .star { position: absolute; top: 14px; right: 14px; color: var(--gold-400); }
-  .fav .star svg { width: 14px; height: 14px; }
-  .fav h4 { font-family: 'Playfair Display', serif; font-size: 17px; font-weight: 500; padding-right: 24px; }
-  .fav .info { color: rgba(255,255,255,.5); font-size: 12.5px; }
-  .fav .info .dot { color: rgba(255,255,255,.25); margin: 0 6px; }
-  .fav .foot {
-    margin-top: 10px;
-    display: flex; justify-content: space-between; align-items: center;
-    border-top: 1px dashed rgba(255,255,255,.08);
-    padding-top: 10px;
-  }
-  .fav .price { font-family: 'Playfair Display'; color: var(--gold-300); font-size: 17px; font-weight: 500; }
-  .fav .last { font-size: 11.5px; color: rgba(255,255,255,.4); font-family: 'JetBrains Mono', monospace; }
 
   /* ───── History ───── */
   .history {
@@ -506,9 +423,6 @@
     .stat-strip { grid-template-columns: 1fr 1fr; }
     .next-grid { grid-template-columns: 1fr; }
     .next-actions { flex-direction: row; flex-wrap: wrap; }
-    .rebook-grid { grid-template-columns: 1fr; }
-    .fav-grid { grid-template-columns: 1fr; }
-    .repeat-card .body { flex-direction: column; align-items: flex-start; }
     .hist-row { grid-template-columns: 60px 1fr auto; }
     .hist-with, .hist-price { display: none; }
     .footer-grid { grid-template-columns: 1fr 1fr; gap: 32px; }
@@ -594,262 +508,39 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
         Visites
       </div>
-      <div class="val">12</div>
-      <div class="sub">Depuis nov. 2024</div>
+      <div class="val" id="statVisits">—</div>
+      <div class="sub" id="statVisitsSub">Chez WilloBarber</div>
     </div>
     <div class="stat">
       <div class="lbl">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
         Dernière visite
       </div>
-      <div class="val">28 <small>jours</small></div>
-      <div class="sub">Coupe + Barbe · 24 avril</div>
+      <div class="val" id="statLastVisit">—</div>
+      <div class="sub" id="statLastVisitSub">Pas encore de visite</div>
     </div>
     <div class="stat gold">
       <div class="lbl">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15 8.5 22 9.3 17 14 18.2 21 12 17.8 5.8 21 7 14 2 9.3 9 8.5 12 2"/></svg>
         Points fidélité
       </div>
-      <div class="val">240 <small>/ 300</small></div>
-      <div class="sub">Plus que 60 pts pour −20 €</div>
+      <div class="val" id="statPoints">—</div>
+      <div class="sub" id="statPointsSub">Club WilloBarber</div>
     </div>
   </div>
 
-  <!-- Next appointment hero -->
-  <section class="section">
-    <div class="next">
-      <div class="corner-deco"></div>
-      <div class="next-grid">
-        <div class="date-tile">
-          <div class="month" id="rdvMonth">Mai</div>
-          <div class="day" id="rdvDay">23</div>
-          <div class="dow" id="rdvDow">Sam.</div>
-        </div>
-        <div class="next-info">
-          <div class="label-row"><span class="pulse"></span>Prochain rendez-vous · dans 4 jours</div>
-          <h2 id="rdvTitle">Coupe <em>+ Barbe</em></h2>
-          <div class="meta">
-            <span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
-              <span id="rdvTime">14:00 → 15:15 · 1h15</span>
-            </span>
-            <span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 22c0-4 4-7 8-7s8 3 8 7"/></svg>
-              <span id="rdvBarber">Avec Willo</span>
-            </span>
-            <span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
-              78 r. A. van Zande, Ixelles
-            </span>
-            <span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="13" rx="2"/><line x1="2" y1="11" x2="22" y2="11"/></svg>
-              Solde 42,70 € au salon
-            </span>
-          </div>
-          <div class="ref" id="rdvRef">Réf. WB-2026-04827 · acompte 10 € réglé le 24 mai</div>
-        </div>
-        <div class="next-actions">
-          <a href="#" class="btn btn-primary btn-sm" id="calBtn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-            Ajouter au calendrier
-          </a>
-          <a href="#" class="btn btn-ghost btn-sm">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0"/><polyline points="12 7 12 12 15 14"/></svg>
-            Reprogrammer
-          </a>
-          <a href="#" class="btn btn-ghost btn-sm" style="color:rgba(226,98,90,.85);border-color:rgba(226,98,90,.2);">
-            Annuler
-          </a>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Rebook + new RDV -->
-  <section class="section">
-    <div class="section-head">
-      <h2>Reprenez là où vous en étiez</h2>
-    </div>
-    <div class="rebook-grid">
-      <article class="repeat-card">
-        <span class="tag">Votre coupe habituelle · 8 fois</span>
-        <div class="body">
-          <div class="visual" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M6 13c0-4 2.5-7 6-7s6 3 6 7"/>
-              <path d="M6 13c0 1 .5 2 1.5 2.5"/>
-              <path d="M18 13c0 1-.5 2-1.5 2.5"/>
-              <path d="M8 17c1.5 1 5 1 7 0"/>
-              <path d="M8.5 18.5l-1 2"/>
-              <path d="M15.5 18.5l1 2"/>
-            </svg>
-          </div>
-          <div>
-            <h3>Coupe <em>+ Barbe</em> + Soin du visage</h3>
-            <p class="details">
-              <strong>Avec Willo</strong> · 1h15 · dégradé bas + barbe sculptée<br/>
-              Dernière fois le <strong>24 avr.</strong> à 14:30 · <strong>62,00 €</strong>
-            </p>
-          </div>
-        </div>
-        <div class="actions">
-          <a href="booking.html" class="btn btn-primary">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 4 21 10 15 10"/></svg>
-            Reprendre la même coupe
-          </a>
-          <a href="booking.html" class="btn btn-ghost">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-            Adapter
-          </a>
-        </div>
-      </article>
-
-      <article class="new-card">
-        <div>
-          <div class="ic">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          </div>
-        </div>
-        <div>
-          <h3>Envie de changer ?</h3>
-          <p>Explorez la carte complète, choisissez un nouveau service ou un autre barbier.</p>
-        </div>
-        <a href="booking.html" class="btn btn-primary">
-          Nouveau rendez-vous
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-        </a>
-      </article>
-    </div>
-  </section>
-
-  <!-- Favorites -->
-  <section class="section">
-    <div class="section-head">
-      <h2>Vos favoris</h2>
-      <a href="booking.html" class="link">Voir toute la carte
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-      </a>
-    </div>
-    <div class="fav-grid">
-      <article class="fav">
-        <span class="star"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15 8.5 22 9.3 17 14 18.2 21 12 17.8 5.8 21 7 14 2 9.3 9 8.5"/></svg></span>
-        <h4>Coupe + Barbe</h4>
-        <div class="info">45 min<span class="dot">·</span>Avec Willo</div>
-        <div class="foot">
-          <span class="price">30 €</span>
-          <span class="last">8× · dernière 24/04</span>
-        </div>
-      </article>
-      <article class="fav">
-        <span class="star"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15 8.5 22 9.3 17 14 18.2 21 12 17.8 5.8 21 7 14 2 9.3 9 8.5"/></svg></span>
-        <h4>Soin du visage</h4>
-        <div class="info">30 min<span class="dot">·</span>Add-on</div>
-        <div class="foot">
-          <span class="price">32 €</span>
-          <span class="last">3× · dernière 24/04</span>
-        </div>
-      </article>
-      <article class="fav">
-        <span class="star"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15 8.5 22 9.3 17 14 18.2 21 12 17.8 5.8 21 7 14 2 9.3 9 8.5"/></svg></span>
-        <h4>Coupe express</h4>
-        <div class="info">25 min<span class="dot">·</span>Tout barbier</div>
-        <div class="foot">
-          <span class="price">22 €</span>
-          <span class="last">1× · dernière 12/01</span>
-        </div>
-      </article>
-    </div>
-  </section>
+  <!-- Next appointment hero (ou empty state) -->
+  <section class="section" id="nextSection"></section>
 
   <!-- History -->
   <section class="section">
     <div class="history">
       <div class="history-head">
         <h2>Historique</h2>
-        <div class="tabs">
-          <button class="tab active" data-tab="all">Tous</button>
-          <button class="tab" data-tab="2026">2026</button>
-          <button class="tab" data-tab="2025">2025</button>
-        </div>
       </div>
-
-      <div class="hist-row">
-        <div class="hist-date"><div class="d">23</div><div class="m">Mai 26</div></div>
-        <div class="hist-service"><strong>Coupe + Barbe + Soin du visage</strong><small>Réf. WB-2026-04827 · à venir</small></div>
-        <div class="hist-with"><div class="mini-av">W</div>Avec Willo</div>
-        <div class="hist-price">52,70 € <small>acompte 10 €</small></div>
-        <div class="hist-actions">
-          <button class="icon-btn" aria-label="Reprogrammer">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
-          </button>
-          <button class="icon-btn" aria-label="Voir détails">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-          </button>
-        </div>
-      </div>
-
-      <div class="hist-row">
-        <div class="hist-date"><div class="d">24</div><div class="m">Avr 26</div></div>
-        <div class="hist-service"><strong>Coupe + Barbe</strong><small>Dégradé bas + barbe sculptée</small></div>
-        <div class="hist-with"><div class="mini-av">W</div>Avec Willo</div>
-        <div class="hist-price">30,00 € <small>Payé carte</small></div>
-        <div class="hist-actions">
-          <button class="icon-btn" aria-label="Reprendre">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 4 21 10 15 10"/></svg>
-          </button>
-          <button class="icon-btn" aria-label="Facture">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          </button>
-        </div>
-      </div>
-
-      <div class="hist-row">
-        <div class="hist-date"><div class="d">22</div><div class="m">Mar 26</div></div>
-        <div class="hist-service"><strong>Coupe + Barbe</strong><small>Habituel</small></div>
-        <div class="hist-with"><div class="mini-av">W</div>Avec Willo</div>
-        <div class="hist-price">30,00 € <small>Payé espèces</small></div>
-        <div class="hist-actions">
-          <button class="icon-btn" aria-label="Reprendre">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 4 21 10 15 10"/></svg>
-          </button>
-          <button class="icon-btn" aria-label="Facture">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          </button>
-        </div>
-      </div>
-
-      <div class="hist-row">
-        <div class="hist-date"><div class="d">18</div><div class="m">Fév 26</div></div>
-        <div class="hist-service"><strong>Coupe + Barbe + Soin du visage</strong><small>Saint Valentin · pack rituel</small></div>
-        <div class="hist-with"><div class="mini-av">W</div>Avec Willo</div>
-        <div class="hist-price">62,00 € <small>Payé carte</small></div>
-        <div class="hist-actions">
-          <button class="icon-btn" aria-label="Reprendre">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 4 21 10 15 10"/></svg>
-          </button>
-          <button class="icon-btn" aria-label="Facture">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          </button>
-        </div>
-      </div>
-
-      <div class="hist-row">
-        <div class="hist-date"><div class="d">12</div><div class="m">Jan 26</div></div>
-        <div class="hist-service"><strong>Coupe express</strong><small>Service rapide</small></div>
-        <div class="hist-with"><div class="mini-av">L</div>Avec Lucas</div>
-        <div class="hist-price">22,00 € <small>Payé carte</small></div>
-        <div class="hist-actions">
-          <button class="icon-btn" aria-label="Reprendre">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 4 21 10 15 10"/></svg>
-          </button>
-          <button class="icon-btn" aria-label="Facture">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          </button>
-        </div>
-      </div>
-
-      <div class="hist-foot">
-        <a href="#">Voir tout l'historique (12 visites) →</a>
+      <div id="historyList"></div>
+      <div class="hist-foot" id="historyFoot" style="display:none;">
+        <a href="booking.html">Prendre un nouveau rendez-vous →</a>
       </div>
     </div>
   </section>
@@ -920,11 +611,239 @@
 <script src="js/api.js"></script>
 <script src="js/auth.js"></script>
 <script>
-  // ── Auth guard : la page exige un JWT valide côté backend ──
-  // On bloque le rendu du contenu personnel tant que `/auth/me/` n'a pas
-  // répondu. Si l'appel échoue (pas de token, token expiré, refresh KO)
-  // on renvoie vers index.html avec le flag qui rouvre la modale.
-  (async function initAuth() {
+  // Statuts annulés — cf. backend/core/models.py CANCELLED_STATUSES
+  const CANCELLED_STATUSES = new Set([
+    'cancelled', 'cancelled_client',
+    'cancelled_and_refunded', 'cancelled_late_partial_refund',
+    'cancelled_no_show', 'cancelled_by_salon_refunded',
+    'no_show',
+  ]);
+  // Statuts actifs éligibles au "prochain RDV". pending_payment est volontairement
+  // exclu : créneau bloqué le temps du paiement, peut expirer après 15 min via
+  // le cron expire_pending_payments.
+  const ACTIVE_FUTURE_STATUSES = new Set(['pending', 'confirmed']);
+
+  const MONTHS_SHORT = ['Jan','Fév','Mar','Avr','Mai','Juin','Juil','Août','Sep','Oct','Nov','Déc'];
+  const MONTHS_LONG  = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+  const DAYS_SHORT   = ['Dim.','Lun.','Mar.','Mer.','Jeu.','Ven.','Sam.'];
+
+  // "YYYY-MM-DD" + "HH:MM(:SS)?" → Date locale (naïve, interprétée dans le
+  // fuseau du navigateur — suffisant pour un affichage côté client qui
+  // regarde ses propres RDV à Bruxelles).
+  function toDate(dateStr, timeStr) {
+    const [y, m, d] = (dateStr || '').split('-').map(Number);
+    const [hh, mm] = (timeStr || '00:00').split(':').map(Number);
+    if (!y) return null;
+    return new Date(y, (m || 1) - 1, d || 1, hh || 0, mm || 0);
+  }
+
+  function pad2(n) { return String(n).padStart(2, '0'); }
+
+  function formatTime(timeStr) {
+    const parts = (timeStr || '').split(':');
+    return (parts[0] || '00') + ':' + (parts[1] || '00');
+  }
+
+  // "28 jours" / "Aujourd'hui" / "Hier" / "il y a 3 mois"
+  function relativeDaysAgo(d) {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const target = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const diffDays = Math.round((today - target) / 86400000);
+    if (diffDays <= 0) return { val: "Aujourd'hui", unit: '' };
+    if (diffDays === 1) return { val: 'Hier', unit: '' };
+    if (diffDays < 60) return { val: String(diffDays), unit: 'jours' };
+    const months = Math.round(diffDays / 30);
+    return { val: String(months), unit: 'mois' };
+  }
+
+  function formatLongDate(d) {
+    return d.getDate() + ' ' + MONTHS_LONG[d.getMonth()];
+  }
+
+  function paymentMethodLabel(r) {
+    if (r.payment_status === 'paid_online') return 'Payé en ligne';
+    if (r.payment_method === 'cash') return 'Payé espèces';
+    if (r.payment_method === 'card') return 'Payé carte';
+    return 'À régler au salon';
+  }
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function renderNextRdv(r) {
+    const section = document.getElementById('nextSection');
+    if (!r) {
+      section.innerHTML =
+        '<div class="empty-next">' +
+          '<div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></div>' +
+          '<h3>Pas encore de <em>rendez-vous</em>.</h3>' +
+          '<p>Réservez votre première coupe en quelques clics — choisissez votre service, votre barbier et votre créneau.</p>' +
+          '<a href="booking.html" class="btn btn-primary">Prendre rendez-vous</a>' +
+        '</div>';
+      return;
+    }
+    const d = toDate(r.date, r.time);
+    const now = new Date();
+    const daysUntil = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+    let whenLabel;
+    if (daysUntil === 0) whenLabel = "aujourd'hui";
+    else if (daysUntil === 1) whenLabel = 'demain';
+    else whenLabel = 'dans ' + daysUntil + ' jours';
+
+    const discount = Number(r.discount_eur || 0);
+    const price = Number(r.service_price || 0);
+    const amountPaid = r.amount_paid == null ? 0 : Number(r.amount_paid);
+    const totalDue = Math.max(0, price - discount);
+    const remaining = Math.max(0, totalDue - amountPaid);
+
+    let paymentLine;
+    if (r.payment_status === 'paid_online' && remaining <= 0.01) {
+      paymentLine = 'Payé en ligne · ' + totalDue.toFixed(2).replace('.', ',') + ' €';
+    } else if (r.payment_status === 'paid_online') {
+      paymentLine = 'Acompte ' + amountPaid.toFixed(2).replace('.', ',') + ' € · solde '
+        + remaining.toFixed(2).replace('.', ',') + ' € au salon';
+    } else {
+      paymentLine = 'À régler au salon · ' + totalDue.toFixed(2).replace('.', ',') + ' €';
+    }
+
+    const ref = 'Réf. WB-' + d.getFullYear() + '-' + String(r.id).padStart(5, '0');
+
+    section.innerHTML =
+      '<div class="next">' +
+        '<div class="corner-deco"></div>' +
+        '<div class="next-grid">' +
+          '<div class="date-tile">' +
+            '<div class="month">' + MONTHS_SHORT[d.getMonth()] + '</div>' +
+            '<div class="day">' + d.getDate() + '</div>' +
+            '<div class="dow">' + DAYS_SHORT[d.getDay()] + '</div>' +
+          '</div>' +
+          '<div class="next-info">' +
+            '<div class="label-row"><span class="pulse"></span>Prochain rendez-vous · ' + whenLabel + '</div>' +
+            '<h2>' + escapeHtml(r.service_name || 'Service') + '</h2>' +
+            '<div class="meta">' +
+              '<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>' + formatTime(r.time) + '</span>' +
+              '<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 22c0-4 4-7 8-7s8 3 8 7"/></svg>Avec ' + escapeHtml(r.barber || 'Willo') + '</span>' +
+              '<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>78 r. A. van Zande, Ixelles</span>' +
+              '<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="13" rx="2"/><line x1="2" y1="11" x2="22" y2="11"/></svg>' + escapeHtml(paymentLine) + '</span>' +
+            '</div>' +
+            '<div class="ref">' + ref + (r.status === 'confirmed' ? ' · confirmé' : ' · en attente') + '</div>' +
+          '</div>' +
+          '<div class="next-actions">' +
+            '<a href="#" class="btn btn-ghost btn-sm" aria-disabled="true" role="button">' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0"/><polyline points="12 7 12 12 15 14"/></svg>' +
+              'Reprogrammer<span class="soon-tag">Bientôt</span>' +
+            '</a>' +
+            '<a href="#" class="btn btn-ghost btn-sm" aria-disabled="true" role="button" style="color:rgba(226,98,90,.65);border-color:rgba(226,98,90,.18);">' +
+              'Annuler<span class="soon-tag">Bientôt</span>' +
+            '</a>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function renderHistory(items) {
+    const list = document.getElementById('historyList');
+    const foot = document.getElementById('historyFoot');
+    if (!items.length) {
+      list.innerHTML =
+        '<div class="hist-foot" style="padding:48px 26px;">' +
+          "Aucune visite dans votre historique pour l'instant." +
+        '</div>';
+      foot.style.display = 'none';
+      return;
+    }
+    // Montre les 10 plus récents ; au-delà on cache simplement, pas de pagination V1.
+    const shown = items.slice(0, 10);
+    list.innerHTML = shown.map(r => {
+      const d = toDate(r.date, r.time);
+      const priceStr = Number(r.service_price || 0).toFixed(2).replace('.', ',') + ' €';
+      const barber = r.barber || 'Willo';
+      // Avec le filtre d'historique (dt < now OU checked_in), un item ici
+      // est soit une visite honorée, soit un RDV passé jamais pointé.
+      const subLabel = r.checked_in ? paymentMethodLabel(r) : 'Non venu';
+      return (
+        '<div class="hist-row">' +
+          '<div class="hist-date">' +
+            '<div class="d">' + d.getDate() + '</div>' +
+            '<div class="m">' + MONTHS_SHORT[d.getMonth()] + ' ' + String(d.getFullYear()).slice(-2) + '</div>' +
+          '</div>' +
+          '<div class="hist-service">' +
+            '<strong>' + escapeHtml(r.service_name || 'Service') + '</strong>' +
+            '<small>' + formatTime(r.time) + (r.loyalty_points ? ' · +' + r.loyalty_points + ' pts' : '') + '</small>' +
+          '</div>' +
+          '<div class="hist-with"><div class="mini-av">' + escapeHtml(barber[0] || 'W') + '</div>Avec ' + escapeHtml(barber) + '</div>' +
+          '<div class="hist-price">' + priceStr + ' <small>' + escapeHtml(subLabel) + '</small></div>' +
+          '<div class="hist-actions"></div>' +
+        '</div>'
+      );
+    }).join('');
+    if (items.length > shown.length) {
+      foot.innerHTML = '<span>' + items.length + ' visites au total · ' + shown.length + ' affichées</span>';
+      foot.style.display = '';
+    } else {
+      foot.style.display = 'none';
+    }
+  }
+
+  function renderStats(visits, lastVisit, fidelity) {
+    document.getElementById('statVisits').textContent = visits > 0 ? String(visits) : '—';
+    document.getElementById('statVisitsSub').textContent = visits > 0
+      ? 'Chez WilloBarber'
+      : 'Pas encore de visite';
+
+    const lastEl = document.getElementById('statLastVisit');
+    const lastSub = document.getElementById('statLastVisitSub');
+    if (lastVisit) {
+      const rel = relativeDaysAgo(toDate(lastVisit.date, lastVisit.time));
+      lastEl.innerHTML = rel.val + (rel.unit ? ' <small>' + rel.unit + '</small>' : '');
+      lastSub.textContent = (lastVisit.service_name || 'Service') + ' · ' + formatLongDate(toDate(lastVisit.date, lastVisit.time));
+    } else {
+      lastEl.textContent = '—';
+      lastSub.textContent = 'Pas encore de visite';
+    }
+
+    const pointsEl = document.getElementById('statPoints');
+    const pointsSub = document.getElementById('statPointsSub');
+    if (fidelity && typeof fidelity.loyalty_points === 'number') {
+      const pts = fidelity.loyalty_points;
+      const cost = fidelity.redemption_cost_points || 300;
+      const amount = fidelity.redemption_amount_eur || 5;
+      pointsEl.innerHTML = pts + ' <small>/ ' + cost + '</small>';
+      const remaining = Math.max(0, cost - pts);
+      pointsSub.textContent = remaining > 0
+        ? 'Plus que ' + remaining + ' pts pour −' + amount + ' €'
+        : 'Récompense −' + amount + ' € disponible';
+    } else {
+      pointsEl.textContent = '—';
+      pointsSub.textContent = 'Club WilloBarber';
+    }
+  }
+
+  async function fetchReservations() {
+    const base = window.WilloAPI.API_BASE_URL;
+    try {
+      const res = await window.WilloAPI.authFetch(base + '/reservations/', { method: 'GET' });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return Array.isArray(data) ? data : (data.results || []);
+    } catch (_) { return []; }
+  }
+
+  async function fetchFidelity() {
+    const base = window.WilloAPI.API_BASE_URL;
+    try {
+      const res = await window.WilloAPI.authFetch(base + '/fidelity/me/', { method: 'GET' });
+      if (!res.ok) return null;
+      return await res.json();
+    } catch (_) { return null; }
+  }
+
+  // ── Auth guard + chargement des données ──
+  (async function initPage() {
     document.body.style.visibility = 'hidden';
     const user = await window.WilloAPI.me();
     if (!user) {
@@ -934,60 +853,52 @@
 
     const prenom = user.first_name || (user.email ? user.email.split('@')[0] : 'Vous');
     const initiale = (user.first_name || user.email || 'U')[0].toUpperCase();
-
     document.getElementById('chipAv').textContent = initiale;
     document.getElementById('chipName').textContent = prenom;
-
     const eyebrow = document.querySelector('.greet .eyebrow');
     if (eyebrow) eyebrow.textContent = '— Bonjour ' + prenom;
 
     document.body.style.visibility = '';
+
+    const [reservations, fidelity] = await Promise.all([fetchReservations(), fetchFidelity()]);
+
+    const now = new Date();
+    // Prochain RDV : status pending/confirmed, date+time future, le plus proche.
+    const futureActive = reservations
+      .filter(r => ACTIVE_FUTURE_STATUSES.has(r.status))
+      .map(r => ({ r, dt: toDate(r.date, r.time) }))
+      .filter(x => x.dt && x.dt >= now)
+      .sort((a, b) => a.dt - b.dt);
+    const nextRdv = futureActive.length ? futureActive[0].r : null;
+
+    // Historique : date+time passée OU checked_in=True. On exclut les RDV
+    // futurs non-honorés (ils sont soit dans le hero "prochain RDV", soit
+    // en pending_payment en attente d'expiration par le cron). On exclut
+    // aussi les 6 statuts cancelled + no_show. Tri DESC par date+time.
+    const historyItems = reservations
+      .filter(r => !CANCELLED_STATUSES.has(r.status))
+      .filter(r => !nextRdv || r.id !== nextRdv.id)
+      .map(r => ({ r, dt: toDate(r.date, r.time) }))
+      .filter(x => x.dt && (x.dt < now || x.r.checked_in))
+      .sort((a, b) => b.dt - a.dt)
+      .map(x => x.r);
+
+    // Stats :
+    // - Visites = count(checked_in=True). Tier de la vérité : ce que le salon
+    //   a validé, pas une date passée.
+    // - Dernière visite = max(date) parmi checked_in=True.
+    const visited = reservations
+      .filter(r => r.checked_in)
+      .map(r => ({ r, dt: toDate(r.date, r.time) }))
+      .filter(x => x.dt)
+      .sort((a, b) => b.dt - a.dt);
+    const visits = visited.length;
+    const lastVisit = visited.length ? visited[0].r : null;
+
+    renderNextRdv(nextRdv);
+    renderHistory(historyItems);
+    renderStats(visits, lastVisit, fidelity);
   })();
-
-  // ── Tab switcher ──
-  document.querySelectorAll('.tab').forEach(tab => {
-    tab.addEventListener('click', function () {
-      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-      this.classList.add('active');
-    });
-  });
-
-  // Load booking data from localStorage
-  const rdv = JSON.parse(localStorage.getItem('willo_booking') || 'null');
-  if (rdv) {
-    const MONTHS = ['Jan','Fév','Mar','Avr','Mai','Juin','Juil','Août','Sep','Oct','Nov','Déc'];
-    const DAYS   = ['Dim.','Lun.','Mar.','Mer.','Jeu.','Ven.','Sam.'];
-    const mMap   = {jan:0,'fév':1,fev:1,mar:2,avr:3,mai:4,juin:5,juil:6,'août':7,aout:7,sep:8,oct:9,nov:10,'déc':11,dec:11};
-    if (rdv.date) {
-      const parts = rdv.date.split(' ');
-      const d = parseInt(parts[0]);
-      const mKey = (parts[1] || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-      const mIdx = mMap[mKey];
-      if (!isNaN(d) && mIdx !== undefined) {
-        const dateObj = new Date(2026, mIdx, d);
-        document.getElementById('rdvDay').textContent   = d;
-        document.getElementById('rdvMonth').textContent = MONTHS[mIdx];
-        document.getElementById('rdvDow').textContent   = DAYS[dateObj.getDay()];
-      }
-    }
-    if (rdv.svc)    document.getElementById('rdvTitle').textContent  = rdv.svc.name;
-    if (rdv.time)   document.getElementById('rdvTime').textContent   = rdv.time + (rdv.svc?.dur ? ' · ' + rdv.svc.dur : '');
-    if (rdv.barber) document.getElementById('rdvBarber').textContent = 'Avec ' + rdv.barber;
-    if (rdv.refCode) document.getElementById('rdvRef').textContent   = 'Réf. ' + rdv.refCode + ' · acompte 10 € réglé';
-  }
-
-  // Calendar button
-  document.getElementById('calBtn').addEventListener('click', function (e) {
-    e.preventDefault();
-    const start = '20260523T140000';
-    const end   = '20260523T151500';
-    const title = encodeURIComponent('Coupe + Barbe — WilloBarber');
-    const loc   = encodeURIComponent('78 rue Auguste van Zande, 1082');
-    window.open(
-      `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${start}/${end}&location=${loc}`,
-      '_blank'
-    );
-  });
 </script>
 </body>
 </html>
