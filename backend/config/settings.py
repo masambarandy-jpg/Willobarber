@@ -327,3 +327,20 @@ LOGGING = {
         'django.request': {'handlers': ['console'], 'level': 'ERROR', 'propagate': False},
     },
 }
+
+# Security hardening — HTTPS behind Railway proxy
+# Railway terminates TLS at its edge and forwards HTTP to our container with
+# the X-Forwarded-Proto header; without SECURE_PROXY_SSL_HEADER Django thinks
+# every request is plain HTTP and SECURE_SSL_REDIRECT would loop. The non-DEBUG
+# gates keep dev-local (runserver on http://127.0.0.1) working as-is.
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+SECURE_SSL_REDIRECT = not DEBUG
+SECURE_HSTS_SECONDS = 31536000 if not DEBUG else 0
+SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+SECURE_HSTS_PRELOAD = False
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = 'same-origin'
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'
