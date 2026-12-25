@@ -335,11 +335,20 @@
     <p class="lede">Tout est prêt. Un email de confirmation vient de vous être envoyé. Vous recevrez un rappel SMS la veille de votre rendez-vous.</p>
   </div>
 
+  <!-- Error banner (hidden by default) -->
+  <div class="ref-banner" id="confError" style="display:none; border-color: rgba(226,98,90,.25); background: rgba(226,98,90,.07);">
+    <div>
+      <div class="ref-label" style="color: rgba(226,98,90,.9);">Réservation introuvable</div>
+      <div style="color: rgba(255,255,255,.65); font-size: 13.5px; margin-top: 4px;">Nous n'avons pas pu retrouver votre réservation. Vous pouvez réessayer depuis l'écran de réservation.</div>
+    </div>
+    <a href="booking.html" class="btn-secondary" style="width:auto; padding: 10px 18px;">Retour</a>
+  </div>
+
   <!-- Ref banner -->
-  <div class="ref-banner">
+  <div class="ref-banner" id="refBanner">
     <div>
       <div class="ref-label">Numéro de réservation</div>
-      <div class="ref-code" id="refCode">WB-2026-0001</div>
+      <div class="ref-code" id="refCode">WB-2026-00000</div>
     </div>
     <div class="ref-sent">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="2 8 12 13 22 8"/></svg>
@@ -576,43 +585,157 @@
   </div>
 </footer>
 
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
 <script>
-  // Read booking data saved by booking.html or payment.html
-  const booking = JSON.parse(localStorage.getItem('willo_booking') || 'null');
-  const pad = n => String(n).padStart(4, '0');
-  document.getElementById('refCode').textContent =
-    booking?.refCode || ('WB-2026-' + pad(Math.floor(Math.random() * 9000) + 1000));
+(async function () {
+  'use strict';
 
-  if (booking) {
-    if (booking.svc) {
-      document.getElementById('confBadges').innerHTML =
-        `<span class="service-badge">${booking.svc.name} · ${booking.svc.dur}</span>`;
+  // Draft consommé : nettoyage une bonne fois pour toutes, peu importe la suite.
+  localStorage.removeItem('willo_booking_draft');
+  // Ancien stash V1 (willo_booking) remplacé par l'URL param reservation_id.
+  localStorage.removeItem('willo_booking');
+
+  const params = new URLSearchParams(window.location.search);
+  const reservationId = params.get('reservation_id');
+
+  function showError() {
+    document.getElementById('confError').style.display = 'flex';
+    document.getElementById('refBanner').style.display = 'none';
+  }
+  if (!reservationId) { showError(); return; }
+  if (!window.WilloAPI) { showError(); return; }
+
+  // Format helpers
+  function fmtEUR(n) {
+    const v = Number(n || 0);
+    return v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  }
+  function fmtDurMin(mins) {
+    const m = parseInt(mins, 10) || 0;
+    if (m >= 60) {
+      const h = Math.floor(m / 60);
+      const r = m % 60;
+      return r ? `${h}h${String(r).padStart(2, '0')}` : `${h}h`;
     }
-    if (booking.barber) {
-      document.getElementById('confBarber').textContent = booking.barber;
-    }
-    if (booking.date || booking.time) {
-      document.getElementById('confDateTime').textContent =
-        [booking.date, booking.time].filter(Boolean).join(' · ');
-    }
-    if (booking.svc && booking.svc.dur) {
-      document.getElementById('confDuration').textContent = 'Durée totale · ' + booking.svc.dur;
-    }
+    return `${m} min`;
+  }
+  function humanDate(iso) {
+    try {
+      const [y, m, d] = iso.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      const s = dt.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'long' });
+      return s.charAt(0).toUpperCase() + s.slice(1);
+    } catch (_) { return iso; }
+  }
+  function hhmm(time) {
+    return String(time || '').slice(0, 5);
+  }
+  function refCode(id) {
+    // Pas de champ ref en base (cf. models.py) : on génère côté client.
+    return 'WB-2026-' + String(id).padStart(5, '0');
   }
 
-  // "Add to calendar" — builds a Google Calendar URL
+  // Fetch the real reservation
+  let resa;
+  try {
+    const r = await window.WilloAPI.authFetch(window.WilloAPI.API_BASE_URL + '/reservations/' + encodeURIComponent(reservationId) + '/');
+    if (!r.ok) throw new Error('http ' + r.status);
+    resa = await r.json();
+  } catch (e) {
+    console.error('[confirmation] fetch', e);
+    showError();
+    return;
+  }
+
+  // Ref code
+  document.getElementById('refCode').textContent = refCode(resa.id);
+  document.title = `WilloBarber — Réservation ${refCode(resa.id)}`;
+
+  // Badges + barber + date + duration
+  const svcName = resa.service_name || 'Prestation';
+  const svcDurText = fmtDurMin(resa.service_duration || null);
+  document.getElementById('confBadges').innerHTML =
+    `<span class="service-badge">${escapeHtml(svcName)}</span>`;
+  document.getElementById('confBarber').textContent = resa.barber || '—';
+  document.getElementById('confDateTime').textContent =
+    `${humanDate(resa.date)} · ${hhmm(resa.time)}`;
+  // Durée pas exposée par ReservationSerializer, on l'omet pour ne pas afficher
+  // « Durée totale · 0 min » — le badge service suffit en V1.
+  document.getElementById('confDuration').textContent = resa.service_category || 'Prestation réservée';
+
+  // Payment summary
+  const price = parseFloat(resa.service_price) || 0;
+  const paid = parseFloat(resa.amount_paid) || 0;
+  const balance = Math.max(price - paid, 0);
+  const payRows = document.querySelector('.pay-rows');
+  if (payRows) {
+    payRows.innerHTML = `
+      <div class="pay-row">
+        <span>${escapeHtml(svcName)}</span>
+        <span class="pay-row-val">${escapeHtml(fmtEUR(price))}</span>
+      </div>
+      <hr class="pay-divider" />
+      <div class="pay-row paid">
+        <span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;display:inline-block;vertical-align:-2px;margin-right:6px;"><polyline points="20 6 9 17 4 12"/></svg>
+          Acompte réglé maintenant
+        </span>
+        <span class="pay-row-val">−${escapeHtml(fmtEUR(paid))}</span>
+      </div>
+      <div class="pay-row balance">
+        <div>
+          <div class="pay-row-lbl">Solde à régler au salon</div>
+          <small style="color:rgba(255,255,255,.4);font-size:11.5px;margin-top:2px;display:block;">En CB ou en espèces · lors de votre visite</small>
+        </div>
+        <div style="text-align:right;">
+          <div class="pay-row-val">${escapeHtml(fmtEUR(balance))}</div>
+          <small>sur ${escapeHtml(fmtEUR(price))} total</small>
+        </div>
+      </div>
+    `;
+  }
+
+  // "Add to calendar" — dynamic from the real reservation
+  function toGCalDate(iso, hhmmStr) {
+    // iso = YYYY-MM-DD, hhmmStr = HH:MM — Google Calendar accepte un format
+    // flottant local (sans TZ) : plus simple qu'un UTC qui dépendrait de la TZ.
+    const d = iso.replace(/-/g, '');
+    const t = hhmmStr.replace(':', '') + '00';
+    return `${d}T${t}`;
+  }
   document.getElementById('calendarBtn').addEventListener('click', function (e) {
     e.preventDefault();
-    const start = '20260523T140000';
-    const end   = '20260523T151500';
-    const title = encodeURIComponent('Coupe + Barbe + Soin — WilloBarber');
-    const loc   = encodeURIComponent('78 rue Auguste van Zande, 1082');
-    const details = encodeURIComponent('Barbier : Willo\nAcompte réglé : 10 €\nSolde au salon : 37,70 €\nAnnulation gratuite jusqu\'à 24h avant.');
-    window.open(
-      `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${start}/${end}&location=${loc}&details=${details}`,
-      '_blank'
-    );
+    try {
+      const start = toGCalDate(resa.date, hhmm(resa.time));
+      // Durée inconnue côté client (serializer n'expose pas duration) → +1h par défaut.
+      const [y, m, d] = resa.date.split('-').map(Number);
+      const [hh, mm] = hhmm(resa.time).split(':').map(Number);
+      const endDt = new Date(y, m - 1, d, hh + 1, mm);
+      const endIso = `${endDt.getFullYear()}-${String(endDt.getMonth()+1).padStart(2,'0')}-${String(endDt.getDate()).padStart(2,'0')}`;
+      const end = toGCalDate(endIso, `${String(endDt.getHours()).padStart(2,'0')}:${String(endDt.getMinutes()).padStart(2,'0')}`);
+      const title = encodeURIComponent(`${svcName} — WilloBarber`);
+      const loc = encodeURIComponent('Rue Auguste van Zande 78, 1082 Bruxelles');
+      const details = encodeURIComponent(
+        `Barbier : ${resa.barber || '—'}\n` +
+        `Acompte réglé : ${fmtEUR(paid)}\n` +
+        `Solde au salon : ${fmtEUR(balance)}\n` +
+        `Référence : ${refCode(resa.id)}\n` +
+        `Annulation gratuite jusqu'à 24h avant.`
+      );
+      window.open(
+        `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${start}/${end}&location=${loc}&details=${details}`,
+        '_blank'
+      );
+    } catch (err) { console.error(err); }
   });
+
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
+      { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]
+    ));
+  }
+})();
 </script>
 </body>
 </html>
