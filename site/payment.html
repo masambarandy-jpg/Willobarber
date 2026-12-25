@@ -1,0 +1,1144 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>WilloBarber — Finaliser le paiement</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --gold-300: #e6c46a;
+    --gold-400: #d6a93a;
+    --gold-500: #c8951a;
+    --charcoal-800: #2a2a2a;
+    --charcoal-900: #1a1a1a;
+    --black: #050505;
+    --white: #ffffff;
+    --green: #58c08a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Inter', sans-serif;
+    background:
+      radial-gradient(ellipse 90% 50% at 50% 0%, rgba(200,149,26,.08), transparent 60%),
+      var(--black);
+    color: var(--white);
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+  }
+
+  /* ── Top nav ── */
+  nav.top {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 22px 56px;
+    border-bottom: 1px solid rgba(255,255,255,.06);
+    background: rgba(5,5,5,.7);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
+  .brand-name {
+    font-family: 'Playfair Display', serif;
+    font-size: 22px; color: #fff; font-weight: 500; letter-spacing: 0.02em;
+  }
+  .brand-name .w { color: var(--gold-400); }
+  .top-right { display: flex; align-items: center; gap: 22px; }
+  .back-link {
+    display: inline-flex; align-items: center; gap: 8px;
+    color: rgba(255,255,255,.6); font-size: 13.5px; text-decoration: none;
+  }
+  .back-link:hover { color: var(--gold-400); }
+  .secure-pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: rgba(88,192,138,.1); border: 1px solid rgba(88,192,138,.25);
+    color: var(--green); font-size: 12.5px; font-weight: 500;
+    padding: 7px 14px; border-radius: 999px;
+  }
+  .secure-pill svg { width: 13px; height: 13px; }
+
+  /* ── Collapsible summary bar ── */
+  .summary-bar {
+    border-bottom: 1px solid rgba(255,255,255,.06);
+    background: rgba(10,10,10,.9);
+    backdrop-filter: blur(14px);
+  }
+  .summary-bar-inner { max-width: 860px; margin: 0 auto; padding: 0 40px; }
+  .summary-toggle {
+    display: flex; align-items: center; justify-content: space-between;
+    width: 100%; background: none; border: none; cursor: pointer;
+    color: #fff; padding: 16px 0; font-family: inherit;
+  }
+  .summary-toggle-left {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 14px; color: rgba(255,255,255,.7);
+  }
+  .summary-toggle-price {
+    font-family: 'Playfair Display', serif;
+    font-size: 22px; font-weight: 500; color: var(--gold-400);
+  }
+  .summary-body {
+    display: none;
+    padding-bottom: 24px;
+    border-top: 1px solid rgba(255,255,255,.06);
+    padding-top: 20px;
+  }
+  .summary-body.open { display: block; }
+  .summary-items { display: flex; flex-direction: column; gap: 0; margin-bottom: 20px; }
+  .summary-item {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    gap: 16px;
+    padding-bottom: 12px; padding-top: 12px;
+    border-bottom: 1px dashed rgba(255,255,255,.06);
+  }
+  .summary-item:first-child { padding-top: 0; }
+  .summary-item:last-child { border-bottom: none; }
+  .summary-item-name { display: block; font-weight: 500; font-size: 14px; margin-bottom: 3px; }
+  .summary-item-detail { color: rgba(255,255,255,.5); font-size: 12px; }
+  .summary-item-price {
+    font-family: 'Playfair Display', serif;
+    font-size: 15px; font-weight: 500; color: var(--gold-300); white-space: nowrap;
+  }
+  .summary-item-address {
+    color: rgba(255,255,255,.6); font-size: 12.5px; font-weight: 500; white-space: nowrap;
+  }
+  .promo-row { display: flex; gap: 8px; margin-bottom: 16px; }
+  .promo-input {
+    flex: 1; background: var(--charcoal-800);
+    border: 1px solid rgba(255,255,255,.06);
+    color: #fff; font-family: inherit;
+    padding: 11px 14px; border-radius: 10px; font-size: 13px; outline: none;
+  }
+  .promo-input::placeholder { color: rgba(255,255,255,.3); }
+  .promo-btn {
+    background: transparent; border: 1px solid rgba(255,255,255,.15);
+    color: rgba(255,255,255,.75); padding: 0 16px; border-radius: 10px;
+    font-family: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+  }
+  .promo-btn:hover { border-color: var(--gold-400); color: var(--gold-300); }
+  .totals { display: flex; flex-direction: column; gap: 4px; }
+  .total-row {
+    display: flex; justify-content: space-between;
+    font-size: 13.5px; color: rgba(255,255,255,.6); padding: 4px 0;
+  }
+  .total-final {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-top: 12px; margin-top: 6px;
+    border-top: 1px solid rgba(214,169,58,.25);
+  }
+  .total-lbl {
+    font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase;
+    color: rgba(255,255,255,.65);
+  }
+  .total-val {
+    text-align: right;
+    font-family: 'Playfair Display', serif;
+    font-size: 32px; font-weight: 500; color: var(--gold-400); line-height: 1;
+  }
+  .total-sub { font-size: 13px; color: rgba(255,255,255,.5); font-family: 'Inter'; }
+  .deposit-note {
+    background: rgba(214,169,58,.08);
+    border: 1px solid rgba(214,169,58,.18);
+    border-radius: 12px; padding: 12px 16px;
+    color: rgba(255,255,255,.7); font-size: 13px;
+    margin-top: 16px; line-height: 1.55;
+    display: flex; gap: 12px;
+  }
+  .deposit-note svg { width: 18px; height: 18px; flex-shrink: 0; color: var(--gold-400); margin-top: 1px; }
+
+  /* ── Main page ── */
+  .page { max-width: 860px; margin: 0 auto; padding: 56px 40px 80px; }
+  .page-head { text-align: center; margin-bottom: 56px; }
+  .eyebrow {
+    color: var(--gold-400); font-size: 12px; font-weight: 500;
+    letter-spacing: 0.28em; text-transform: uppercase; margin-bottom: 18px;
+  }
+  h1.title {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(38px, 4vw, 56px);
+    font-weight: 500; line-height: 1.05; letter-spacing: -0.01em; margin-bottom: 14px;
+  }
+  h1.title em { font-style: italic; color: var(--gold-400); font-weight: 400; }
+  .lede { color: rgba(255,255,255,.6); font-size: 15px; max-width: 540px; margin: 0 auto; line-height: 1.65; }
+
+  /* ── Cards ── */
+  .card {
+    background: linear-gradient(180deg, var(--charcoal-900) 0%, #131313 100%);
+    border: 1px solid rgba(255,255,255,.06);
+    border-radius: 20px; padding: 28px 30px; margin-bottom: 20px;
+  }
+  .card-head { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
+  .card-step {
+    width: 32px; height: 32px; border-radius: 999px;
+    background: rgba(214,169,58,.12); color: var(--gold-300);
+    display: grid; place-items: center;
+    font-family: 'Playfair Display'; font-weight: 500; font-size: 15px;
+    border: 1px solid rgba(214,169,58,.25); flex-shrink: 0;
+  }
+  .card-head h2 { font-family: 'Playfair Display', serif; font-size: 22px; font-weight: 500; }
+  .card-head p { color: rgba(255,255,255,.5); font-size: 13px; margin-top: 2px; }
+
+  /* ── Method buttons ── */
+  .methods { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+  .method {
+    background: var(--charcoal-800);
+    border: 1px solid rgba(255,255,255,.06);
+    border-radius: 14px; padding: 18px 14px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    position: relative; text-align: center;
+    min-height: 110px; justify-content: center;
+    transition: all .25s;
+  }
+  .method.active {
+    background: linear-gradient(180deg, rgba(200,149,26,.12), rgba(200,149,26,.04));
+    border-color: var(--gold-500);
+    box-shadow: 0 0 0 1px var(--gold-500), 0 20px 40px -20px rgba(200,149,26,.4);
+  }
+  .method-check {
+    position: absolute; top: 10px; right: 10px;
+    width: 18px; height: 18px; border-radius: 999px;
+    border: 1.5px solid rgba(255,255,255,.18);
+    background: transparent; color: #000;
+    display: grid; place-items: center; font-size: 10px;
+    transition: all .25s;
+  }
+  .method.active .method-check {
+    background: var(--gold-500); border-color: var(--gold-500);
+  }
+  .m-logo { height: 30px; display: flex; align-items: center; justify-content: center; }
+  .m-label { font-size: 11.5px; color: rgba(255,255,255,.55); letter-spacing: 0.04em; }
+
+  /* ── Form fields ── */
+  .form-fields { display: flex; flex-direction: column; gap: 16px; }
+  .field { display: flex; flex-direction: column; gap: 8px; }
+  .field label {
+    font-size: 11.5px; letter-spacing: 0.15em; text-transform: uppercase;
+    color: rgba(255,255,255,.55); font-weight: 500;
+  }
+  .field input {
+    background: var(--charcoal-800);
+    border: 1px solid rgba(255,255,255,.06);
+    color: #fff; font-family: inherit;
+    padding: 14px 16px; border-radius: 12px; font-size: 14.5px;
+    outline: none; width: 100%; transition: all .2s;
+  }
+  .field input:focus {
+    border-color: var(--gold-500); background: var(--charcoal-900);
+    box-shadow: 0 0 0 3px rgba(200,149,26,.15);
+  }
+  .field input::placeholder { color: rgba(255,255,255,.3); }
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+  /* ── Stripe Elements wrapper (visuellement aligné sur .field input) ── */
+  .stripe-field-wrap {
+    background: var(--charcoal-800);
+    border: 1px solid rgba(255,255,255,.06);
+    padding: 15px 16px; border-radius: 12px;
+    transition: all .2s;
+  }
+  .stripe-field-wrap.focused {
+    border-color: var(--gold-500); background: var(--charcoal-900);
+    box-shadow: 0 0 0 3px rgba(200,149,26,.15);
+  }
+  .stripe-field-wrap.invalid {
+    border-color: #e2625a;
+  }
+  #stripe-card-element { min-height: 24px; }
+  .stripe-error {
+    color: #e2625a; font-size: 12.5px; margin-top: 8px;
+    min-height: 14px; line-height: 1.4;
+  }
+  .pay-error {
+    background: rgba(226,98,90,.08);
+    border: 1px solid rgba(226,98,90,.3);
+    color: #f1a39e; font-size: 13px;
+    padding: 12px 16px; border-radius: 10px;
+    margin-bottom: 16px; display: none;
+  }
+  .pay-error.show { display: block; }
+  .method[disabled], .method.soon {
+    cursor: not-allowed; opacity: 0.55;
+  }
+  .method[disabled]:hover, .method.soon:hover { transform: none; }
+  .method .soon-tag {
+    position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+    font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase;
+    color: rgba(255,255,255,.4); white-space: nowrap;
+  }
+  .field-row.three { grid-template-columns: 1.4fr 1fr 1fr; }
+  .input-wrap { position: relative; }
+  .input-wrap input { padding-right: 120px; }
+  .badge-icons {
+    position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+    display: flex; gap: 6px; pointer-events: none;
+  }
+  .badge-icons span {
+    height: 18px; width: 28px; border-radius: 4px;
+    display: grid; place-items: center;
+    font-size: 9px; font-weight: 700; color: #fff;
+  }
+  .badge-visa { background: linear-gradient(180deg, #1a1f71, #0f1554); }
+  .badge-mc { background: #fff; position: relative; overflow: hidden; }
+  .badge-mc::before, .badge-mc::after {
+    content: ''; position: absolute; width: 11px; height: 11px; border-radius: 999px; top: 50%; transform: translateY(-50%);
+  }
+  .badge-mc::before { left: 4px; background: #eb001b; }
+  .badge-mc::after { right: 4px; background: #f79e1b; }
+  .badge-amex { background: #2e77bb; }
+
+  /* ── Card preview ── */
+  .card-prev {
+    margin: 4px 0 18px;
+    background: linear-gradient(135deg, #1a1a1a 0%, #2a1f10 60%, #4a3818 100%);
+    border: 1px solid rgba(214,169,58,.25);
+    border-radius: 16px; padding: 26px;
+    position: relative; overflow: hidden;
+    aspect-ratio: 1.586 / 1; max-height: 200px;
+  }
+  .card-prev::before {
+    content: ''; position: absolute; right: -50px; top: -50px;
+    width: 200px; height: 200px; border-radius: 999px;
+    background: radial-gradient(circle, rgba(214,169,58,.25), transparent 70%);
+  }
+  .card-prev::after {
+    content: ''; position: absolute; right: -20px; bottom: -40px;
+    width: 140px; height: 140px; border-radius: 999px;
+    background: radial-gradient(circle, rgba(214,169,58,.15), transparent 70%);
+  }
+  .cp-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 36px; position: relative; }
+  .cp-chip {
+    width: 40px; height: 30px; border-radius: 6px;
+    background: linear-gradient(135deg, #d4a93a, #8a6411);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.3);
+  }
+  .cp-brand { font-family: 'Playfair Display'; font-size: 18px; color: var(--gold-300); position: relative; }
+  .cp-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 20px; letter-spacing: 0.15em; color: #fff; margin-bottom: 22px; position: relative;
+  }
+  .cp-foot { display: flex; justify-content: space-between; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: rgba(255,255,255,.85); position: relative; }
+  .cp-foot small { display: block; font-family: 'Inter'; font-size: 9.5px; color: rgba(255,255,255,.45); letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 4px; }
+
+  /* ── Alt method panes ── */
+  .alt-method {
+    text-align: center; padding: 36px 24px;
+    background: var(--charcoal-800);
+    border: 1px dashed rgba(255,255,255,.12);
+    border-radius: 14px;
+  }
+  .alt-icon {
+    width: 64px; height: 64px; border-radius: 16px;
+    display: flex; align-items: center; justify-content: center;
+    margin: 0 auto 18px;
+  }
+  .alt-method h4 { font-family: 'Playfair Display', serif; font-size: 20px; font-weight: 500; margin-bottom: 6px; }
+  .alt-method p { color: rgba(255,255,255,.55); font-size: 13.5px; max-width: 380px; margin: 0 auto; line-height: 1.5; }
+
+  /* ── Pay form pane toggle ── */
+  .pay-pane { display: none; }
+  .pay-pane.active { display: block; animation: fadeUp .35s ease; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+  /* ── Amount choice ── */
+  .amount-choice {
+    background: linear-gradient(180deg, var(--charcoal-900) 0%, #131313 100%);
+    border: 1px solid rgba(255,255,255,.06);
+    border-radius: 20px; padding: 24px 28px; margin-bottom: 20px;
+  }
+  .amount-choice-title {
+    font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase;
+    color: rgba(255,255,255,.45); font-weight: 500; margin-bottom: 14px;
+  }
+  .amount-opts {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+  }
+  .amount-opt {
+    background: var(--charcoal-800);
+    border: 1px solid rgba(255,255,255,.06);
+    border-radius: 14px; padding: 18px 16px;
+    cursor: pointer; text-align: left;
+    position: relative; transition: all .25s;
+    font-family: inherit; color: var(--white);
+  }
+  .amount-opt:hover { border-color: rgba(214,169,58,.4); }
+  .amount-opt.ao-active {
+    background: linear-gradient(180deg, rgba(200,149,26,.12), rgba(200,149,26,.04));
+    border-color: var(--gold-500);
+    box-shadow: 0 0 0 1px var(--gold-500), 0 16px 40px -16px rgba(200,149,26,.35);
+  }
+  .ao-check {
+    position: absolute; top: 12px; right: 12px;
+    width: 18px; height: 18px; border-radius: 999px;
+    border: 1.5px solid rgba(255,255,255,.18);
+    background: transparent; color: #000;
+    display: grid; place-items: center; font-size: 10px;
+    transition: all .25s;
+  }
+  .amount-opt.ao-active .ao-check {
+    background: var(--gold-500); border-color: var(--gold-500);
+  }
+  .ao-tag {
+    font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase;
+    color: rgba(255,255,255,.4); margin-bottom: 5px;
+  }
+  .amount-opt.ao-active .ao-tag { color: var(--gold-400); }
+  .ao-price {
+    font-family: 'Playfair Display', serif;
+    font-size: 26px; font-weight: 500; color: var(--white); margin-bottom: 4px; line-height: 1.1;
+  }
+  .ao-note { font-size: 12px; color: rgba(255,255,255,.4); line-height: 1.4; }
+  @media (max-width: 600px) { .amount-opts { grid-template-columns: 1fr; } }
+
+  /* ── Pay button section ── */
+  .pay-section { margin-top: 8px; }
+  #payBtn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    width: 100%; background: var(--gold-500); color: #000;
+    font-weight: 500; font-size: 15px; letter-spacing: 0.01em;
+    padding: 18px; border-radius: 999px;
+    border: 1px solid transparent; cursor: pointer;
+    transition: all .25s; font-family: inherit;
+    box-shadow: 0 14px 30px -10px rgba(200,149,26,.5);
+  }
+  #payBtn:disabled { opacity: 0.75; cursor: not-allowed; }
+  #payBtn:hover:not(:disabled) { background: var(--gold-400); transform: translateY(-1px); }
+  #payBtn.confirmed { background: #2f7d4e; }
+  .trust { margin-top: 24px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .trust-item { display: flex; align-items: center; gap: 10px; font-size: 12px; color: rgba(255,255,255,.55); line-height: 1.4; }
+  .trust-item svg { width: 22px; height: 22px; color: var(--gold-400); flex-shrink: 0; }
+  .trust-item strong { display: block; color: #fff; font-size: 12.5px; font-weight: 500; margin-bottom: 1px; }
+  .cancel-note {
+    padding-top: 22px; margin-top: 22px;
+    border-top: 1px solid rgba(255,255,255,.06);
+    color: rgba(255,255,255,.5); font-size: 13px; text-align: center;
+  }
+
+  /* ── Footer ── */
+  footer {
+    background: #050505;
+    color: #fff;
+    padding: 70px 56px 36px;
+  }
+  .footer-inner { max-width: 1320px; margin: 0 auto; }
+  .footer-grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 48px; margin-bottom: 60px; }
+  .footer-brand { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+  .footer-brand-name { font-family: 'Playfair Display', serif; font-size: 22px; font-weight: 500; letter-spacing: 0.02em; }
+  .footer-brand-name .w { color: var(--gold-400); }
+  .footer-desc { color: rgba(255,255,255,.55); font-size: 14px; line-height: 1.7; max-width: 320px; }
+  .footer-col h4 { font-size: 13px; letter-spacing: 0.22em; text-transform: uppercase; font-weight: 600; margin-bottom: 22px; }
+  .footer-col ul { list-style: none; display: flex; flex-direction: column; gap: 12px; }
+  .footer-col a { color: rgba(255,255,255,.65); font-size: 14.5px; text-decoration: none; }
+  .footer-col a:hover { color: var(--gold-400); }
+  .footer-bottom {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-top: 24px;
+    border-top: 1px solid rgba(255,255,255,.08);
+    color: rgba(255,255,255,.4); font-size: 13px;
+  }
+
+  @media (max-width: 980px) {
+    nav.top { padding: 18px 24px; }
+    .top-right .back-link { display: none; }
+    .page { padding: 32px 24px 60px; }
+    .summary-bar-inner { padding: 0 24px; }
+    .methods { grid-template-columns: 1fr 1fr; }
+    .footer-grid { grid-template-columns: 1fr 1fr; gap: 32px; }
+    footer { padding: 48px 24px 32px; }
+  }
+  @media (max-width: 600px) {
+    .methods { grid-template-columns: 1fr; }
+    .field-row, .field-row.three { grid-template-columns: 1fr; }
+    .trust { grid-template-columns: 1fr; }
+    .footer-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ── Top nav ── -->
+<nav class="top">
+  <a href="index.html" class="brand">
+    <svg viewBox="0 0 64 64" width="38" height="38" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <g fill="#d4a93a">
+        <path d="M22 14 Q14 22 14 34 Q16 32 18 31 Q15 26 18 18 Z"/>
+        <path d="M18 22 Q12 28 13 38 Q16 35 19 34 Q15 30 17 24 Z"/>
+        <path d="M16 32 Q11 38 13 47 Q16 44 19 43 Q15 39 16 33 Z"/>
+        <path d="M16 42 Q13 47 17 54 Q19 50 22 49 Q19 46 18 41 Z"/>
+      </g>
+      <g fill="#d4a93a" transform="translate(64,0) scale(-1,1)">
+        <path d="M22 14 Q14 22 14 34 Q16 32 18 31 Q15 26 18 18 Z"/>
+        <path d="M18 22 Q12 28 13 38 Q16 35 19 34 Q15 30 17 24 Z"/>
+        <path d="M16 32 Q11 38 13 47 Q16 44 19 43 Q15 39 16 33 Z"/>
+        <path d="M16 42 Q13 47 17 54 Q19 50 22 49 Q19 46 18 41 Z"/>
+      </g>
+      <text x="32" y="40" text-anchor="middle"
+            font-family="Playfair Display, serif" font-size="26" font-weight="500"
+            fill="#ffffff">w</text>
+    </svg>
+    <span class="brand-name"><span class="w">w</span>illobarber</span>
+  </a>
+  <div class="top-right">
+    <a href="booking.html" class="back-link">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+      Modifier la réservation
+    </a>
+    <span class="secure-pill">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 4v6c0 5-3.5 9-9 10-5.5-1-9-5-9-10V6l9-4z"/></svg>
+      Paiement sécurisé · SSL 256 bits
+    </span>
+  </div>
+</nav>
+
+<!-- ── Collapsible order summary bar ── -->
+<div class="summary-bar">
+  <div class="summary-bar-inner">
+    <button class="summary-toggle" id="summaryToggle" aria-expanded="false">
+      <span class="summary-toggle-left">
+        <svg id="summaryChevron" viewBox="0 0 24 24" fill="none" stroke="#d6a93a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;"><polyline points="6 9 12 15 18 9"/></svg>
+        <span id="summaryLabel">Voir le récapitulatif de commande</span>
+      </span>
+      <span class="summary-toggle-price" id="summaryTogglePrice">— €</span>
+    </button>
+
+    <div class="summary-body" id="summaryBody">
+      <div class="summary-items">
+        <div class="summary-item">
+          <div>
+            <strong class="summary-item-name" id="sumSvcName">Prestation</strong>
+            <small class="summary-item-detail" id="sumSvcDetail">Avec — · —</small>
+          </div>
+          <span class="summary-item-price" id="sumSvcPrice">— €</span>
+        </div>
+        <div class="summary-item">
+          <div>
+            <strong class="summary-item-name">RDV</strong>
+            <small class="summary-item-detail" id="sumWhen">—</small>
+          </div>
+          <span class="summary-item-address">78 rue Auguste van Zande</span>
+        </div>
+      </div>
+
+      <div class="totals">
+        <div class="total-row"><span>Sous-total</span><span id="sumSubtotal">— €</span></div>
+        <div class="total-final">
+          <span class="total-lbl">À régler maintenant</span>
+          <div style="text-align:right;">
+            <div class="total-val" id="sumNow">— €</div>
+            <div class="total-sub" id="sumBalance">solde — au salon</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="deposit-note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
+        <div>Un acompte de <strong style="color: var(--gold-300);">5 €</strong> suffit à sécuriser votre créneau — le solde se règle au salon, en CB ou en espèces.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Main page ── -->
+<div class="page">
+
+  <div class="page-head">
+    <div class="eyebrow">— Finalisation</div>
+    <h1 class="title">Finalisez votre <em>paiement.</em></h1>
+    <p class="lede">Plus qu'une étape. Un acompte de 10 € sécurise votre rendez-vous — le solde se règle au salon, comme il vous arrange.</p>
+  </div>
+
+  <!-- 1 · METHOD -->
+  <section class="card">
+    <div class="card-head">
+      <div class="card-step">1</div>
+      <div>
+        <h2>Choisissez votre moyen de paiement</h2>
+        <p>Tous les paiements sont protégés par 3D Secure.</p>
+      </div>
+    </div>
+    <div class="methods">
+      <button class="method active" data-method="card">
+        <div class="method-check">✓</div>
+        <div class="m-logo">
+          <svg viewBox="0 0 64 30" width="64" height="30" xmlns="http://www.w3.org/2000/svg">
+            <rect width="64" height="30" rx="6" fill="#1a1a1a" stroke="#d4a93a" stroke-opacity=".3"/>
+            <rect x="6" y="9" width="14" height="9" rx="2" fill="url(#cg)"/>
+            <defs><linearGradient id="cg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e6c46a"/><stop offset="1" stop-color="#8a6411"/></linearGradient></defs>
+            <rect x="24" y="18" width="34" height="2" rx="1" fill="#fff" opacity=".5"/>
+            <rect x="24" y="22" width="20" height="2" rx="1" fill="#fff" opacity=".3"/>
+          </svg>
+        </div>
+        <span class="m-label">Carte bancaire</span>
+      </button>
+
+      <button class="method soon" data-method="applepay" disabled title="Bientôt disponible">
+        <div class="method-check"></div>
+        <div class="m-logo" style="color:#fff;font-size:18px;font-weight:500;display:flex;align-items:center;gap:4px;">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M17.5 12.3c0-2 1.6-3 1.7-3-.9-1.4-2.4-1.5-2.9-1.6-1.2-.1-2.4.7-3 .7-.6 0-1.6-.7-2.7-.7-1.4 0-2.7.8-3.4 2.1-1.4 2.5-.4 6.2 1 8.2.7 1 1.5 2.1 2.6 2 1 0 1.4-.7 2.7-.7 1.2 0 1.6.7 2.7.6 1.1 0 1.8-1 2.5-2 .8-1.2 1.1-2.3 1.1-2.4 0-.1-2.3-.9-2.3-3.2zM15.6 6c.5-.7.9-1.6.8-2.5-.8 0-1.7.5-2.3 1.2-.5.6-.9 1.5-.8 2.4.9.1 1.8-.4 2.3-1.1z"/></svg>
+          Pay
+        </div>
+        <span class="m-label">Apple Pay</span>
+        <span class="soon-tag">Bientôt</span>
+      </button>
+
+      <button class="method soon" data-method="googlepay" disabled title="Bientôt disponible">
+        <div class="method-check"></div>
+        <div class="m-logo" style="display:flex;align-items:center;gap:2px;font-size:14px;font-weight:700;">
+          <span style="color:#4285F4;">G</span><span style="color:#EA4335;">P</span><span style="color:#FBBC05;">a</span><span style="color:#34A853;">y</span>
+        </div>
+        <span class="m-label">Google Pay</span>
+        <span class="soon-tag">Bientôt</span>
+      </button>
+
+      <button class="method soon" data-method="paypal" disabled title="Bientôt disponible">
+        <div class="method-check"></div>
+        <div class="m-logo" style="display:flex;align-items:center;">
+          <span style="font-family:Inter,sans-serif;font-weight:800;font-style:italic;font-size:18px;"><span style="color:#003087;">Pay</span><span style="color:#009cde;">Pal</span></span>
+        </div>
+        <span class="m-label">PayPal</span>
+        <span class="soon-tag">Bientôt</span>
+      </button>
+
+      <button class="method soon" data-method="bancontact" disabled title="Bientôt disponible">
+        <div class="method-check"></div>
+        <div class="m-logo" style="display:flex;align-items:center;gap:3px;">
+          <span style="width:14px;height:18px;background:#005498;border-radius:3px;display:block;"></span>
+          <span style="width:14px;height:18px;background:#ffd200;border-radius:3px;display:block;"></span>
+        </div>
+        <span class="m-label">Bancontact</span>
+        <span class="soon-tag">Bientôt</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- 2 · CONTACT -->
+  <section class="card">
+    <div class="card-head">
+      <div class="card-step">2</div>
+      <div>
+        <h2>Informations de contact</h2>
+        <p>Confirmation par email + rappel SMS la veille.</p>
+      </div>
+    </div>
+    <div class="form-fields">
+      <div class="field-row">
+        <div class="field">
+          <label for="fname">Prénom</label>
+          <input id="fname" type="text" placeholder="Antoine" />
+        </div>
+        <div class="field">
+          <label for="lname">Nom</label>
+          <input id="lname" type="text" placeholder="Rivière" />
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="email">Email</label>
+          <input id="email" type="email" placeholder="antoine.r@gmail.com" />
+        </div>
+        <div class="field">
+          <label for="phone">Téléphone</label>
+          <input id="phone" type="tel" placeholder="+32 470 12 34 56" />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 · PAYMENT DETAILS -->
+  <section class="card">
+    <div class="card-head">
+      <div class="card-step">3</div>
+      <div>
+        <h2 id="payTitle">Détails de la carte</h2>
+        <p id="paySub">Vos données sont chiffrées de bout en bout.</p>
+      </div>
+    </div>
+
+    <!-- CARD pane — Stripe Elements (PCI-compliant) -->
+    <div class="pay-pane active" data-pane="card">
+      <div class="card-prev">
+        <div class="cp-row">
+          <div class="cp-chip"></div>
+          <div class="cp-brand">willobarber</div>
+        </div>
+        <div class="cp-num">•••• •••• •••• ••••</div>
+        <div class="cp-foot">
+          <div><small>Paiement sécurisé par</small><span>Stripe</span></div>
+          <div style="text-align:right;"><small>3D Secure</small><span>Activé</span></div>
+        </div>
+      </div>
+      <div class="form-fields">
+        <div class="field">
+          <label for="stripe-card-element">Carte bancaire</label>
+          <div class="stripe-field-wrap" id="stripeFieldWrap">
+            <div id="stripe-card-element"><!-- Stripe Elements monté ici --></div>
+          </div>
+          <div class="stripe-error" id="stripeError" role="alert"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- APPLE PAY pane -->
+    <div class="pay-pane" data-pane="applepay">
+      <div class="alt-method">
+        <div class="alt-icon" style="background:#000;border:1px solid rgba(255,255,255,.12);">
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="#fff"><path d="M17.5 12.3c0-2 1.6-3 1.7-3-.9-1.4-2.4-1.5-2.9-1.6-1.2-.1-2.4.7-3 .7-.6 0-1.6-.7-2.7-.7-1.4 0-2.7.8-3.4 2.1-1.4 2.5-.4 6.2 1 8.2.7 1 1.5 2.1 2.6 2 1 0 1.4-.7 2.7-.7 1.2 0 1.6.7 2.7.6 1.1 0 1.8-1 2.5-2 .8-1.2 1.1-2.3 1.1-2.4 0-.1-2.3-.9-2.3-3.2zM15.6 6c.5-.7.9-1.6.8-2.5-.8 0-1.7.5-2.3 1.2-.5.6-.9 1.5-.8 2.4.9.1 1.8-.4 2.3-1.1z"/></svg>
+        </div>
+        <h4>Paiement avec Apple Pay</h4>
+        <p>Confirmez le paiement avec Face ID, Touch ID ou votre mot de passe au moment de cliquer sur « Payer ».</p>
+      </div>
+    </div>
+
+    <!-- GOOGLE PAY pane -->
+    <div class="pay-pane" data-pane="googlepay">
+      <div class="alt-method">
+        <div class="alt-icon" style="background:#fff;gap:2px;font-weight:700;font-size:18px;">
+          <span style="color:#4285F4;">G</span><span style="color:#EA4335;">P</span><span style="color:#FBBC05;">a</span><span style="color:#34A853;">y</span>
+        </div>
+        <h4>Paiement avec Google Pay</h4>
+        <p>Le bouton Google Pay apparaîtra dans une nouvelle fenêtre. Choisissez la carte enregistrée à utiliser.</p>
+      </div>
+    </div>
+
+    <!-- PAYPAL pane -->
+    <div class="pay-pane" data-pane="paypal">
+      <div class="alt-method">
+        <div class="alt-icon" style="background:#003087;">
+          <span style="font-family:Inter;font-weight:800;font-style:italic;font-size:22px;color:#fff;">P</span>
+        </div>
+        <h4>Paiement avec PayPal</h4>
+        <p>Vous serez redirigé vers PayPal pour confirmer le paiement. Annulation gratuite jusqu'à 24h avant.</p>
+      </div>
+    </div>
+
+    <!-- BANCONTACT pane -->
+    <div class="pay-pane" data-pane="bancontact">
+      <div class="alt-method">
+        <div class="alt-icon" style="background:#fff;gap:4px;">
+          <span style="width:14px;height:24px;background:#005498;border-radius:3px;display:block;"></span>
+          <span style="width:14px;height:24px;background:#ffd200;border-radius:3px;display:block;"></span>
+        </div>
+        <h4>Paiement avec Bancontact</h4>
+        <p>Scannez le QR code Bancontact ou saisissez votre numéro de carte sur la page de votre banque belge.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Choix du montant -->
+  <div class="amount-choice">
+    <div class="amount-choice-title">Montant à régler maintenant</div>
+    <div class="amount-opts">
+      <button type="button" class="amount-opt ao-active" data-amount="deposit" id="optDeposit">
+        <div class="ao-check">✓</div>
+        <div class="ao-tag">Obligatoire</div>
+        <div class="ao-price">5,00 €</div>
+        <div class="ao-note" id="optDepositNote">Acompte · solde au salon</div>
+      </button>
+      <button type="button" class="amount-opt" data-amount="full" id="optFull">
+        <div class="ao-check"></div>
+        <div class="ao-tag">Optionnel</div>
+        <div class="ao-price" id="optFullPrice">— €</div>
+        <div class="ao-note">Tout payer maintenant · rien au salon</div>
+      </button>
+    </div>
+  </div>
+
+  <!-- Pay button + trust + cancel -->
+  <div class="pay-section">
+    <div class="pay-error" id="payError" role="alert"></div>
+    <button id="payBtn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;"><path d="M12 2l9 4v6c0 5-3.5 9-9 10-5.5-1-9-5-9-10V6l9-4z"/></svg>
+      <span id="payBtnLabel">Payer 10,00 € · sécurisé</span>
+    </button>
+
+    <div class="trust">
+      <div class="trust-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+        <div><strong>SSL 256 bits</strong>Chiffrement complet</div>
+      </div>
+      <div class="trust-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 4v6c0 5-3.5 9-9 10-5.5-1-9-5-9-10V6l9-4z"/><polyline points="9 12 11 14 15 10"/></svg>
+        <div><strong>3D Secure</strong>Authentification</div>
+      </div>
+      <div class="trust-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <div><strong>Annulation</strong>Gratuite −24h</div>
+      </div>
+    </div>
+
+    <div class="cancel-note">
+      Vous changez d'avis ? Annulation gratuite jusqu'à 24h avant — l'acompte n'est pas remboursé.
+    </div>
+  </div>
+
+</div>
+
+<!-- ── Footer ── -->
+<footer>
+  <div class="footer-inner">
+    <div class="footer-grid">
+      <div>
+        <div class="footer-brand">
+          <svg viewBox="0 0 64 64" width="40" height="40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <g fill="#d4a93a">
+              <path d="M22 14 Q14 22 14 34 Q16 32 18 31 Q15 26 18 18 Z"/>
+              <path d="M18 22 Q12 28 13 38 Q16 35 19 34 Q15 30 17 24 Z"/>
+              <path d="M16 32 Q11 38 13 47 Q16 44 19 43 Q15 39 16 33 Z"/>
+              <path d="M16 42 Q13 47 17 54 Q19 50 22 49 Q19 46 18 41 Z"/>
+            </g>
+            <g fill="#d4a93a" transform="translate(64,0) scale(-1,1)">
+              <path d="M22 14 Q14 22 14 34 Q16 32 18 31 Q15 26 18 18 Z"/>
+              <path d="M18 22 Q12 28 13 38 Q16 35 19 34 Q15 30 17 24 Z"/>
+              <path d="M16 32 Q11 38 13 47 Q16 44 19 43 Q15 39 16 33 Z"/>
+              <path d="M16 42 Q13 47 17 54 Q19 50 22 49 Q19 46 18 41 Z"/>
+            </g>
+            <text x="32" y="40" text-anchor="middle" font-family="Playfair Display, serif" font-size="26" font-weight="500" fill="#ffffff">w</text>
+          </svg>
+          <span class="footer-brand-name"><span class="w">w</span>illobarber</span>
+        </div>
+        <p class="footer-desc">L'art de la coupe, l'esprit du détail. Barbier privé · Rue Auguste van Zande 78, sur rendez-vous uniquement.</p>
+      </div>
+
+      <div class="footer-col">
+        <h4>Salon</h4>
+        <ul>
+          <li><a href="index.html#services">Prestations</a></li>
+          <li><a href="index.html#equipe">Équipe</a></li>
+          <li><a href="index.html#avis">Avis clients</a></li>
+          <li><a href="dashboard.html">Espace admin</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-col">
+        <h4>Pratique</h4>
+        <ul>
+          <li><a href="booking.html">Réserver</a></li>
+          <li><a href="#">Carte cadeau</a></li>
+          <li><a href="#">Politique d'annulation</a></li>
+          <li><a href="#">Mentions légales</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-col">
+        <h4>Contact</h4>
+        <ul>
+          <li><a href="#">Rue Auguste van Zande 78, 1082</a></li>
+          <li><a href="tel:+32465782970">0465 78 29 70</a></li>
+          <li><a href="mailto:hello@willobarber.fr">hello@willobarber.fr</a></li>
+          <li><a href="#">Mar — Dim · 11h — 21h</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <span>© 2026 WilloBarber. Tous droits réservés.</span>
+      <span>Site conçu pour les hommes qui prennent leur temps.</span>
+    </div>
+  </div>
+</footer>
+
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script src="https://js.stripe.com/v3/"></script>
+<script>
+(async function () {
+  'use strict';
+
+  const $ = (s, p = document) => p.querySelector(s);
+  const $$ = (s, p = document) => Array.from(p.querySelectorAll(s));
+
+  // Auth guard + draft guard : sans compte ou sans draft, retour au booking.
+  if (!window.WilloAPI || !window.WilloAPI.isAuthenticated()) {
+    window.location.replace('index.html?login=1&next=booking.html');
+    return;
+  }
+  const API = window.WilloAPI;
+  const BASE = API.API_BASE_URL;
+
+  const draftRaw = localStorage.getItem('willo_booking_draft');
+  if (!draftRaw) {
+    window.location.replace('booking.html');
+    return;
+  }
+  let draft;
+  try { draft = JSON.parse(draftRaw); }
+  catch (_) { window.location.replace('booking.html'); return; }
+  if (!draft || !draft.service_id || !draft.barber || !draft.date || !draft.time) {
+    window.location.replace('booking.html');
+    return;
+  }
+
+  // ── Format helpers ──
+  function fmtEUR(n) {
+    const v = Number(n || 0);
+    return v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  }
+  function fmtDur(mins) {
+    const m = parseInt(mins, 10) || 0;
+    if (m >= 60) {
+      const h = Math.floor(m / 60);
+      const r = m % 60;
+      return r ? `${h}h${String(r).padStart(2, '0')}` : `${h}h`;
+    }
+    return `${m} min`;
+  }
+  function humanDate(iso) {
+    try {
+      const [y, m, d] = iso.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      const s = dt.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'long' });
+      return s.charAt(0).toUpperCase() + s.slice(1);
+    } catch (_) { return iso; }
+  }
+
+  // ── Constants ──
+  const DEPOSIT = 5.00;
+  const FULL = parseFloat(draft.service_price) || 0;
+
+  // ── Fill summary bar ──
+  const whenStr = `${humanDate(draft.date)} · ${draft.time}`;
+  $('#sumSvcName').textContent = draft.service_name;
+  $('#sumSvcDetail').textContent = `Avec ${draft.barber} · ${fmtDur(draft.service_duration)}`;
+  $('#sumSvcPrice').textContent = fmtEUR(FULL);
+  $('#sumWhen').textContent = whenStr;
+  $('#sumSubtotal').textContent = fmtEUR(FULL);
+  $('#optFullPrice').textContent = fmtEUR(FULL);
+  $('#optDepositNote').textContent = `Acompte · solde de ${fmtEUR(Math.max(FULL - DEPOSIT, 0))} au salon`;
+
+  function updateAmountSummary() {
+    const amt = payFull ? FULL : DEPOSIT;
+    $('#sumNow').textContent = fmtEUR(amt);
+    $('#summaryTogglePrice').textContent = fmtEUR(amt);
+    if (payFull) {
+      $('#sumBalance').textContent = 'rien au salon';
+    } else {
+      $('#sumBalance').textContent = `solde ${fmtEUR(Math.max(FULL - DEPOSIT, 0))} au salon`;
+    }
+  }
+
+  // ── Amount choice ──
+  let payFull = false;
+  function updatePayBtn() {
+    const amt = payFull ? FULL : DEPOSIT;
+    $('#payBtnLabel').textContent = `Payer ${fmtEUR(amt)} · sécurisé`;
+  }
+  $$('.amount-opt').forEach(btn => btn.addEventListener('click', () => {
+    $$('.amount-opt').forEach(b => { b.classList.remove('ao-active'); b.querySelector('.ao-check').textContent = ''; });
+    btn.classList.add('ao-active');
+    btn.querySelector('.ao-check').textContent = '✓';
+    payFull = btn.dataset.amount === 'full';
+    updatePayBtn();
+    updateAmountSummary();
+  }));
+  updatePayBtn();
+  updateAmountSummary();
+
+  // ── Collapsible summary ──
+  const toggle = $('#summaryToggle');
+  const body = $('#summaryBody');
+  const label = $('#summaryLabel');
+  const chevron = $('#summaryChevron');
+  toggle.addEventListener('click', () => {
+    const open = body.classList.toggle('open');
+    toggle.setAttribute('aria-expanded', open);
+    label.textContent = open ? 'Masquer le récapitulatif de commande' : 'Voir le récapitulatif de commande';
+    chevron.setAttribute('transform', open ? 'rotate(180 12 12)' : '');
+  });
+
+  // ── Method switcher : seule la carte est active en V1, les autres sont désactivés
+  // mais conservés visuellement (brief). Click sur un method .soon affiche
+  // juste un message passager, sans switcher de pane.
+  $$('.method').forEach(btn => btn.addEventListener('click', (e) => {
+    if (btn.classList.contains('soon')) {
+      e.preventDefault();
+      showError('Ce moyen de paiement arrive bientôt — utilisez la carte pour l\'instant.');
+      return;
+    }
+    $$('.method').forEach(b => {
+      b.classList.remove('active');
+      const chk = b.querySelector('.method-check');
+      if (chk) chk.textContent = '';
+    });
+    btn.classList.add('active');
+    btn.querySelector('.method-check').textContent = '✓';
+  }));
+
+  // ── Prefill contact fields from /auth/me/ ──
+  try {
+    const me = await API.me();
+    if (me) {
+      if (me.first_name) $('#fname').value = me.first_name;
+      if (me.last_name) $('#lname').value = me.last_name;
+      if (me.email) $('#email').value = me.email;
+      if (me.phone) $('#phone').value = me.phone;
+    }
+  } catch (_) { /* best effort */ }
+
+  // ── Stripe Elements ──
+  if (!window.Stripe) {
+    showError('Impossible de charger Stripe. Vérifiez votre connexion et rechargez la page.');
+    $('#payBtn').disabled = true;
+    return;
+  }
+  const stripe = Stripe(window.WILLO_CONFIG.STRIPE_PK);
+  const elements = stripe.elements({ locale: 'fr' });
+  const style = {
+    base: {
+      color: '#ffffff',
+      fontFamily: 'Inter, sans-serif',
+      fontSize: '14.5px',
+      fontSmoothing: 'antialiased',
+      '::placeholder': { color: 'rgba(255,255,255,0.35)' },
+      iconColor: '#d6a93a',
+    },
+    invalid: { color: '#e2625a', iconColor: '#e2625a' },
+  };
+  const cardElement = elements.create('card', { style, hidePostalCode: true });
+  cardElement.mount('#stripe-card-element');
+
+  const wrap = $('#stripeFieldWrap');
+  const err = $('#stripeError');
+  cardElement.on('focus', () => wrap.classList.add('focused'));
+  cardElement.on('blur', () => wrap.classList.remove('focused'));
+  cardElement.on('change', (event) => {
+    if (event.error) {
+      wrap.classList.add('invalid');
+      err.textContent = event.error.message;
+    } else {
+      wrap.classList.remove('invalid');
+      err.textContent = '';
+    }
+  });
+
+  // ── Errors UI ──
+  function showError(msg) {
+    const box = $('#payError');
+    box.textContent = msg;
+    box.classList.add('show');
+  }
+  function clearError() {
+    const box = $('#payError');
+    box.textContent = '';
+    box.classList.remove('show');
+  }
+
+  // ── Pay button ──
+  const payBtn = $('#payBtn');
+  payBtn.addEventListener('click', async function () {
+    clearError();
+    const fname = ($('#fname').value || '').trim();
+    const lname = ($('#lname').value || '').trim();
+    const email = ($('#email').value || '').trim();
+    const phone = ($('#phone').value || '').trim();
+    if (!fname || !lname || !email) {
+      showError('Veuillez renseigner votre prénom, nom et email.');
+      return;
+    }
+
+    payBtn.disabled = true;
+    const lbl = $('#payBtnLabel');
+    const savedLabel = lbl.textContent;
+    lbl.textContent = 'Création de la réservation…';
+
+    // 1) Créer la réservation pending_payment. Le backend recalcule le montant
+    // depuis le Service en base, jamais depuis le client.
+    let reservation;
+    try {
+      const resResa = await API.authFetch(BASE + '/reservations/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          service: draft.service_id,
+          barber: draft.barber,
+          date: draft.date,
+          time: draft.time,
+          status: 'pending_payment',
+        }),
+      });
+      if (!resResa.ok) {
+        let msg = 'Impossible de créer la réservation.';
+        try {
+          const j = await resResa.json();
+          msg = (j && (j.error || j.detail)) || msg;
+          if (resResa.status === 409) msg = 'Ce créneau vient d\'être pris. Revenez au choix de l\'horaire.';
+        } catch (_) {}
+        throw new Error(msg);
+      }
+      reservation = await resResa.json();
+    } catch (e) {
+      showError(e.message || String(e));
+      payBtn.disabled = false;
+      lbl.textContent = savedLabel;
+      return;
+    }
+
+    // 2) PaymentIntent (montant calculé serveur). Réponse : clientSecret (camelCase).
+    lbl.textContent = 'Préparation du paiement sécurisé…';
+    let clientSecret;
+    try {
+      const resPI = await API.authFetch(BASE + '/payments/create-payment-intent/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          reservation_id: reservation.id,
+          payment_type: payFull ? 'full' : 'deposit',
+        }),
+      });
+      if (!resPI.ok) {
+        let msg = 'Préparation du paiement impossible.';
+        try { const j = await resPI.json(); msg = (j && (j.error || j.detail)) || msg; } catch (_) {}
+        throw new Error(msg);
+      }
+      const dataPI = await resPI.json();
+      clientSecret = dataPI.clientSecret || dataPI.client_secret;
+      if (!clientSecret) throw new Error('Réponse Stripe invalide (clientSecret manquant).');
+    } catch (e) {
+      showError(e.message || String(e));
+      payBtn.disabled = false;
+      lbl.textContent = savedLabel;
+      return;
+    }
+
+    // 3) Confirmation Stripe (Stripe Elements gère 3DS automatiquement si besoin).
+    lbl.textContent = 'Paiement en cours…';
+    const billingName = [fname, lname].filter(Boolean).join(' ').trim();
+    const billingDetails = { name: billingName || undefined, email: email || undefined };
+    if (phone) billingDetails.phone = phone;
+
+    let confirm;
+    try {
+      confirm = await stripe.confirmCardPayment(clientSecret, {
+        payment_method: { card: cardElement, billing_details: billingDetails },
+      });
+    } catch (e) {
+      showError('Erreur Stripe : ' + (e.message || e));
+      payBtn.disabled = false;
+      lbl.textContent = savedLabel;
+      return;
+    }
+
+    if (confirm.error) {
+      showError(confirm.error.message || 'Paiement refusé.');
+      payBtn.disabled = false;
+      lbl.textContent = savedLabel;
+      return;
+    }
+    if (!confirm.paymentIntent || confirm.paymentIntent.status !== 'succeeded') {
+      showError('Paiement non finalisé (' + (confirm.paymentIntent && confirm.paymentIntent.status) + ').');
+      payBtn.disabled = false;
+      lbl.textContent = savedLabel;
+      return;
+    }
+
+    // 4) Le webhook Stripe côté backend confirme la réservation côté serveur ;
+    // confirmation.html affiche la réservation réelle via son id.
+    lbl.textContent = '✓ Paiement confirmé — redirection…';
+    payBtn.classList.add('confirmed');
+    setTimeout(() => {
+      window.location.href = 'confirmation.html?reservation_id=' + encodeURIComponent(reservation.id);
+    }, 600);
+  });
+})();
+</script>
+</body>
+</html>

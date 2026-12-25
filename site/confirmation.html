@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>WilloBarber — Réservation confirmée</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --gold-300: #e6c46a;
+    --gold-400: #d6a93a;
+    --gold-500: #c8951a;
+    --charcoal-800: #2a2a2a;
+    --charcoal-900: #1a1a1a;
+    --black: #050505;
+    --white: #ffffff;
+    --green: #58c08a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Inter', sans-serif;
+    background:
+      radial-gradient(ellipse 90% 50% at 50% 0%, rgba(88,192,138,.07), transparent 55%),
+      radial-gradient(ellipse 60% 40% at 50% 0%, rgba(200,149,26,.05), transparent 50%),
+      var(--black);
+    color: var(--white);
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+  }
+
+  /* ── Top nav ── */
+  nav.top {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 22px 56px;
+    border-bottom: 1px solid rgba(255,255,255,.06);
+    background: rgba(5,5,5,.7);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
+  .brand-name {
+    font-family: 'Playfair Display', serif;
+    font-size: 22px; color: #fff; font-weight: 500; letter-spacing: 0.02em;
+  }
+  .brand-name .w { color: var(--gold-400); }
+  .confirmed-pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: rgba(88,192,138,.1); border: 1px solid rgba(88,192,138,.25);
+    color: var(--green); font-size: 12.5px; font-weight: 500;
+    padding: 7px 14px; border-radius: 999px;
+  }
+  .confirmed-pill svg { width: 13px; height: 13px; }
+
+  /* ── Main page ── */
+  .page { max-width: 700px; margin: 0 auto; padding: 64px 40px 100px; }
+
+  /* ── Success hero ── */
+  .success-hero { text-align: center; margin-bottom: 56px; }
+
+  .check-wrap {
+    width: 88px; height: 88px; border-radius: 999px; margin: 0 auto 30px;
+    position: relative; display: grid; place-items: center;
+  }
+  .check-ring {
+    position: absolute; inset: 0; border-radius: 999px;
+    border: 2px solid var(--green);
+    animation: ringPop .5s cubic-bezier(.34,1.56,.64,1) both;
+  }
+  .check-bg {
+    width: 88px; height: 88px; border-radius: 999px;
+    background: rgba(88,192,138,.12);
+    display: grid; place-items: center;
+    animation: scalePop .45s cubic-bezier(.34,1.56,.64,1) .05s both;
+  }
+  .check-bg svg {
+    width: 38px; height: 38px; color: var(--green);
+    stroke-dasharray: 60;
+    stroke-dashoffset: 60;
+    animation: drawCheck .4s ease .3s forwards;
+  }
+  @keyframes ringPop {
+    from { transform: scale(.4); opacity: 0; }
+    to   { transform: scale(1);  opacity: 1; }
+  }
+  @keyframes scalePop {
+    from { transform: scale(.5); opacity: 0; }
+    to   { transform: scale(1);  opacity: 1; }
+  }
+  @keyframes drawCheck {
+    to { stroke-dashoffset: 0; }
+  }
+
+  .eyebrow {
+    color: var(--green); font-size: 12px; font-weight: 500;
+    letter-spacing: 0.28em; text-transform: uppercase; margin-bottom: 18px;
+    animation: fadeUp .5s ease .35s both;
+  }
+  h1.title {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(34px, 4vw, 50px);
+    font-weight: 500; line-height: 1.05; letter-spacing: -0.01em; margin-bottom: 14px;
+    animation: fadeUp .5s ease .4s both;
+  }
+  h1.title em { font-style: italic; color: var(--gold-400); font-weight: 400; }
+  .lede {
+    color: rgba(255,255,255,.6); font-size: 15px; max-width: 480px;
+    margin: 0 auto; line-height: 1.65;
+    animation: fadeUp .5s ease .45s both;
+  }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: none; }
+  }
+
+  /* ── Ref banner ── */
+  .ref-banner {
+    background: rgba(200,149,26,.07);
+    border: 1px solid rgba(200,149,26,.18);
+    border-radius: 14px; padding: 16px 22px;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; margin-bottom: 20px;
+    animation: fadeUp .5s ease .5s both;
+  }
+  .ref-label { font-size: 11.5px; letter-spacing: 0.2em; text-transform: uppercase; color: rgba(255,255,255,.5); margin-bottom: 4px; }
+  .ref-code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 18px; font-weight: 600; color: var(--gold-300); letter-spacing: 0.08em;
+  }
+  .ref-sent { display: flex; align-items: center; gap: 8px; color: var(--green); font-size: 13px; }
+  .ref-sent svg { width: 16px; height: 16px; }
+
+  /* ── Cards ── */
+  .card {
+    background: linear-gradient(180deg, var(--charcoal-900) 0%, #131313 100%);
+    border: 1px solid rgba(255,255,255,.06);
+    border-radius: 20px; padding: 28px 30px; margin-bottom: 20px;
+  }
+  .card:nth-child(1) { animation: fadeUp .5s ease .55s both; }
+  .card:nth-child(2) { animation: fadeUp .5s ease .6s  both; }
+  .card:nth-child(3) { animation: fadeUp .5s ease .65s both; }
+
+  .card-head { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
+  .card-icon {
+    width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0;
+    display: grid; place-items: center;
+  }
+  .card-icon.gold { background: rgba(214,169,58,.12); border: 1px solid rgba(214,169,58,.25); color: var(--gold-400); }
+  .card-icon.green { background: rgba(88,192,138,.12); border: 1px solid rgba(88,192,138,.25); color: var(--green); }
+  .card-icon svg { width: 18px; height: 18px; }
+  .card-head-text h2 { font-family: 'Playfair Display', serif; font-size: 20px; font-weight: 500; }
+  .card-head-text p { color: rgba(255,255,255,.5); font-size: 13px; margin-top: 2px; }
+
+  /* ── Booking detail rows ── */
+  .detail-list { display: flex; flex-direction: column; gap: 0; }
+  .detail-row {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 16px; padding: 14px 0;
+    border-bottom: 1px solid rgba(255,255,255,.05);
+  }
+  .detail-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .detail-row:first-child { padding-top: 0; }
+  .detail-left { display: flex; align-items: flex-start; gap: 14px; }
+  .detail-dot {
+    width: 8px; height: 8px; border-radius: 999px;
+    background: var(--gold-500); margin-top: 6px; flex-shrink: 0;
+  }
+  .detail-name { font-size: 14.5px; font-weight: 500; margin-bottom: 3px; }
+  .detail-sub { color: rgba(255,255,255,.5); font-size: 12.5px; }
+  .detail-value {
+    font-family: 'Playfair Display', serif;
+    font-size: 15px; font-weight: 500; color: var(--gold-300);
+    white-space: nowrap; text-align: right;
+  }
+  .detail-value.muted { font-family: 'Inter', sans-serif; font-size: 13.5px; color: rgba(255,255,255,.6); }
+
+  /* ── Service badges ── */
+  .service-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+  .service-badge {
+    background: rgba(214,169,58,.08); border: 1px solid rgba(214,169,58,.18);
+    color: var(--gold-300); font-size: 13px; font-weight: 500;
+    padding: 6px 14px; border-radius: 999px;
+  }
+
+  /* ── Payment rows ── */
+  .pay-rows { display: flex; flex-direction: column; gap: 4px; }
+  .pay-row {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 13.5px; color: rgba(255,255,255,.6); padding: 5px 0;
+  }
+  .pay-row.paid { color: var(--green); }
+  .pay-row.paid .pay-row-val { font-weight: 600; }
+  .pay-row-val { font-family: 'Playfair Display', serif; font-size: 15px; }
+  .pay-divider { border: none; border-top: 1px dashed rgba(255,255,255,.08); margin: 10px 0; }
+  .pay-row.balance {
+    padding-top: 12px; margin-top: 2px;
+    border-top: 1px solid rgba(214,169,58,.2);
+  }
+  .pay-row.balance .pay-row-lbl { font-size: 12px; letter-spacing: 0.15em; text-transform: uppercase; color: rgba(255,255,255,.65); }
+  .pay-row.balance .pay-row-val { font-size: 26px; color: var(--gold-400); line-height: 1; }
+  .pay-row.balance small { display: block; font-size: 12px; color: rgba(255,255,255,.45); font-family: 'Inter'; margin-top: 2px; text-align: right; }
+
+  /* ── Next steps ── */
+  .steps { display: flex; flex-direction: column; gap: 0; }
+  .step-row {
+    display: flex; align-items: flex-start; gap: 16px;
+    padding: 14px 0; border-bottom: 1px solid rgba(255,255,255,.05);
+  }
+  .step-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .step-row:first-child { padding-top: 0; }
+  .step-icon-wrap {
+    width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;
+    display: grid; place-items: center;
+  }
+  .step-icon-wrap svg { width: 16px; height: 16px; }
+  .step-title { font-size: 14px; font-weight: 500; margin-bottom: 3px; }
+  .step-desc { color: rgba(255,255,255,.5); font-size: 12.5px; line-height: 1.55; }
+  .step-status {
+    margin-left: auto; flex-shrink: 0; font-size: 11.5px; font-weight: 500;
+    padding: 4px 10px; border-radius: 999px;
+  }
+  .step-status.done { background: rgba(88,192,138,.12); color: var(--green); border: 1px solid rgba(88,192,138,.2); }
+  .step-status.soon { background: rgba(214,169,58,.10); color: var(--gold-300); border: 1px solid rgba(214,169,58,.2); }
+
+  /* ── CTA buttons ── */
+  .cta-group {
+    display: flex; flex-direction: column; gap: 12px; margin-top: 8px;
+    animation: fadeUp .5s ease .7s both;
+  }
+  .btn-primary {
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    width: 100%; background: var(--gold-500); color: #000;
+    font-weight: 600; font-size: 14.5px; letter-spacing: 0.02em;
+    padding: 17px; border-radius: 999px;
+    border: none; cursor: pointer; text-decoration: none;
+    transition: all .25s; font-family: inherit;
+    box-shadow: 0 12px 28px -10px rgba(200,149,26,.45);
+  }
+  .btn-primary:hover { background: var(--gold-400); transform: translateY(-1px); }
+  .btn-primary svg { width: 16px; height: 16px; }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .btn-secondary {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    width: 100%; background: transparent;
+    color: rgba(255,255,255,.75); font-size: 14px; font-weight: 500;
+    padding: 16px; border-radius: 999px;
+    border: 1px solid rgba(255,255,255,.12); cursor: pointer; text-decoration: none;
+    transition: all .25s; font-family: inherit;
+  }
+  .btn-secondary:hover { border-color: rgba(255,255,255,.3); color: #fff; }
+  .btn-secondary svg { width: 15px; height: 15px; }
+
+  /* ── Footer ── */
+  footer {
+    background: #050505;
+    color: #fff;
+    padding: 70px 56px 36px;
+  }
+  .footer-inner { max-width: 1320px; margin: 0 auto; }
+  .footer-grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 48px; margin-bottom: 60px; }
+  .footer-brand { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+  .footer-brand-name { font-family: 'Playfair Display', serif; font-size: 22px; font-weight: 500; letter-spacing: 0.02em; }
+  .footer-brand-name .w { color: var(--gold-400); }
+  .footer-desc { color: rgba(255,255,255,.55); font-size: 14px; line-height: 1.7; max-width: 320px; }
+  .footer-col h4 { font-size: 13px; letter-spacing: 0.22em; text-transform: uppercase; font-weight: 600; margin-bottom: 22px; }
+  .footer-col ul { list-style: none; display: flex; flex-direction: column; gap: 12px; }
+  .footer-col a { color: rgba(255,255,255,.65); font-size: 14.5px; text-decoration: none; }
+  .footer-col a:hover { color: var(--gold-400); }
+  .footer-bottom {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-top: 24px;
+    border-top: 1px solid rgba(255,255,255,.08);
+    color: rgba(255,255,255,.4); font-size: 13px;
+  }
+
+  @media (max-width: 980px) {
+    nav.top { padding: 18px 24px; }
+    .page { padding: 40px 24px 72px; }
+    .footer-grid { grid-template-columns: 1fr 1fr; gap: 32px; }
+    footer { padding: 48px 24px 32px; }
+  }
+  @media (max-width: 600px) {
+    .btn-row { grid-template-columns: 1fr; }
+    .footer-grid { grid-template-columns: 1fr; }
+    .ref-banner { flex-direction: column; align-items: flex-start; gap: 10px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ── Top nav ── -->
+<nav class="top">
+  <a href="index.html" class="brand">
+    <svg viewBox="0 0 64 64" width="38" height="38" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <g fill="#d4a93a">
+        <path d="M22 14 Q14 22 14 34 Q16 32 18 31 Q15 26 18 18 Z"/>
+        <path d="M18 22 Q12 28 13 38 Q16 35 19 34 Q15 30 17 24 Z"/>
+        <path d="M16 32 Q11 38 13 47 Q16 44 19 43 Q15 39 16 33 Z"/>
+        <path d="M16 42 Q13 47 17 54 Q19 50 22 49 Q19 46 18 41 Z"/>
+      </g>
+      <g fill="#d4a93a" transform="translate(64,0) scale(-1,1)">
+        <path d="M22 14 Q14 22 14 34 Q16 32 18 31 Q15 26 18 18 Z"/>
+        <path d="M18 22 Q12 28 13 38 Q16 35 19 34 Q15 30 17 24 Z"/>
+        <path d="M16 32 Q11 38 13 47 Q16 44 19 43 Q15 39 16 33 Z"/>
+        <path d="M16 42 Q13 47 17 54 Q19 50 22 49 Q19 46 18 41 Z"/>
+      </g>
+      <text x="32" y="40" text-anchor="middle"
+            font-family="Playfair Display, serif" font-size="26" font-weight="500"
+            fill="#ffffff">w</text>
+    </svg>
+    <span class="brand-name"><span class="w">w</span>illobarber</span>
+  </a>
+  <span class="confirmed-pill">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+    Réservation confirmée
+  </span>
+</nav>
+
+<!-- ── Main page ── -->
+<div class="page">
+
+  <!-- Success hero -->
+  <div class="success-hero">
+    <div class="check-wrap">
+      <div class="check-ring"></div>
+      <div class="check-bg">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="20 6 9 17 4 12"/>
+        </svg>
+      </div>
+    </div>
+    <div class="eyebrow">— Confirmation</div>
+    <h1 class="title">Votre rendez-vous est <em>confirmé.</em></h1>
+    <p class="lede">Tout est prêt. Un email de confirmation vient de vous être envoyé. Vous recevrez un rappel SMS la veille de votre rendez-vous.</p>
+  </div>
+
+  <!-- Error banner (hidden by default) -->
+  <div class="ref-banner" id="confError" style="display:none; border-color: rgba(226,98,90,.25); background: rgba(226,98,90,.07);">
+    <div>
+      <div class="ref-label" style="color: rgba(226,98,90,.9);">Réservation introuvable</div>
+      <div style="color: rgba(255,255,255,.65); font-size: 13.5px; margin-top: 4px;">Nous n'avons pas pu retrouver votre réservation. Vous pouvez réessayer depuis l'écran de réservation.</div>
+    </div>
+    <a href="booking.html" class="btn-secondary" style="width:auto; padding: 10px 18px;">Retour</a>
+  </div>
+
+  <!-- Ref banner -->
+  <div class="ref-banner" id="refBanner">
+    <div>
+      <div class="ref-label">Numéro de réservation</div>
+      <div class="ref-code" id="refCode">WB-2026-00000</div>
+    </div>
+    <div class="ref-sent">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="2 8 12 13 22 8"/></svg>
+      Email envoyé
+    </div>
+  </div>
+
+  <!-- Card 1: Booking details -->
+  <section class="card">
+    <div class="card-head">
+      <div class="card-icon gold">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      </div>
+      <div class="card-head-text">
+        <h2>Votre rendez-vous</h2>
+        <p>Détails de la prestation réservée</p>
+      </div>
+    </div>
+
+    <div class="service-badges" id="confBadges">
+      <span class="service-badge">Coupe + Barbe · 45 min</span>
+      <span class="service-badge">Soin du visage · 30 min</span>
+    </div>
+
+    <div class="detail-list">
+      <div class="detail-row">
+        <div class="detail-left">
+          <div class="detail-dot"></div>
+          <div>
+            <div class="detail-name">Barbier</div>
+            <div class="detail-sub">Votre praticien</div>
+          </div>
+        </div>
+        <div class="detail-value" id="confBarber">Willo</div>
+      </div>
+      <div class="detail-row">
+        <div class="detail-left">
+          <div class="detail-dot"></div>
+          <div>
+            <div class="detail-name">Date &amp; heure</div>
+            <div class="detail-sub" id="confDuration">Durée totale · 1h15</div>
+          </div>
+        </div>
+        <div class="detail-value" id="confDateTime">Sam. 23 mai · 14:00</div>
+      </div>
+      <div class="detail-row">
+        <div class="detail-left">
+          <div class="detail-dot"></div>
+          <div>
+            <div class="detail-name">Adresse</div>
+            <div class="detail-sub">Sur rendez-vous uniquement</div>
+          </div>
+        </div>
+        <div class="detail-value muted">78 rue Auguste van Zande</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Card 2: Payment summary -->
+  <section class="card">
+    <div class="card-head">
+      <div class="card-icon green">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+      </div>
+      <div class="card-head-text">
+        <h2>Récapitulatif de paiement</h2>
+        <p>Acompte débité avec succès</p>
+      </div>
+    </div>
+
+    <div class="pay-rows">
+      <div class="pay-row">
+        <span>Coupe + Barbe</span>
+        <span class="pay-row-val">30,00 €</span>
+      </div>
+      <div class="pay-row">
+        <span>Soin du visage</span>
+        <span class="pay-row-val">32,00 €</span>
+      </div>
+      <div class="pay-row" style="color: var(--green);">
+        <span>Première visite −15 %</span>
+        <span class="pay-row-val" style="color: var(--green);">−9,30 €</span>
+      </div>
+      <hr class="pay-divider" />
+      <div class="pay-row paid">
+        <span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;display:inline-block;vertical-align:-2px;margin-right:6px;"><polyline points="20 6 9 17 4 12"/></svg>
+          Acompte réglé maintenant
+        </span>
+        <span class="pay-row-val">−10,00 €</span>
+      </div>
+      <div class="pay-row balance">
+        <div>
+          <div class="pay-row-lbl">Solde à régler au salon</div>
+          <small style="color:rgba(255,255,255,.4);font-size:11.5px;margin-top:2px;display:block;">En CB ou en espèces · lors de votre visite</small>
+        </div>
+        <div style="text-align:right;">
+          <div class="pay-row-val">37,70 €</div>
+          <small>sur 52,70 € total</small>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Card 3: Next steps -->
+  <section class="card">
+    <div class="card-head">
+      <div class="card-icon gold">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+      </div>
+      <div class="card-head-text">
+        <h2>Et maintenant ?</h2>
+        <p>Tout ce qui se passe avant votre visite</p>
+      </div>
+    </div>
+
+    <div class="steps">
+      <div class="step-row">
+        <div class="step-icon-wrap" style="background:rgba(88,192,138,.1);border:1px solid rgba(88,192,138,.2);color:var(--green);">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="2 8 12 13 22 8"/></svg>
+        </div>
+        <div>
+          <div class="step-title">Email de confirmation</div>
+          <div class="step-desc">Récapitulatif complet envoyé à votre adresse email avec tous les détails de votre réservation.</div>
+        </div>
+        <span class="step-status done">Envoyé</span>
+      </div>
+
+      <div class="step-row">
+        <div class="step-icon-wrap" style="background:rgba(214,169,58,.1);border:1px solid rgba(214,169,58,.2);color:var(--gold-400);">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 16.92z"/></svg>
+        </div>
+        <div>
+          <div class="step-title">Rappel SMS</div>
+          <div class="step-desc">Un SMS de rappel vous sera envoyé la veille, le vendredi 22 mai, pour confirmer votre venue.</div>
+        </div>
+        <span class="step-status soon">Ven. 22 mai</span>
+      </div>
+
+      <div class="step-row">
+        <div class="step-icon-wrap" style="background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:rgba(255,255,255,.6);">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
+        </div>
+        <div>
+          <div class="step-title">Annulation</div>
+          <div class="step-desc">Annulation gratuite jusqu'à 24h avant le rendez-vous. L'acompte ne sera pas remboursé après ce délai.</div>
+        </div>
+        <span class="step-status soon">−24h</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA buttons -->
+  <div class="cta-group">
+    <a href="#" class="btn-primary" id="calendarBtn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      Ajouter au calendrier
+    </a>
+    <div class="btn-row">
+      <a href="mon-espace.html" class="btn-secondary">
+        Voir mon espace
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+      </a>
+      <a href="#" class="btn-secondary" id="invoiceBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Télécharger la facture
+      </a>
+    </div>
+  </div>
+
+</div>
+
+<!-- ── Footer ── -->
+<footer>
+  <div class="footer-inner">
+    <div class="footer-grid">
+      <div>
+        <div class="footer-brand">
+          <svg viewBox="0 0 64 64" width="40" height="40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <g fill="#d4a93a">
+              <path d="M22 14 Q14 22 14 34 Q16 32 18 31 Q15 26 18 18 Z"/>
+              <path d="M18 22 Q12 28 13 38 Q16 35 19 34 Q15 30 17 24 Z"/>
+              <path d="M16 32 Q11 38 13 47 Q16 44 19 43 Q15 39 16 33 Z"/>
+              <path d="M16 42 Q13 47 17 54 Q19 50 22 49 Q19 46 18 41 Z"/>
+            </g>
+            <g fill="#d4a93a" transform="translate(64,0) scale(-1,1)">
+              <path d="M22 14 Q14 22 14 34 Q16 32 18 31 Q15 26 18 18 Z"/>
+              <path d="M18 22 Q12 28 13 38 Q16 35 19 34 Q15 30 17 24 Z"/>
+              <path d="M16 32 Q11 38 13 47 Q16 44 19 43 Q15 39 16 33 Z"/>
+              <path d="M16 42 Q13 47 17 54 Q19 50 22 49 Q19 46 18 41 Z"/>
+            </g>
+            <text x="32" y="40" text-anchor="middle" font-family="Playfair Display, serif" font-size="26" font-weight="500" fill="#ffffff">w</text>
+          </svg>
+          <span class="footer-brand-name"><span class="w">w</span>illobarber</span>
+        </div>
+        <p class="footer-desc">L'art de la coupe, l'esprit du détail. Barbier privé · Rue Auguste van Zande 78, sur rendez-vous uniquement.</p>
+      </div>
+
+      <div class="footer-col">
+        <h4>Salon</h4>
+        <ul>
+          <li><a href="index.html#services">Prestations</a></li>
+          <li><a href="index.html#equipe">Équipe</a></li>
+          <li><a href="index.html#avis">Avis clients</a></li>
+          <li><a href="dashboard.html">Espace admin</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-col">
+        <h4>Pratique</h4>
+        <ul>
+          <li><a href="booking.html">Réserver</a></li>
+          <li><a href="#">Carte cadeau</a></li>
+          <li><a href="#">Politique d'annulation</a></li>
+          <li><a href="#">Mentions légales</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-col">
+        <h4>Contact</h4>
+        <ul>
+          <li><a href="#">Rue Auguste van Zande 78, 1082</a></li>
+          <li><a href="tel:+32465782970">0465 78 29 70</a></li>
+          <li><a href="mailto:hello@willobarber.fr">hello@willobarber.fr</a></li>
+          <li><a href="#">Mar — Dim · 11h — 21h</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <span>© 2026 WilloBarber. Tous droits réservés.</span>
+      <span>Site conçu pour les hommes qui prennent leur temps.</span>
+    </div>
+  </div>
+</footer>
+
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script>
+(async function () {
+  'use strict';
+
+  // Draft consommé : nettoyage une bonne fois pour toutes, peu importe la suite.
+  localStorage.removeItem('willo_booking_draft');
+  // Ancien stash V1 (willo_booking) remplacé par l'URL param reservation_id.
+  localStorage.removeItem('willo_booking');
+
+  const params = new URLSearchParams(window.location.search);
+  const reservationId = params.get('reservation_id');
+
+  function showError() {
+    document.getElementById('confError').style.display = 'flex';
+    document.getElementById('refBanner').style.display = 'none';
+  }
+  if (!reservationId) { showError(); return; }
+  if (!window.WilloAPI) { showError(); return; }
+
+  // Format helpers
+  function fmtEUR(n) {
+    const v = Number(n || 0);
+    return v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  }
+  function fmtDurMin(mins) {
+    const m = parseInt(mins, 10) || 0;
+    if (m >= 60) {
+      const h = Math.floor(m / 60);
+      const r = m % 60;
+      return r ? `${h}h${String(r).padStart(2, '0')}` : `${h}h`;
+    }
+    return `${m} min`;
+  }
+  function humanDate(iso) {
+    try {
+      const [y, m, d] = iso.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      const s = dt.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'long' });
+      return s.charAt(0).toUpperCase() + s.slice(1);
+    } catch (_) { return iso; }
+  }
+  function hhmm(time) {
+    return String(time || '').slice(0, 5);
+  }
+  function refCode(id) {
+    // Pas de champ ref en base (cf. models.py) : on génère côté client.
+    return 'WB-2026-' + String(id).padStart(5, '0');
+  }
+
+  // Fetch the real reservation
+  let resa;
+  try {
+    const r = await window.WilloAPI.authFetch(window.WilloAPI.API_BASE_URL + '/reservations/' + encodeURIComponent(reservationId) + '/');
+    if (!r.ok) throw new Error('http ' + r.status);
+    resa = await r.json();
+  } catch (e) {
+    console.error('[confirmation] fetch', e);
+    showError();
+    return;
+  }
+
+  // Ref code
+  document.getElementById('refCode').textContent = refCode(resa.id);
+  document.title = `WilloBarber — Réservation ${refCode(resa.id)}`;
+
+  // Badges + barber + date + duration
+  const svcName = resa.service_name || 'Prestation';
+  const svcDurText = fmtDurMin(resa.service_duration || null);
+  document.getElementById('confBadges').innerHTML =
+    `<span class="service-badge">${escapeHtml(svcName)}</span>`;
+  document.getElementById('confBarber').textContent = resa.barber || '—';
+  document.getElementById('confDateTime').textContent =
+    `${humanDate(resa.date)} · ${hhmm(resa.time)}`;
+  // Durée pas exposée par ReservationSerializer, on l'omet pour ne pas afficher
+  // « Durée totale · 0 min » — le badge service suffit en V1.
+  document.getElementById('confDuration').textContent = resa.service_category || 'Prestation réservée';
+
+  // Payment summary
+  const price = parseFloat(resa.service_price) || 0;
+  const paid = parseFloat(resa.amount_paid) || 0;
+  const balance = Math.max(price - paid, 0);
+  const payRows = document.querySelector('.pay-rows');
+  if (payRows) {
+    payRows.innerHTML = `
+      <div class="pay-row">
+        <span>${escapeHtml(svcName)}</span>
+        <span class="pay-row-val">${escapeHtml(fmtEUR(price))}</span>
+      </div>
+      <hr class="pay-divider" />
+      <div class="pay-row paid">
+        <span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;display:inline-block;vertical-align:-2px;margin-right:6px;"><polyline points="20 6 9 17 4 12"/></svg>
+          Acompte réglé maintenant
+        </span>
+        <span class="pay-row-val">−${escapeHtml(fmtEUR(paid))}</span>
+      </div>
+      <div class="pay-row balance">
+        <div>
+          <div class="pay-row-lbl">Solde à régler au salon</div>
+          <small style="color:rgba(255,255,255,.4);font-size:11.5px;margin-top:2px;display:block;">En CB ou en espèces · lors de votre visite</small>
+        </div>
+        <div style="text-align:right;">
+          <div class="pay-row-val">${escapeHtml(fmtEUR(balance))}</div>
+          <small>sur ${escapeHtml(fmtEUR(price))} total</small>
+        </div>
+      </div>
+    `;
+  }
+
+  // "Add to calendar" — dynamic from the real reservation
+  function toGCalDate(iso, hhmmStr) {
+    // iso = YYYY-MM-DD, hhmmStr = HH:MM — Google Calendar accepte un format
+    // flottant local (sans TZ) : plus simple qu'un UTC qui dépendrait de la TZ.
+    const d = iso.replace(/-/g, '');
+    const t = hhmmStr.replace(':', '') + '00';
+    return `${d}T${t}`;
+  }
+  document.getElementById('calendarBtn').addEventListener('click', function (e) {
+    e.preventDefault();
+    try {
+      const start = toGCalDate(resa.date, hhmm(resa.time));
+      // Durée inconnue côté client (serializer n'expose pas duration) → +1h par défaut.
+      const [y, m, d] = resa.date.split('-').map(Number);
+      const [hh, mm] = hhmm(resa.time).split(':').map(Number);
+      const endDt = new Date(y, m - 1, d, hh + 1, mm);
+      const endIso = `${endDt.getFullYear()}-${String(endDt.getMonth()+1).padStart(2,'0')}-${String(endDt.getDate()).padStart(2,'0')}`;
+      const end = toGCalDate(endIso, `${String(endDt.getHours()).padStart(2,'0')}:${String(endDt.getMinutes()).padStart(2,'0')}`);
+      const title = encodeURIComponent(`${svcName} — WilloBarber`);
+      const loc = encodeURIComponent('Rue Auguste van Zande 78, 1082 Bruxelles');
+      const details = encodeURIComponent(
+        `Barbier : ${resa.barber || '—'}\n` +
+        `Acompte réglé : ${fmtEUR(paid)}\n` +
+        `Solde au salon : ${fmtEUR(balance)}\n` +
+        `Référence : ${refCode(resa.id)}\n` +
+        `Annulation gratuite jusqu'à 24h avant.`
+      );
+      window.open(
+        `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${start}/${end}&location=${loc}&details=${details}`,
+        '_blank'
+      );
+    } catch (err) { console.error(err); }
+  });
+
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
+      { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]
+    ));
+  }
+})();
+</script>
+</body>
+</html>
