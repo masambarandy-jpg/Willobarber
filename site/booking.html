@@ -173,6 +173,10 @@
     color: var(--gold-400); font-size: 12px; font-weight: 500;
     letter-spacing: 0.28em; text-transform: uppercase; margin-bottom: 18px;
   }
+  .eyebrow::before {
+    content: ''; display: inline-block; width: 24px; height: 1px;
+    background: currentColor; margin-right: 8px; vertical-align: middle;
+  }
   h1.title {
     font-family: 'Playfair Display', serif;
     font-size: clamp(40px, 4.4vw, 60px);
@@ -710,6 +714,66 @@
     .sum-cell { border-bottom: 1px solid rgba(255,255,255,.06) !important; padding-bottom: 14px !important; }
     .sum-cell:last-child { border-bottom: none !important; }
   }
+
+  @media (max-width: 640px) {
+    /* Top nav: shrink padding + brand */
+    nav.top { padding: 14px 16px; }
+    /* Hide the "Paiement sécurisé · 3D Secure" pill: it forces a nav wrap,
+       and the same reassurance is already shown on payment.html. */
+    .secure-pill { display: none; }
+    .page { padding: 24px 16px 48px; }
+    .summary-bar-inner { padding: 0 16px; }
+
+    /* Stepper compact: circles + lines only, show label on active step */
+    .stepper { margin: 28px 0 24px; gap: 0; }
+    .step { gap: 0; }
+    .step-info { display: none; }
+    .step.active .step-info {
+      display: block; margin-left: 10px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      min-width: 0; flex: 1;
+    }
+    .step.active .step-tag { display: none; }
+    .step.active .step-name { font-size: 13px; }
+    .step-circle {
+      width: 36px; height: 36px; font-size: 15px;
+    }
+    .step-line { margin: 0 6px; min-width: 8px; }
+
+    /* Hero typography */
+    .page h1 { font-size: clamp(32px, 8vw, 50px); }
+    .lede { font-size: 14px; }
+
+    /* Service / barber / pay grids already 1-col at 1080 — reinforce safe spacings */
+    .svc-grid, .barbers, .datetime-grid, .pay-grid { gap: 12px; }
+
+    /* Calendar: tight padding + gap so 7 columns keep ≥44px cells on 375px
+       (375 - page 32 - calendar 20 - 6*2 gap) / 7 ≈ 44.4px per cell */
+    .calendar { padding: 10px; border-radius: 12px; }
+    .cal-grid { gap: 2px; }
+    .cal-dow { font-size: 10px; padding: 6px 0; }
+    .day { font-size: 13px; border-radius: 8px; }
+    .cal-head .month { font-size: 17px; }
+
+    /* Slots: 3 cols on narrow phones, generous tap target */
+    .slot-grid { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .slot { padding: 12px 4px; font-size: 13px; min-height: 44px; }
+    .slots-card { padding: 16px; }
+
+    /* Pane foot CTAs stack + full width */
+    .pane-foot {
+      flex-direction: column-reverse; gap: 10px; align-items: stretch;
+      margin-top: 24px; padding-top: 20px;
+    }
+    .pane-foot .btn, .pane-foot button { width: 100%; justify-content: center; min-height: 46px; }
+
+    /* Pane head sizing */
+    .pane-head h2 { font-size: 22px; }
+    .pane-head p { font-size: 13px; }
+
+    /* Images responsive safety */
+    img { max-width: 100%; height: auto; }
+  }
 </style>
 </head>
 <body>
@@ -800,10 +864,10 @@
 <div class="page" data-screen-label="01 Booking — Stepper">
 
   <div class="left">
-    <div class="eyebrow">— Réservation</div>
+    <div class="eyebrow">Réservation</div>
     <h1 class="title">Réservez votre <em>rituel.</em></h1>
     <p class="lede">
-      Quatre étapes, deux minutes. Vous choisissez votre prestation, votre barbier, votre créneau — nous nous occupons du reste.
+      Quatre étapes, deux minutes. Vous choisissez votre prestation, votre barbier, votre créneau, nous nous occupons du reste.
     </p>
 
     <!-- STEPPER -->
@@ -1201,7 +1265,7 @@
       <div class="success">
         <div class="success-icon"></div>
         <h2>Réservation <em>confirmée</em>.</h2>
-        <p>Un email avec tous les détails vient de partir. On vous attend, café chaud — comme toujours.</p>
+        <p>Un email avec tous les détails vient de partir. On vous attend, café chaud, comme toujours.</p>
         <div class="ref">Référence · <strong id="refCode">WB-2026-04827</strong></div>
         <div class="success-actions">
           <a href="dashboard.html" class="btn btn-primary">Mes rendez-vous <span class="arrow">→</span></a>
