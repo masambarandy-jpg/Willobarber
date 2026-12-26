@@ -45,7 +45,7 @@
     -webkit-backdrop-filter: blur(14px);
     position: sticky; top: 0; z-index: 10;
   }
-  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
   .brand svg { width: 38px; height: 38px; }
   .brand .wm {
     font-family: 'Playfair Display', serif;
@@ -727,7 +727,7 @@
             '<div class="meta">' +
               '<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>' + formatTime(r.time) + '</span>' +
               '<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 22c0-4 4-7 8-7s8 3 8 7"/></svg>Avec ' + escapeHtml(r.barber || 'Willo') + '</span>' +
-              '<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>78 r. A. van Zande, Ixelles</span>' +
+              '<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>78 r. A. van Zande, Berchem-Sainte-Agathe</span>' +
               '<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="13" rx="2"/><line x1="2" y1="11" x2="22" y2="11"/></svg>' + escapeHtml(paymentLine) + '</span>' +
             '</div>' +
             '<div class="ref">' + ref + (r.status === 'confirmed' ? ' · confirmé' : ' · en attente') + '</div>' +
