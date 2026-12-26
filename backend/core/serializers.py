@@ -77,7 +77,10 @@ class BarbershopSerializer(serializers.ModelSerializer):
 class BarberSerializer(serializers.ModelSerializer):
     class Meta:
         model = Barber
-        fields = ['id', 'name', 'role', 'status', 'email', 'phone', 'specialties']
+        fields = [
+            'id', 'name', 'role', 'status', 'email', 'phone', 'specialties',
+            'is_active', 'display_order',
+        ]
 
 
 class ServiceSerializer(serializers.ModelSerializer):

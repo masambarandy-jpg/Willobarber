@@ -279,10 +279,18 @@ class Barber(models.Model):
     email = models.EmailField(blank=True, default='')
     phone = models.CharField(max_length=30, blank=True, default='')
     specialties = models.JSONField(default=list, blank=True)
+    # Soft-delete : DELETE /api/barbers/<id>/ bascule is_active=False plutôt que
+    # supprimer la ligne. BARBER_CHOICES/Reservation.barber référencent encore
+    # le prénom en dur (dette technique, Phase 3), donc un hard delete serait
+    # dangereux pour l'historique.
+    is_active = models.BooleanField(default=True)
+    # Ordre d'affichage côté site/mobile. Les 3 barbiers seed gardent l'ordre
+    # historique (backfill migration 0055), les suivants prennent la fin.
+    display_order = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ['id']
+        ordering = ['display_order', 'id']
 
     def __str__(self):
         return f"{self.name} ({self.role})"
