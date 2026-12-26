@@ -452,6 +452,52 @@
     .trust { grid-template-columns: 1fr; }
     .footer-grid { grid-template-columns: 1fr; }
   }
+
+  @media (max-width: 640px) {
+    /* Top nav + page frame */
+    nav.top { padding: 14px 16px; }
+    .page { padding: 32px 16px 56px; }
+
+    /* Cards: tighter padding so Stripe Elements + fields breathe on 375 */
+    .card { padding: 20px 18px; border-radius: 16px; margin-bottom: 14px; }
+    .card-head { gap: 10px; margin-bottom: 18px; }
+    .card-head h2 { font-size: 19px; }
+    .card-step { width: 28px; height: 28px; font-size: 13px; }
+
+    /* Hero typography */
+    h1.title { font-size: clamp(30px, 8vw, 46px); }
+    .page-head { margin-bottom: 36px; }
+    .lede { font-size: 14px; }
+
+    /* Trust badges: 2 cols with 3rd item spanning full width (prevents the
+       flat 1-col list). Stays readable on 375 with reduced padding. */
+    .trust { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .trust-item:nth-child(3) { grid-column: 1 / -1; }
+    .trust-item { font-size: 11.5px; }
+    .trust-item strong { font-size: 12px; }
+
+    /* Total value: clamp so the amount doesn't dominate the viewport */
+    .total-val { font-size: clamp(24px, 7vw, 32px); }
+    .total-lbl { font-size: 11px; letter-spacing: 0.18em; }
+
+    /* Pay button: full width + tap target */
+    #payBtn { padding: 16px; min-height: 46px; font-size: 15px; }
+
+    /* Alt method cards */
+    .alt-method { padding: 20px 16px; }
+    .alt-method h4 { font-size: 18px; }
+    .alt-method p { font-size: 13px; }
+
+    /* Summary item rows: allow wrapping so price doesn't get clipped */
+    .summary-item { flex-wrap: wrap; gap: 6px; }
+    .summary-item-price { white-space: normal; }
+
+    /* Stripe field + inputs: keep comfy tap area */
+    .stripe-field-wrap, .input-wrap input, .input-wrap select { min-height: 44px; }
+
+    /* Images responsive safety */
+    img { max-width: 100%; height: auto; }
+  }
 </style>
 </head>
 <body>
