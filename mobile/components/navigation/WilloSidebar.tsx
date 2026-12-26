@@ -22,7 +22,10 @@ import {
 } from 'react-native';
 import Svg, { Circle, RadialGradient, Stop } from 'react-native-svg';
 import { Fonts } from '@/constants';
-import { ChevronLeftIcon, ChevronRightIcon } from '@/components/coiffeur/Icons';
+import { PanelLeftCloseIcon, PanelLeftOpenIcon } from '@/components/coiffeur/Icons';
+
+const COLLAPSE_DURATION_MS = 250;
+const ICON_CROSSFADE_MS = 180;
 
 export const SIDEBAR_WIDTH_EXPANDED = 280;
 export const SIDEBAR_WIDTH_COLLAPSED = 60;
@@ -84,16 +87,28 @@ export default function WilloSidebar({
   const widthAnim = useRef(
     new Animated.Value(collapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH_EXPANDED),
   ).current;
+  // Opacité des labels (titres d'items, brand name, user name/subtitle, label
+  // du bouton). Fade progressif synchronisé avec la transition de width pour
+  // éviter le pop sec du précédent `!collapsed && …`.
+  const labelOpacity = useRef(new Animated.Value(collapsed ? 0 : 1)).current;
 
   useEffect(() => {
-    Animated.timing(widthAnim, {
-      toValue: collapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH_EXPANDED,
-      duration: 220,
-      easing: Easing.out(Easing.cubic),
-      // Width ne supporte pas le native driver.
-      useNativeDriver: false,
-    }).start();
-  }, [collapsed, widthAnim]);
+    Animated.parallel([
+      Animated.timing(widthAnim, {
+        toValue: collapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH_EXPANDED,
+        duration: COLLAPSE_DURATION_MS,
+        easing: Easing.out(Easing.cubic),
+        // Width ne supporte pas le native driver.
+        useNativeDriver: false,
+      }),
+      Animated.timing(labelOpacity, {
+        toValue: collapsed ? 0 : 1,
+        duration: COLLAPSE_DURATION_MS,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }),
+    ]).start();
+  }, [collapsed, widthAnim, labelOpacity]);
 
   const scrollbarStyle = useMemo(() => (Platform.OS === 'web' ? webScrollbarStyle : undefined), []);
 
@@ -105,32 +120,96 @@ export default function WilloSidebar({
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <Header collapsed={collapsed} title={headerTitle} />
+        <Header
+          collapsed={collapsed}
+          title={headerTitle}
+          labelOpacity={labelOpacity}
+          onToggleCollapse={onToggleCollapse}
+          collapseLabel={collapseLabel}
+        />
 
         <View style={[styles.nav, collapsed && styles.navCollapsed]}>
           {items.map((item) => (
-            <SidebarRow key={item.key} item={item} collapsed={collapsed} />
+            <SidebarRow
+              key={item.key}
+              item={item}
+              collapsed={collapsed}
+              labelOpacity={labelOpacity}
+            />
           ))}
         </View>
 
-        {footerSlot && !collapsed && <View style={styles.footerSlot}>{footerSlot}</View>}
+        {footerSlot && !collapsed && (
+          <Animated.View style={[styles.footerSlot, { opacity: labelOpacity }]}>
+            {footerSlot}
+          </Animated.View>
+        )}
       </ScrollView>
 
-      {user && <UserBlock user={user} collapsed={collapsed} onPress={onUserPress} />}
-
-      <CollapseButton collapsed={collapsed} onPress={onToggleCollapse} label={collapseLabel} />
+      {user && (
+        <UserBlock
+          user={user}
+          collapsed={collapsed}
+          labelOpacity={labelOpacity}
+          onPress={onUserPress}
+        />
+      )}
     </Animated.View>
   );
 }
 
-function Header({ collapsed, title }: { collapsed: boolean; title: string }) {
+function Header({
+  collapsed,
+  title,
+  labelOpacity,
+  onToggleCollapse,
+  collapseLabel,
+}: {
+  collapsed: boolean;
+  title: string;
+  labelOpacity: Animated.Value;
+  onToggleCollapse: () => void;
+  collapseLabel: string;
+}) {
+  // En mode étendu, le toggle vit en top-right du header, et le logo n'est pas
+  // interactif (évite les double-cibles). En mode réduit, le toggle disparaît
+  // au profit d'un tap direct sur le logo `{w}` qui ré-ouvre la sidebar.
+  const logoContent = <Text style={styles.headerLogo}>{'{w}'}</Text>;
+  const logo = collapsed ? (
+    <Pressable
+      onPress={onToggleCollapse}
+      style={({ pressed }) => (pressed ? styles.logoPressed : undefined)}
+      hitSlop={6}
+      testID="willo-sidebar-logo"
+      accessibilityRole="button"
+      accessibilityLabel={collapseLabel}
+      accessibilityState={{ expanded: false }}
+    >
+      {logoContent}
+    </Pressable>
+  ) : (
+    logoContent
+  );
+
   return (
     <View style={[styles.header, collapsed && styles.headerCollapsed]}>
-      <Text style={styles.headerLogo}>{'{w}'}</Text>
+      {logo}
       {!collapsed && (
-        <Text style={styles.headerTitle} numberOfLines={1}>
+        <Animated.Text
+          style={[styles.headerTitle, { opacity: labelOpacity }]}
+          numberOfLines={1}
+        >
           {title}
-        </Text>
+        </Animated.Text>
+      )}
+      {!collapsed && (
+        <View style={styles.headerToggleWrap}>
+          <CollapseButton
+            collapsed={collapsed}
+            onPress={onToggleCollapse}
+            label={collapseLabel}
+          />
+        </View>
       )}
     </View>
   );
@@ -139,10 +218,12 @@ function Header({ collapsed, title }: { collapsed: boolean; title: string }) {
 function UserBlock({
   user,
   collapsed,
+  labelOpacity,
   onPress,
 }: {
   user: SidebarUser;
   collapsed: boolean;
+  labelOpacity: Animated.Value;
   onPress?: () => void;
 }) {
   const letter = (user.avatarLetter ?? user.name?.charAt(0) ?? 'W').toUpperCase();
@@ -150,7 +231,7 @@ function UserBlock({
     <View style={[styles.userBlock, collapsed && styles.userBlockCollapsed]}>
       <UserAvatar letter={letter} size={collapsed ? 36 : 38} />
       {!collapsed && (
-        <View style={styles.userText}>
+        <Animated.View style={[styles.userText, { opacity: labelOpacity }]}>
           <Text style={styles.userName} numberOfLines={1}>
             {user.name}
           </Text>
@@ -159,7 +240,7 @@ function UserBlock({
               {user.subtitle}
             </Text>
           ) : null}
-        </View>
+        </Animated.View>
       )}
     </View>
   );
@@ -197,7 +278,15 @@ function UserAvatar({ letter, size }: { letter: string; size: number }) {
   );
 }
 
-function SidebarRow({ item, collapsed }: { item: SidebarItem; collapsed: boolean }) {
+function SidebarRow({
+  item,
+  collapsed,
+  labelOpacity,
+}: {
+  item: SidebarItem;
+  collapsed: boolean;
+  labelOpacity: Animated.Value;
+}) {
   const [hovered, setHovered] = React.useState(false);
   const iconColor = item.active ? COLORS.gold : COLORS.textMuted;
   const content = (
@@ -213,14 +302,22 @@ function SidebarRow({ item, collapsed }: { item: SidebarItem; collapsed: boolean
       >
         <View style={styles.rowIcon}>{item.icon(iconColor)}</View>
         {!collapsed && (
-          <Text
-            style={[styles.rowLabel, item.active && styles.rowLabelActive]}
+          <Animated.Text
+            style={[
+              styles.rowLabel,
+              item.active && styles.rowLabelActive,
+              { opacity: labelOpacity },
+            ]}
             numberOfLines={1}
           >
             {item.label}
-          </Text>
+          </Animated.Text>
         )}
-        {!collapsed && <RowBadge value={item.badge} />}
+        {!collapsed && (
+          <Animated.View style={{ opacity: labelOpacity }}>
+            <RowBadge value={item.badge} />
+          </Animated.View>
+        )}
       </View>
       {collapsed && <CollapsedBadge value={item.badge} />}
     </View>
@@ -272,29 +369,56 @@ function CollapseButton({
   onPress: () => void;
   label: string;
 }) {
+  // Crossfade (A4, option 2) : au basculement, l'icône « close » (expanded ->
+  // tap pour fermer) laisse place à « open » (collapsed -> tap pour rouvrir),
+  // en 180 ms, synchro avec le début de la transition de width (250 ms) pour
+  // que l'oeil perçoive un seul mouvement cohérent plutôt qu'un swap sec.
+  const openOpacity = useRef(new Animated.Value(collapsed ? 1 : 0)).current;
+  const closeOpacity = useRef(new Animated.Value(collapsed ? 0 : 1)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(openOpacity, {
+        toValue: collapsed ? 1 : 0,
+        duration: ICON_CROSSFADE_MS,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(closeOpacity, {
+        toValue: collapsed ? 0 : 1,
+        duration: ICON_CROSSFADE_MS,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [collapsed, openOpacity, closeOpacity]);
+
   return (
-    <View style={styles.collapseWrap}>
-      <TouchableOpacity
-        onPress={onPress}
-        style={[styles.collapseBtn, collapsed && styles.collapseBtnCollapsed]}
-        activeOpacity={0.75}
-        testID="willo-sidebar-collapse"
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityState={{ expanded: !collapsed }}
-      >
-        {collapsed ? (
-          <ChevronRightIcon color={COLORS.textMuted} size={18} />
-        ) : (
-          <>
-            <ChevronLeftIcon color={COLORS.textMuted} size={18} />
-            <Text style={styles.collapseLabel} numberOfLines={1}>
-              {label}
-            </Text>
-          </>
-        )}
-      </TouchableOpacity>
-    </View>
+    <TouchableOpacity
+      onPress={onPress}
+      style={styles.toggleBtn}
+      activeOpacity={0.75}
+      hitSlop={6}
+      testID="willo-sidebar-collapse"
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ expanded: !collapsed }}
+    >
+      <View style={styles.toggleIconStack}>
+        <Animated.View
+          style={[StyleSheet.absoluteFill, styles.toggleIconLayer, { opacity: closeOpacity }]}
+          testID="willo-sidebar-toggle-icon-close"
+        >
+          <PanelLeftCloseIcon color={COLORS.textMuted} size={18} />
+        </Animated.View>
+        <Animated.View
+          style={[StyleSheet.absoluteFill, styles.toggleIconLayer, { opacity: openOpacity }]}
+          testID="willo-sidebar-toggle-icon-open"
+        >
+          <PanelLeftOpenIcon color={COLORS.textMuted} size={18} />
+        </Animated.View>
+      </View>
+    </TouchableOpacity>
   );
 }
 
@@ -340,12 +464,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 0,
   },
+  headerToggleWrap: {
+    marginLeft: 'auto',
+  },
   headerLogo: {
     fontFamily: Fonts.bold,
     fontSize: 22,
     color: COLORS.gold,
     fontWeight: '700',
     fontStyle: 'italic',
+  },
+  logoPressed: {
+    opacity: 0.6,
   },
   headerTitle: {
     fontFamily: Fonts.semiBoldItalic,
@@ -504,30 +634,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingBottom: 8,
   },
-  collapseWrap: {
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    padding: 10,
-  },
-  collapseBtn: {
-    flexDirection: 'row',
+  toggleBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
     alignItems: 'center',
-    gap: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 10,
+    justifyContent: 'center',
     backgroundColor: COLORS.surface,
   },
-  collapseBtnCollapsed: {
-    justifyContent: 'center',
-    paddingHorizontal: 0,
-    width: 44,
-    alignSelf: 'center',
+  toggleIconStack: {
+    width: 18,
+    height: 18,
   },
-  collapseLabel: {
-    flex: 1,
-    color: COLORS.textMuted,
-    fontSize: 13,
-    fontWeight: '500',
+  toggleIconLayer: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

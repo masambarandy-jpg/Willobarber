@@ -1085,10 +1085,17 @@ export default function ReservationsScreen() {
       {/* Sticky top bar */}
       {!isTablet && (
         <View style={styles.header}>
-          <View style={styles.headerLeft}>
+          <TouchableOpacity
+            style={styles.headerLeft}
+            onPress={() => router.push('/(tabs)' as never)}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="WilloBarber"
+            testID="header-logo-home"
+          >
             <Text style={styles.headerLogo}>{'{w}'}</Text>
             <Text style={styles.headerBrand}>willobarber</Text>
-          </View>
+          </TouchableOpacity>
           <View style={[styles.avatar, { width: 32, height: 32, borderRadius: 16 }]}>
             <Text style={[styles.avatarText, { fontSize: 12 }]}>
               {(username[0] ?? 'U').toUpperCase()}

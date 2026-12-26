@@ -110,3 +110,35 @@ test("badge string ('À TRAITER (2)') se rend comme chip gold", async () => {
   expect(screen.getByTestId('willo-sidebar-badge')).toBeTruthy();
   expect(screen.getByText('À TRAITER (2)')).toBeTruthy();
 });
+
+test('tap sur le logo en mode réduit ré-ouvre la sidebar', async () => {
+  const toggle = jest.fn();
+  await render(
+    <WilloSidebar
+      items={buildItems()}
+      user={{ name: 'Randy' }}
+      collapsed
+      onToggleCollapse={toggle}
+    />,
+  );
+  // En collapsed, le bouton toggle de la top-right disparaît : seul le logo
+  // sert de re-expand (spec NotebookLM, A2).
+  expect(screen.queryByTestId('willo-sidebar-collapse')).toBeNull();
+  fireEvent.press(screen.getByTestId('willo-sidebar-logo'));
+  expect(toggle).toHaveBeenCalledTimes(1);
+});
+
+test("les 2 icônes du toggle coexistent en expanded (crossfade A4)", async () => {
+  await render(
+    <WilloSidebar
+      items={buildItems()}
+      user={null}
+      collapsed={false}
+      onToggleCollapse={jest.fn()}
+    />,
+  );
+  // Les deux layers sont montées simultanément, seule leur opacité anime :
+  // garantit qu'aucun swap sec ne survienne entre les 2 états.
+  expect(screen.getByTestId('willo-sidebar-toggle-icon-close')).toBeTruthy();
+  expect(screen.getByTestId('willo-sidebar-toggle-icon-open')).toBeTruthy();
+});
