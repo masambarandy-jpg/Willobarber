@@ -169,6 +169,109 @@ export const BARBERS: StaticBarber[] = [
   },
 ];
 
+// Palette de fallback pour les nouveaux coiffeurs (hors Willo/Malik/Idris) :
+// couleur d'avatar stable dérivée de l'id serveur, dans la même gamme que les
+// 3 historiques.
+const DYNAMIC_AVATAR_PALETTE = ['#C9A84C', '#7A3B1E', '#1A6B4A', '#4A5A6B', '#8B5A2B', '#555770'];
+
+/** API `GET /api/barbers/` (serializer core). Seuls les champs utilisés ici
+ *  sont déclarés — le serializer en expose d'autres (status, email, phone) qui
+ *  ne concernent pas l'écran client.
+ */
+export interface ApiBarberRow {
+  id: number;
+  name: string;
+  role: string;
+  specialties: string[];
+  is_active?: boolean;
+  display_order?: number;
+}
+
+/** Chaque barbier historique garde son slug statique pour continuer à tirer
+ *  ses traductions (`barbers.brb.<slug>.role/desc`). Les nouveaux coiffeurs
+ *  reçoivent `api-<pk>` : la vue affichera leurs `role`/`specialties` direct
+ *  depuis le serveur, sans i18n override.
+ */
+export function mapApiBarberToStatic(b: ApiBarberRow): StaticBarber {
+  const normalized = (b.name ?? '').trim().toLowerCase();
+  const historical = (['willo', 'malik', 'idris'] as const).find((slug) => normalized.startsWith(slug));
+  if (historical) {
+    return BARBERS.find((x) => x.id === historical) ?? BARBERS[0];
+  }
+  return {
+    id: `api-${b.id}`,
+    initial: (b.name ?? '?').charAt(0).toUpperCase(),
+    name: b.name,
+    role: (b.role ?? 'BARBIER').toUpperCase(),
+    roleShort: (b.role ?? 'BARBIER').toUpperCase().split(' ').slice(0, 2).join(' '),
+    avatarColor: DYNAMIC_AVATAR_PALETTE[b.id % DYNAMIC_AVATAR_PALETTE.length],
+    rating: '—',
+    reviews: 0,
+    desc: (b.specialties ?? []).join(' · ') || '',
+  };
+}
+
+// ─── Cache 5 min partagé par Step2Barber et autres écrans client ──────────
+
+interface BarbersCache {
+  value: StaticBarber[];
+  fetchedAt: number;
+}
+
+const BARBERS_CACHE_TTL_MS = 5 * 60 * 1000;
+let _barbersCache: BarbersCache | null = null;
+let _barbersInflight: Promise<StaticBarber[]> | null = null;
+
+function _barbersFromApi(rows: ApiBarberRow[]): StaticBarber[] {
+  const seenIds = new Set<string>();
+  const result: StaticBarber[] = [];
+  for (const row of rows) {
+    // Un barbier désactivé côté admin ne doit pas apparaître au client.
+    if (row.is_active === false) continue;
+    const mapped = mapApiBarberToStatic(row);
+    if (seenIds.has(mapped.id)) continue;  // doublon (plusieurs "Willo …" seed)
+    seenIds.add(mapped.id);
+    result.push(mapped);
+  }
+  return result;
+}
+
+/** Fetch l'équipe réservable, avec cache 5 min. Fallback sur `BARBERS` en dur
+ *  si le serveur répond une erreur ou une liste vide — la page de réservation
+ *  doit rester utilisable hors ligne pour la démo.
+ */
+export async function fetchBookableBarbers(apiBaseUrl: string): Promise<StaticBarber[]> {
+  const now = Date.now();
+  if (_barbersCache && now - _barbersCache.fetchedAt < BARBERS_CACHE_TTL_MS) {
+    return _barbersCache.value;
+  }
+  if (_barbersInflight) return _barbersInflight;
+
+  _barbersInflight = (async () => {
+    try {
+      const res = await fetch(`${apiBaseUrl}/barbers/`);
+      if (!res.ok) throw new Error(`barbers-list-${res.status}`);
+      const rows: ApiBarberRow[] = await res.json();
+      const mapped = _barbersFromApi(Array.isArray(rows) ? rows : []);
+      const value = mapped.length > 0 ? mapped : BARBERS;
+      _barbersCache = { value, fetchedAt: Date.now() };
+      return value;
+    } catch (e) {
+      // Fallback silencieux : on log et on sert le tableau statique.
+      console.log('BARBERS — fallback statique:', e);
+      return BARBERS;
+    } finally {
+      _barbersInflight = null;
+    }
+  })();
+  return _barbersInflight;
+}
+
+export function _resetBarbersCacheForTests() {
+  _barbersCache = null;
+  _barbersInflight = null;
+}
+
 // La grille du jour vient du backend (/slots/available/, calculée depuis les
 // horaires réglés par le coiffeur — cf. backend/core/slots.py) ; on ne fait ici
 // que la ranger par tranche. Pas d'une case : 30 min.

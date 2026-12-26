@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Platform,
   ScrollView,
@@ -7,12 +7,17 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Fonts } from '@/constants';
+import { API_BASE_URL, Fonts } from '@/constants';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { BARBERS, type BookingState, type StaticBarber } from './data';
+import { BARBERS, fetchBookableBarbers, type BookingState, type StaticBarber } from './data';
 import type { TranslationKey } from '@/i18n/translations';
 import type { ScrollHandler } from '@/hooks/useScrollDirection';
 import { WILLO_FAB_SAFE_AREA } from '@/components/willo/WilloFab';
+
+// Les slugs historiques tirent toujours leurs textes des traductions
+// (`barbers.brb.<slug>.role`/`.desc`), les nouveaux coiffeurs (id `api-<pk>`)
+// affichent les champs servis par /api/barbers/ directement.
+const HISTORICAL_SLUGS = new Set(['willo', 'malik', 'idris']);
 
 const GOLD       = '#C9A84C';
 const CARD       = '#1A1814';
@@ -30,6 +35,18 @@ interface Props {
 export function Step2Barber({ booking, onSelect, onScroll }: Props) {
   const selected = booking.barber;
   const { t } = useLanguage();
+
+  // Fetch /api/barbers/ (cache 5 min) : le site/mobile client doit refléter
+  // l'équipe gérée depuis l'écran admin « Équipe ». En cas d'erreur réseau
+  // on reste sur BARBERS en dur pour ne pas bloquer la démo.
+  const [barbers, setBarbers] = useState<StaticBarber[]>(BARBERS);
+  useEffect(() => {
+    let cancelled = false;
+    fetchBookableBarbers(API_BASE_URL).then((list) => {
+      if (!cancelled) setBarbers(list);
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   const ANY_BARBER: StaticBarber = {
     id: 'any',
@@ -58,9 +75,18 @@ export function Step2Barber({ booking, onSelect, onScroll }: Props) {
       </Text>
 
       {/* Barber cards */}
-      {BARBERS.map((barber) => {
+      {barbers.map((barber) => {
         const isOn = selected?.id === barber.id;
         const isWillo = barber.id === 'willo';
+        const isHistorical = HISTORICAL_SLUGS.has(barber.id);
+        // Les slugs historiques tirent leur role/desc des traductions ;
+        // les nouveaux coiffeurs utilisent les valeurs servies par l'API.
+        const roleText = isHistorical
+          ? t(`barbers.brb.${barber.id}.role` as TranslationKey)
+          : barber.role;
+        const descText = isHistorical
+          ? t(`barbers.brb.${barber.id}.desc` as TranslationKey)
+          : barber.desc;
         return (
           <TouchableOpacity
             key={barber.id}
@@ -85,11 +111,13 @@ export function Step2Barber({ booking, onSelect, onScroll }: Props) {
               {/* Info */}
               <View style={styles.info}>
                 <Text style={styles.barberName}>{barber.name}</Text>
-                <Text style={styles.barberRole}>{t(`barbers.brb.${barber.id}.role` as TranslationKey)}</Text>
-                <Text style={styles.barberRating}>
-                  ⭐ {barber.rating} · {barber.reviews} {t('step2.reviewsSuffix')}
-                </Text>
-                <Text style={styles.barberDesc}>{t(`barbers.brb.${barber.id}.desc` as TranslationKey)}</Text>
+                <Text style={styles.barberRole}>{roleText}</Text>
+                {isHistorical && (
+                  <Text style={styles.barberRating}>
+                    ⭐ {barber.rating} · {barber.reviews} {t('step2.reviewsSuffix')}
+                  </Text>
+                )}
+                {!!descText && <Text style={styles.barberDesc}>{descText}</Text>}
               </View>
 
               {/* Radio */}
