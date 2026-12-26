@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import CoiffeurScreen from '@/components/coiffeur/CoiffeurScreen';
 import Avatar from '@/components/coiffeur/Avatar';
-import { ChatIcon, EditIcon, TrashIcon } from '@/components/coiffeur/Icons';
+import { ChatIcon, ChevronDownIcon, EditIcon, TrashIcon } from '@/components/coiffeur/Icons';
 import { API_BASE_URL } from '@/constants';
 import { CC, SERIF } from '@/components/coiffeur/theme';
 import { useIsTablet } from '@/components/coiffeur/useIsTablet';
@@ -25,6 +25,8 @@ type TeamMember = {
   exp: string;
   email: string;
   phone: string;
+  isActive: boolean;
+  displayOrder: number;
 };
 
 const DAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
@@ -41,6 +43,8 @@ const INITIAL_TEAM: TeamMember[] = [
     exp: '30 ans',
     email: 'willo@willobarber.fr',
     phone: '06 45 78 29 70',
+    isActive: true,
+    displayOrder: 10,
   },
   {
     id: 'malik',
@@ -53,6 +57,8 @@ const INITIAL_TEAM: TeamMember[] = [
     exp: '12 ans',
     email: 'malik@willobarber.fr',
     phone: '06 32 11 45 67',
+    isActive: true,
+    displayOrder: 20,
   },
   {
     id: 'idris',
@@ -65,6 +71,8 @@ const INITIAL_TEAM: TeamMember[] = [
     exp: '8 ans',
     email: 'idris@willobarber.fr',
     phone: '06 78 90 12 34',
+    isActive: true,
+    displayOrder: 30,
   },
 ];
 
@@ -83,6 +91,8 @@ type ApiBarber = {
   email: string;
   phone: string;
   specialties: string[];
+  is_active: boolean;
+  display_order: number;
 };
 
 type LocalStats = Pick<TeamMember, 'rating' | 'exp'>;
@@ -110,17 +120,22 @@ function mapApiBarber(b: ApiBarber): TeamMember {
     tags: b.specialties ?? [],
     email: b.email ?? '',
     phone: b.phone ?? '',
+    // `—` pour les nouveaux coiffeurs (hors LOCAL_STATS_BY_NAME), Phase 2
+    // branchera ces stats sur le serveur. Willo garde ses valeurs historiques.
     rating: isWillo && (!stats.rating || stats.rating === '—') ? '5,0' : stats.rating,
     exp: isWillo && (!stats.exp || stats.exp === '—') ? '30 ans' : stats.exp,
+    isActive: b.is_active ?? true,
+    displayOrder: b.display_order ?? 0,
   };
 }
 
-// Le fondateur (WilloBarber) doit toujours apparaître en premier dans la liste.
-function trierFondateurEnPremier(members: TeamMember[]): TeamMember[] {
+// On se fie désormais à `display_order` servi par l'API (migration 0055 :
+// seed 10/20/30, les suivants prennent la fin). Côté admin, les flèches
+// ↑↓ permettent de permuter deux cartes adjacentes.
+function trierParOrdreServeur(members: TeamMember[]): TeamMember[] {
   return [...members].sort((a, b) => {
-    const aFondateur = a.role === 'Fondateur & Master Barber' ? 0 : 1;
-    const bFondateur = b.role === 'Fondateur & Master Barber' ? 0 : 1;
-    return aFondateur - bFondateur;
+    if (a.displayOrder !== b.displayOrder) return a.displayOrder - b.displayOrder;
+    return Number(a.id) - Number(b.id);
   });
 }
 
@@ -199,13 +214,15 @@ export default function CoiffeurEquipeScreen() {
   const fetchTeam = useCallback(async (authToken: string | null) => {
     setLoadingTeam(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/barbers/`, {
+      // `include_inactive=1` : côté admin on veut aussi voir (grisés) les
+      // coiffeurs désactivés, avec la possibilité de les réactiver.
+      const res = await fetch(`${API_BASE_URL}/barbers/?include_inactive=1`, {
         headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
       });
       const data = await res.json().catch(() => null);
-      console.log('ÉQUIPE — GET /api/barbers/ statut:', res.status);
+      console.log('ÉQUIPE — GET /api/barbers/?include_inactive=1 statut:', res.status);
       if (!res.ok || !Array.isArray(data)) throw new Error(`fetch-team-failed-${res.status}`);
-      setTeam(trierFondateurEnPremier(data.map(mapApiBarber)));
+      setTeam(trierParOrdreServeur(data.map(mapApiBarber)));
       setUsingMockTeam(false);
     } catch (error) {
       console.log('ERREUR ÉQUIPE — fallback données démo:', error);
@@ -342,7 +359,9 @@ export default function CoiffeurEquipeScreen() {
       });
       console.log(`ÉQUIPE — DELETE /api/barbers/${memberASupprimer.id}/ statut:`, res.status);
       if (!res.ok) throw new Error(`Erreur ${res.status}`);
-      setTeam((prev) => prev.filter((m) => m.id !== memberASupprimer.id));
+      // Soft-delete côté backend (migration 0055) : on garde la carte visible
+      // dans la liste admin, badge « Désactivé », pour pouvoir la réactiver.
+      setTeam((prev) => prev.map((m) => (m.id === memberASupprimer.id ? { ...m, isActive: false } : m)));
       setDeleteModalVisible(false);
       setMemberASupprimer(null);
     } catch (error) {
@@ -350,6 +369,60 @@ export default function CoiffeurEquipeScreen() {
       setDeleteError(error instanceof Error ? error.message : 'Erreur lors de la suppression.');
     } finally {
       setDeletingMembre(false);
+    }
+  };
+
+  // Phase 1 : réordonner par permutation des `display_order` entre deux cartes
+  // adjacentes. Phase 2 passera au drag-and-drop. Retourne sans rien faire si
+  // le mouvement sort des bornes.
+  const deplacerMembre = async (member: TeamMember, direction: -1 | 1) => {
+    if (!token) return;
+    const sorted = trierParOrdreServeur(team);
+    const idx = sorted.findIndex((m) => m.id === member.id);
+    const neighbourIdx = idx + direction;
+    if (idx < 0 || neighbourIdx < 0 || neighbourIdx >= sorted.length) return;
+    const neighbour = sorted[neighbourIdx];
+    const myNewOrder = neighbour.displayOrder;
+    const neighbourNewOrder = member.displayOrder;
+    // Optimistic : on met à jour l'UI avant la réponse serveur, et on
+    // rollback si une des deux requêtes foire.
+    setTeam((prev) => prev.map((m) => {
+      if (m.id === member.id) return { ...m, displayOrder: myNewOrder };
+      if (m.id === neighbour.id) return { ...m, displayOrder: neighbourNewOrder };
+      return m;
+    }));
+    try {
+      const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+      const [r1, r2] = await Promise.all([
+        fetch(`${API_BASE_URL}/barbers/${member.id}/`, {
+          method: 'PATCH', headers, body: JSON.stringify({ display_order: myNewOrder }),
+        }),
+        fetch(`${API_BASE_URL}/barbers/${neighbour.id}/`, {
+          method: 'PATCH', headers, body: JSON.stringify({ display_order: neighbourNewOrder }),
+        }),
+      ]);
+      if (!r1.ok || !r2.ok) throw new Error(`reorder-failed-${r1.status}-${r2.status}`);
+    } catch (error) {
+      console.log('ERREUR ÉQUIPE — réordonnancement, rechargement:', error);
+      fetchTeam(token);
+    }
+  };
+
+  // Réactive un barbier soft-deleted. On passe par PATCH is_active=true plutôt
+  // que de rouvrir le modal d'édition parce qu'on veut un geste 1-clic.
+  const reactiverMembre = async (member: TeamMember) => {
+    if (!token) return;
+    setTeam((prev) => prev.map((m) => (m.id === member.id ? { ...m, isActive: true } : m)));
+    try {
+      const res = await fetch(`${API_BASE_URL}/barbers/${member.id}/`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ is_active: true }),
+      });
+      if (!res.ok) throw new Error(`reactivate-failed-${res.status}`);
+    } catch (error) {
+      console.log('ERREUR ÉQUIPE — réactivation:', error);
+      fetchTeam(token);
     }
   };
 
@@ -430,7 +503,7 @@ export default function CoiffeurEquipeScreen() {
           <ActivityIndicator color={CC.gold} size="large" style={{ marginTop: 40 }} />
         ) : (
         <View style={isTablet && styles.teamGrid}>
-        {team.map((m) => {
+        {trierParOrdreServeur(team).map((m, idx, arr) => {
           const key = barberKey(m.name);
           const week = key ? availability?.barbers[key] : undefined;
           const stats = [
@@ -438,19 +511,27 @@ export default function CoiffeurEquipeScreen() {
             { value: m.rating, label: 'Note' },
             { value: m.exp, label: 'Expérience' },
           ];
+          const isFirst = idx === 0;
+          const isLast = idx === arr.length - 1;
           return (
-            <View key={m.id} style={[styles.card, isTablet && styles.cardTablet]}>
+            <View key={m.id} style={[styles.card, isTablet && styles.cardTablet, !m.isActive && styles.cardInactive]}>
               <View style={styles.topRow}>
                 <Avatar letter={m.initial} size={56} />
                 <View style={styles.identity}>
                   <Text style={styles.name}>{m.name}</Text>
                   <Text style={styles.role}>{m.role}</Text>
                 </View>
-                <View style={[styles.statusBadge, m.status === 'Actif' ? styles.statusActif : styles.statusAbsent]}>
-                  <Text style={[styles.statusText, m.status === 'Actif' ? styles.statusActifText : styles.statusAbsentText]}>
-                    {m.status}
-                  </Text>
-                </View>
+                {!m.isActive ? (
+                  <View style={[styles.statusBadge, styles.statusInactive]}>
+                    <Text style={[styles.statusText, styles.statusInactiveText]}>Désactivé</Text>
+                  </View>
+                ) : (
+                  <View style={[styles.statusBadge, m.status === 'Actif' ? styles.statusActif : styles.statusAbsent]}>
+                    <Text style={[styles.statusText, m.status === 'Actif' ? styles.statusActifText : styles.statusAbsentText]}>
+                      {m.status}
+                    </Text>
+                  </View>
+                )}
               </View>
 
               <View style={styles.tagsRow}>
@@ -507,15 +588,39 @@ export default function CoiffeurEquipeScreen() {
                 <TouchableOpacity style={styles.planningBtn} onPress={() => router.push('/coiffeur/planning')}>
                   <Text style={styles.planningBtnText}>Planning</Text>
                 </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.circleBtn, isFirst && styles.circleBtnDisabled]}
+                  onPress={() => deplacerMembre(m, -1)}
+                  disabled={isFirst}
+                  accessibilityLabel="Monter d'une position"
+                >
+                  <View style={{ transform: [{ rotate: '180deg' }] }}>
+                    <ChevronDownIcon size={14} />
+                  </View>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.circleBtn, isLast && styles.circleBtnDisabled]}
+                  onPress={() => deplacerMembre(m, 1)}
+                  disabled={isLast}
+                  accessibilityLabel="Descendre d'une position"
+                >
+                  <ChevronDownIcon size={14} />
+                </TouchableOpacity>
                 <TouchableOpacity style={styles.circleBtn} onPress={() => ouvrirChat(m)}>
                   <ChatIcon size={16} />
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.circleBtn} onPress={() => ouvrirEdition(m)}>
                   <EditIcon size={15} />
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.circleBtn, styles.circleBtnDanger]} onPress={() => demanderSuppression(m)}>
-                  <TrashIcon size={15} />
-                </TouchableOpacity>
+                {m.isActive ? (
+                  <TouchableOpacity style={[styles.circleBtn, styles.circleBtnDanger]} onPress={() => demanderSuppression(m)}>
+                    <TrashIcon size={15} />
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity style={styles.reactivateBtn} onPress={() => reactiverMembre(m)}>
+                    <Text style={styles.reactivateBtnText}>Réactiver</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             </View>
           );
@@ -680,8 +785,10 @@ export default function CoiffeurEquipeScreen() {
               <TrashIcon size={22} color={CC.errorText} />
             </View>
 
-            <Text style={styles.deleteTitle}>Retirer {memberASupprimer?.name} de l’équipe ?</Text>
-            <Text style={styles.deleteText}>Cette action est irréversible.</Text>
+            <Text style={styles.deleteTitle}>Désactiver {memberASupprimer?.name} ?</Text>
+            <Text style={styles.deleteText}>
+              Le coiffeur sera masqué côté client et site. Vous pourrez le réactiver à tout moment.
+            </Text>
 
             {!!deleteError && (
               <View style={styles.errorBox}>
@@ -698,7 +805,7 @@ export default function CoiffeurEquipeScreen() {
                 onPress={confirmerSuppression}
                 disabled={deletingMembre}
               >
-                <Text style={styles.deleteConfirmBtnText}>{deletingMembre ? 'Suppression…' : 'Retirer'}</Text>
+                <Text style={styles.deleteConfirmBtnText}>{deletingMembre ? 'Désactivation…' : 'Désactiver'}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -883,6 +990,9 @@ const styles = StyleSheet.create({
   cardTablet: {
     width: '48%',
   },
+  cardInactive: {
+    opacity: 0.55,
+  },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -923,6 +1033,12 @@ const styles = StyleSheet.create({
   },
   statusAbsentText: {
     color: CC.errorText,
+  },
+  statusInactive: {
+    backgroundColor: 'rgba(0,0,0,0.08)',
+  },
+  statusInactiveText: {
+    color: CC.textSecondary,
   },
   tagsRow: {
     flexDirection: 'row',
@@ -1036,6 +1152,22 @@ const styles = StyleSheet.create({
   },
   circleBtnDanger: {
     borderColor: 'rgba(192,57,43,0.3)',
+  },
+  circleBtnDisabled: {
+    opacity: 0.35,
+  },
+  reactivateBtn: {
+    paddingHorizontal: 14,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: CC.successBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reactivateBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: CC.successText,
   },
   legendCard: {
     backgroundColor: CC.white,

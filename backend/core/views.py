@@ -162,6 +162,25 @@ class BarberViewSet(viewsets.ModelViewSet):
             return [AllowAny()]
         return [IsStaffRole()]
 
+    def get_queryset(self):
+        # Par défaut on cache les barbiers désactivés. Le dashboard admin
+        # équipe passe `?include_inactive=1` pour les lister tous (badge
+        # « Désactivé » + bouton réactiver).
+        qs = Barber.objects.all()
+        include_inactive = self.request.query_params.get('include_inactive') in ('1', 'true')
+        if include_inactive and IsStaffRole().has_permission(self.request, self):
+            return qs
+        return qs.filter(is_active=True)
+
+    def destroy(self, request, *args, **kwargs):
+        # Soft-delete : `BARBER_CHOICES`/Reservation.barber référencent encore
+        # le prénom en dur (dette Phase 3), un hard delete casserait
+        # l'historique si un jour la FK est posée. On flip `is_active=False`.
+        barber = self.get_object()
+        barber.is_active = False
+        barber.save(update_fields=['is_active'])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
 
 class ServiceViewSet(viewsets.ModelViewSet):
     queryset = Service.objects.all()
