@@ -555,14 +555,69 @@
   .modal-checkbox a { color: #d6a93a; text-decoration: underline; }
   .modal-btn[disabled] { opacity: .6; cursor: wait; transform: none; }
 
+  /* ── Mobile nav hamburger (desktop defaults) ── */
+  .nav-collapse { display: contents; }
+  .nav-toggle {
+    display: none;
+    width: 44px; height: 44px; border-radius: 10px;
+    background: rgba(255,255,255,.04);
+    border: 1px solid rgba(255,255,255,.08);
+    color: #fff; cursor: pointer;
+    place-items: center; flex-shrink: 0;
+    transition: background .2s, border-color .2s;
+  }
+  .nav-toggle:hover { background: rgba(212,169,58,.12); border-color: rgba(212,169,58,.3); }
+  .nav-toggle svg { width: 22px; height: 22px; }
+  .nav-toggle .icon-close { display: none; }
+  .nav.is-open .nav-toggle .icon-open { display: none; }
+  .nav.is-open .nav-toggle .icon-close { display: block; }
+  body.menu-open { overflow: hidden; }
+
   @media (max-width: 1100px) {
     .hero-body { grid-template-columns: 1fr; gap: 80px; padding: 40px 28px 140px; }
     .hero-right { align-items: flex-start; }
-    .nav-links { display: none; }
-    .nav { padding: 24px 28px; }
+    .nav { padding: 20px 24px; position: relative; }
+    .nav-toggle { display: grid; }
     section.block { padding: 90px 28px; }
     .services-grid, .team-grid, .review-grid { grid-template-columns: 1fr; }
     .footer-grid { grid-template-columns: 1fr 1fr; }
+    .nav-collapse {
+      display: flex; flex-direction: column; align-items: stretch; gap: 0;
+      position: absolute; top: 100%; left: 0; right: 0; z-index: 10;
+      background: rgba(10,10,10,.97);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid rgba(255,255,255,.06);
+      padding: 0 24px; max-height: 0; overflow: hidden;
+      transition: max-height .32s ease, padding .32s ease;
+    }
+    .nav.is-open .nav-collapse { max-height: 640px; padding: 20px 24px 28px; }
+    .nav-links { display: flex; flex-direction: column; gap: 0; margin-bottom: 18px; }
+    .nav-links a {
+      padding: 14px 4px; font-size: 16px;
+      border-bottom: 1px solid rgba(255,255,255,.05);
+    }
+    .nav-links a.active::after { display: none; }
+    .nav-right { flex-direction: column; align-items: stretch; gap: 10px; width: 100%; }
+    .btn-signin, .btn-light, .nav-user-chip { width: 100%; justify-content: center; min-height: 44px; }
+  }
+
+  @media (max-width: 640px) {
+    .nav { padding: 16px 20px; }
+    .nav-logo .mark { width: 36px; height: 36px; }
+    .nav-logo .wordmark { font-size: 18px; }
+    .hero-body { padding: 24px 20px 90px; gap: 48px; min-height: auto; }
+    .hero-left { padding-left: 20px; }
+    .hero-left::before { top: 4px; bottom: 30px; }
+    .hero h1 { font-size: clamp(40px, 10vw, 72px); margin-bottom: 24px; }
+    .hero-sub { font-size: 15px; margin-bottom: 28px; max-width: 100%; }
+    .hero-ctas { flex-direction: column; align-items: stretch; gap: 12px; }
+    .hero-ctas .btn { width: 100%; justify-content: center; min-height: 44px; }
+    .eyebrow { font-size: 11px; letter-spacing: 0.22em; margin-bottom: 20px; }
+    section.block { padding: 64px 20px; }
+    .footer-grid { grid-template-columns: 1fr; gap: 28px; }
+    .stat-card { max-width: 100%; }
+    img { max-width: 100%; height: auto; }
   }
 </style>
 </head>
@@ -596,6 +651,12 @@
       <span class="wordmark"><span class="w">w</span>illobarber</span>
     </a>
 
+    <button class="nav-toggle" id="navToggle" type="button" aria-label="Menu" aria-controls="navCollapse" aria-expanded="false" onclick="WilloNav.toggle()">
+      <svg class="icon-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      <svg class="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+    </button>
+
+    <div class="nav-collapse" id="navCollapse">
     <div class="nav-links">
       <a href="#services">Prestations</a>
       <a href="#equipe">Équipe</a>
@@ -634,6 +695,7 @@
 
       <a href="booking.html" class="btn btn-light">Réserver <span class="arrow">↗</span></a>
     </div>
+    </div><!-- /.nav-collapse -->
   </nav>
 
   <!-- ───── Modal connexion / inscription ───── -->
@@ -1050,6 +1112,41 @@
 <script src="js/api.js"></script>
 <script src="js/auth.js"></script>
 <script>
+  // ── Nav hamburger (mobile) ─────────────────────────────
+  window.WilloNav = (function () {
+    var nav = document.querySelector('.nav');
+    var btn = document.getElementById('navToggle');
+    var panel = document.getElementById('navCollapse');
+    function open() {
+      if (!nav) return;
+      nav.classList.add('is-open');
+      if (btn) btn.setAttribute('aria-expanded', 'true');
+      document.body.classList.add('menu-open');
+    }
+    function close() {
+      if (!nav) return;
+      nav.classList.remove('is-open');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+      document.body.classList.remove('menu-open');
+    }
+    function toggle() {
+      if (nav && nav.classList.contains('is-open')) close(); else open();
+    }
+    if (panel) {
+      panel.addEventListener('click', function (e) {
+        var t = e.target.closest('a, button');
+        if (!t) return;
+        // Ne pas fermer sur un clic qui ouvre un sous-menu interne (user chip dropdown)
+        if (t.closest('.user-dropdown') || t.id === 'navUserChip' || t.classList.contains('nav-user-chip')) return;
+        close();
+      });
+    }
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && nav && nav.classList.contains('is-open')) close();
+    });
+    return { open: open, close: close, toggle: toggle };
+  })();
+
   // Escape ferme la modale.
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') WilloAuth.closeLoginModal();
