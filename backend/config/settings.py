@@ -156,6 +156,13 @@ CORS_ALLOWED_ORIGINS = _env_list('CORS_ALLOWED_ORIGINS')
 CORS_ALLOWED_ORIGIN_REGEXES = [
     r'^https?://(localhost|127\.0\.0\.1|[\w-]+\.localhost)(:\d+)?$',
 ]
+# Accept subdomain patterns (ex: Netlify deploy previews) via env-var regex.
+# Default: unset (no extra regex matching). Set CORS_ALLOWED_ORIGIN_REGEX on
+# Railway to a regex string that matches the preview pattern; it is appended
+# to CORS_ALLOWED_ORIGIN_REGEXES above (django-cors-headers expects a list).
+_cors_regex = os.environ.get('CORS_ALLOWED_ORIGIN_REGEX', '').strip()
+if _cors_regex:
+    CORS_ALLOWED_ORIGIN_REGEXES.append(_cors_regex)
 
 # CSRF : origines autorisées pour les requêtes POST (admin Django, formulaires).
 # Lues depuis l'env (séparées par des virgules), avec un fallback automatique
