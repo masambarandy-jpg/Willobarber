@@ -285,6 +285,38 @@
     .footer-grid { grid-template-columns: 1fr; }
     .ref-banner { flex-direction: column; align-items: flex-start; gap: 10px; }
   }
+
+  @media (max-width: 640px) {
+    nav.top { padding: 14px 16px; }
+    .page { padding: 32px 16px 56px; }
+
+    /* Hero typography */
+    h1.title { font-size: clamp(28px, 7.5vw, 44px); }
+    .lede { font-size: 14px; }
+
+    /* Cards: tighter padding */
+    .card { padding: 20px 18px; border-radius: 16px; }
+    .card-head { gap: 10px; }
+    .card-head-text h2 { font-size: 18px; }
+
+    /* Step rows: allow status chip to wrap under the title block so the
+       chip doesn't squeeze the title into a 2-char ellipsis on 375px.
+       The unnamed <div> wrapping title+desc takes the full remaining
+       width, and the chip wraps to a new line aligned with the text. */
+    .step-row { gap: 12px; flex-wrap: wrap; }
+    .step-row > div:not(.step-icon-wrap) { flex: 1 1 60%; min-width: 0; }
+    .step-status { margin-left: 48px; margin-top: 2px; font-size: 11px; }
+    .step-desc { font-size: 12.5px; }
+
+    /* Pay row balance: shrink the big balance number so it fits */
+    .pay-row.balance .pay-row-val { font-size: 22px; }
+
+    /* Buttons: tap targets */
+    .btn-primary, .btn-secondary { min-height: 46px; padding: 14px; font-size: 14px; }
+
+    /* Images responsive */
+    img { max-width: 100%; height: auto; }
+  }
 </style>
 </head>
 <body>
