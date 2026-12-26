@@ -118,6 +118,10 @@
     color: var(--gold-400); font-size: 13px; font-weight: 500;
     letter-spacing: 0.25em; text-transform: uppercase; margin-bottom: 28px;
   }
+  .eyebrow::before {
+    content: ''; display: inline-block; width: 24px; height: 1px;
+    background: currentColor; margin-right: 8px; vertical-align: middle;
+  }
   .hero h1 {
     font-family: 'Playfair Display', serif;
     font-weight: 500; font-size: clamp(56px, 6.2vw, 104px);
@@ -466,6 +470,10 @@
     color: #d6a93a; font-size: 11px; font-weight: 500;
     letter-spacing: 0.28em; text-transform: uppercase; margin-bottom: 14px;
   }
+  .modal-eyebrow::before {
+    content: ''; display: inline-block; width: 24px; height: 1px;
+    background: currentColor; margin-right: 8px; vertical-align: middle;
+  }
   .modal h2 {
     font-family: 'Playfair Display', serif;
     font-size: 28px; font-weight: 500; margin-bottom: 8px; line-height: 1.1;
@@ -613,6 +621,7 @@
     .hero-sub { font-size: 15px; margin-bottom: 28px; max-width: 100%; }
     .hero-ctas { flex-direction: column; align-items: stretch; gap: 12px; }
     .hero-ctas .btn { width: 100%; justify-content: center; min-height: 44px; }
+    .btn .arrow { display: none; }
     .eyebrow { font-size: 11px; letter-spacing: 0.22em; margin-bottom: 20px; }
     section.block { padding: 64px 20px; }
     .footer-grid { grid-template-columns: 1fr; gap: 28px; }
@@ -702,7 +711,7 @@
   <div class="modal-overlay" id="loginModal" onclick="if(event.target===this)WilloAuth.closeLoginModal()">
     <div class="modal">
       <button type="button" class="modal-close" onclick="WilloAuth.closeLoginModal()">✕</button>
-      <div class="modal-eyebrow">— Espace client</div>
+      <div class="modal-eyebrow">Espace client</div>
       <h2 id="authModalTitle">Connexion</h2>
       <p class="modal-sub">Accédez à vos rendez-vous, votre historique et vos points fidélité.</p>
 
@@ -778,11 +787,11 @@
 
   <div class="hero-body">
     <div class="hero-left">
-      <div class="eyebrow">— BARBER PRIVÉ · RUE AUGUSTE VAN ZANDE 78</div>
+      <div class="eyebrow">BARBER PRIVÉ · RUE AUGUSTE VAN ZANDE 78</div>
       <h1>L'art de la <em>coupe,</em><br/>l'esprit du <em>détail.</em></h1>
       <p class="hero-sub">
         WilloBarber élève la coupe masculine au rang de rituel.
-        Une heure suspendue, un geste précis, un résultat sur mesure —
+        Une heure suspendue, un geste précis, un résultat sur mesure,
         pour les hommes qui ne se contentent pas du « bien ».
       </p>
       <div class="hero-ctas">
@@ -800,7 +809,7 @@
           <div class="stat-card-num">2.4k+</div>
         </div>
         <p class="stat-text">
-          Plus de 2 400 clients fidèles nous confient leur image chaque année — 4.9★ de moyenne sur Google et Treatwell.
+          Plus de 2 400 clients fidèles nous confient leur image chaque année, 4.9★ de moyenne sur Google et Treatwell.
         </p>
       </div>
     </div>
@@ -823,7 +832,7 @@
     <div class="section-subtitle">Nos prestations</div>
     <h2 class="section-title">Une carte courte, <em>une exigence longue.</em></h2>
     <p class="section-lede">
-      Six prestations choisies, exécutées avec la même rigueur — qu'il s'agisse d'une coupe signature ou d'un simple contour barbe.
+      Six prestations choisies, exécutées avec la même rigueur, qu'il s'agisse d'une coupe signature ou d'un simple contour barbe.
     </p>
   </div>
 
@@ -999,7 +1008,7 @@
         <svg viewBox="0 0 24 24"><polygon points="12,2 15,9 22,9 16,14 18,21 12,17 6,21 8,14 2,9 9,9"/></svg>
         <svg viewBox="0 0 24 24"><polygon points="12,2 15,9 22,9 16,14 18,21 12,17 6,21 8,14 2,9 9,9"/></svg>
       </div>
-      <p class="review-text">« Je viens ici depuis l'ouverture. Le seul endroit où je ne donne aucune instruction — Willo sait. »</p>
+      <p class="review-text">« Je viens ici depuis l'ouverture. Le seul endroit où je ne donne aucune instruction, Willo sait. »</p>
       <div class="review-author">
         <div class="review-avatar">A</div>
         <div class="review-meta"><strong>Antoine R.</strong><span>Client depuis 2022</span></div>

@@ -154,6 +154,10 @@
     color: var(--gold-400); font-size: 12px; font-weight: 500;
     letter-spacing: 0.28em; text-transform: uppercase; margin-bottom: 18px;
   }
+  .eyebrow::before {
+    content: ''; display: inline-block; width: 24px; height: 1px;
+    background: currentColor; margin-right: 8px; vertical-align: middle;
+  }
   h1.title {
     font-family: 'Playfair Display', serif;
     font-size: clamp(38px, 4vw, 56px);
@@ -578,7 +582,7 @@
 
       <div class="deposit-note">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
-        <div>Un acompte de <strong style="color: var(--gold-300);">5 €</strong> suffit à sécuriser votre créneau — le solde se règle au salon, en CB ou en espèces.</div>
+        <div>Un acompte de <strong style="color: var(--gold-300);">5 €</strong> suffit à sécuriser votre créneau, le solde se règle au salon, en CB ou en espèces.</div>
       </div>
     </div>
   </div>
@@ -588,9 +592,9 @@
 <div class="page">
 
   <div class="page-head">
-    <div class="eyebrow">— Finalisation</div>
+    <div class="eyebrow">Finalisation</div>
     <h1 class="title">Finalisez votre <em>paiement.</em></h1>
-    <p class="lede">Plus qu'une étape. Un acompte de 10 € sécurise votre rendez-vous — le solde se règle au salon, comme il vous arrange.</p>
+    <p class="lede">Plus qu'une étape. Un acompte de 10 € sécurise votre rendez-vous, le solde se règle au salon, comme il vous arrange.</p>
   </div>
 
   <!-- 1 · METHOD -->
@@ -813,7 +817,7 @@
     </div>
 
     <div class="cancel-note">
-      Vous changez d'avis ? Annulation gratuite jusqu'à 24h avant — l'acompte n'est pas remboursé.
+      Vous changez d'avis ? Annulation gratuite jusqu'à 24h avant, l'acompte n'est pas remboursé.
     </div>
   </div>
 
@@ -997,7 +1001,7 @@
   $$('.method').forEach(btn => btn.addEventListener('click', (e) => {
     if (btn.classList.contains('soon')) {
       e.preventDefault();
-      showError('Ce moyen de paiement arrive bientôt — utilisez la carte pour l\'instant.');
+      showError('Ce moyen de paiement arrive bientôt, utilisez la carte pour l\'instant.');
       return;
     }
     $$('.method').forEach(b => {
@@ -1178,7 +1182,7 @@
 
     // 4) Le webhook Stripe côté backend confirme la réservation côté serveur ;
     // confirmation.html affiche la réservation réelle via son id.
-    lbl.textContent = '✓ Paiement confirmé — redirection…';
+    lbl.textContent = '✓ Paiement confirmé, redirection…';
     payBtn.classList.add('confirmed');
     setTimeout(() => {
       window.location.href = 'confirmation.html?reservation_id=' + encodeURIComponent(reservation.id);

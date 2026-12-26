@@ -137,6 +137,10 @@
     color: var(--gold-400); font-size: 11.5px; font-weight: 500;
     letter-spacing: 0.28em; text-transform: uppercase; margin-bottom: 14px;
   }
+  .greet .left .eyebrow::before {
+    content: ''; display: inline-block; width: 24px; height: 1px;
+    background: currentColor; margin-right: 8px; vertical-align: middle;
+  }
   .greet h1 {
     font-family: 'Playfair Display', serif;
     font-size: clamp(38px, 4vw, 54px);
@@ -538,7 +542,7 @@
   <!-- Greeting -->
   <header class="greet">
     <div class="left">
-      <div class="eyebrow">— Bonjour Antoine</div>
+      <div class="eyebrow">Bonjour Antoine</div>
       <h1>Votre espace, <em>au poil.</em></h1>
       <p class="lede">Retrouvez votre prochain rendez-vous, votre historique et reprenez votre coupe en deux clics.</p>
     </div>
@@ -730,7 +734,7 @@
         '<div class="empty-next">' +
           '<div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></div>' +
           '<h3>Pas encore de <em>rendez-vous</em>.</h3>' +
-          '<p>Réservez votre première coupe en quelques clics — choisissez votre service, votre barbier et votre créneau.</p>' +
+          '<p>Réservez votre première coupe en quelques clics, choisissez votre service, votre barbier et votre créneau.</p>' +
           '<a href="booking.html" class="btn btn-primary">Prendre rendez-vous</a>' +
         '</div>';
       return;
@@ -905,7 +909,7 @@
     document.getElementById('chipAv').textContent = initiale;
     document.getElementById('chipName').textContent = prenom;
     const eyebrow = document.querySelector('.greet .eyebrow');
-    if (eyebrow) eyebrow.textContent = '— Bonjour ' + prenom;
+    if (eyebrow) eyebrow.textContent = 'Bonjour ' + prenom;
 
     document.body.style.visibility = '';
 
