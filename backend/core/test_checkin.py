@@ -9,7 +9,7 @@ from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from core.models import Barbershop, Notification, Reservation, Service, User
+from core.models import Barber, Barbershop, Notification, Reservation, Service, User
 from core.recommendations import SALON_TZ
 
 pytestmark = pytest.mark.django_db
@@ -42,7 +42,11 @@ def salon():
     shop = Barbershop.objects.create(name='WB', address='x', phone='x', owner=owner)
     service = Service.objects.create(name='Coupe', price=25, duration=30, barbershop=shop)
     client = User.objects.create_user('randy', role='client', first_name='Randy', email='r@x')
-    return SimpleNamespace(service=service, client=client, owner=owner)
+    malik, _ = Barber.objects.get_or_create(
+        name='Malik Haddad',
+        defaults={'role': 'Barbier Senior', 'status': 'Actif', 'is_active': True},
+    )
+    return SimpleNamespace(service=service, client=client, owner=owner, malik=malik)
 
 
 def _today_salon():
@@ -52,7 +56,7 @@ def _today_salon():
 def _make_reservation(salon, **kwargs):
     defaults = dict(
         user=salon.client, service=salon.service,
-        date=_today_salon(), time=time(15, 0), status='confirmed', barber='Malik',
+        date=_today_salon(), time=time(15, 0), status='confirmed', barber_fk=salon.malik,
     )
     defaults.update(kwargs)
     return Reservation.objects.create(**defaults)
@@ -154,9 +158,13 @@ def test_checkin_referral_bonus_credited_to_referrer():
     service = Service.objects.create(name='Coupe', price=25, duration=30, barbershop=shop)
     parrain = User.objects.create_user('parrain', role='client', first_name='Luc')
     filleul = User.objects.create_user('filleul', role='client', first_name='Randy', referred_by=parrain)
+    malik, _ = Barber.objects.get_or_create(
+        name='Malik Haddad',
+        defaults={'role': 'Barbier Senior', 'status': 'Actif', 'is_active': True},
+    )
     Reservation.objects.create(
         user=filleul, service=service, date=_today_salon(),
-        time=time(15, 0), status='confirmed', barber='Malik',
+        time=time(15, 0), status='confirmed', barber_fk=malik,
     )
 
     with mock.patch('core.fidelity.credit_referral_bonus') as credit:
@@ -200,9 +208,13 @@ def test_checkin_publishes_sse_event():
     shop = Barbershop.objects.create(name='WB', address='x', phone='x', owner=owner)
     service = Service.objects.create(name='Coupe', price=25, duration=30, barbershop=shop)
     client = User.objects.create_user('rc', role='client', first_name='R', email='rc@x')
+    malik, _ = Barber.objects.get_or_create(
+        name='Malik Haddad',
+        defaults={'role': 'Barbier Senior', 'status': 'Actif', 'is_active': True},
+    )
     Reservation.objects.create(
         user=client, service=service, date=_today_salon(),
-        time=time(15, 0), status='confirmed', barber='Malik',
+        time=time(15, 0), status='confirmed', barber_fk=malik,
     )
     with mock.patch('core.checkin.sse.publish') as pub:
         api = APIClient()

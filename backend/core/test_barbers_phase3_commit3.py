@@ -172,30 +172,15 @@ def test_filter_by_barber_q_matches_fk_rows(seeded_barbers, salon, client_user):
     r_willo = Reservation.objects.create(
         user=client_user, service=salon['coupe'],
         date=date(2027, 5, 1), time=time(10, 0),
-        status='pending', barber='Willo', barber_fk=willo,
+        status='pending', barber_fk=willo,
     )
     Reservation.objects.create(
         user=client_user, service=salon['coupe'],
         date=date(2027, 5, 1), time=time(11, 0),
-        status='pending', barber='Malik', barber_fk=malik,
+        status='pending', barber_fk=malik,
     )
     q = filter_by_barber_q(willo, 'Willo')
     assert list(Reservation.objects.filter(q)) == [r_willo]
-
-
-def test_filter_by_barber_q_falls_back_on_null_fk(seeded_barbers, salon, client_user):
-    """Backfill Commit 1 a tout peuplé, mais si une ligne historique est passée
-    entre les gouttes, elle doit encore sortir sur la string seule."""
-    willo = seeded_barbers['Willo']
-    r_legacy = Reservation.objects.create(
-        user=client_user, service=salon['coupe'],
-        date=date(2027, 5, 1), time=time(10, 0),
-        status='pending', barber='Willo',
-    )
-    # barber_fk mis à NULL manuellement pour simuler une ligne d'avant Commit 1.
-    Reservation.objects.filter(pk=r_legacy.pk).update(barber_fk=None)
-    q = filter_by_barber_q(willo, 'Willo')
-    assert r_legacy in Reservation.objects.filter(q)
 
 
 # ─── Metrics instrumentation (write path) ────────────────────────────────────
@@ -207,7 +192,10 @@ def _make_request_context(user):
     return {'request': DummyRequest(user)}
 
 
-def test_metrics_incremented_on_write_string(seeded_barbers, salon, client_user):
+def test_metrics_write_string_path_removed(seeded_barbers, salon, client_user):
+    """Chantier #16 Phase 3 Commit 4 : la voie write.string est supprimée.
+    L'ancien payload V1 avec `barber: 'Willo'` (sans `barber_id`) est désormais
+    rejeté par le serializer avec un 400 explicite."""
     serializer = ReservationSerializer(
         data={
             'service': salon['coupe'].id, 'barber': 'Willo',
@@ -215,9 +203,10 @@ def test_metrics_incremented_on_write_string(seeded_barbers, salon, client_user)
         },
         context=_make_request_context(client_user),
     )
-    assert serializer.is_valid(), serializer.errors
-    serializer.save(user=client_user)
-    assert metrics.snapshot().get('write.string') == 1
+    assert not serializer.is_valid()
+    assert 'barber_id' in serializer.errors
+    # Le compteur write.string ne doit jamais avoir été incrémenté.
+    assert 'write.string' not in metrics.snapshot()
 
 
 def test_metrics_incremented_on_write_id(seeded_barbers, salon, client_user):
@@ -246,7 +235,7 @@ def test_available_slots_same_result_with_id_or_string(
     # On réserve 10:00 pour Willo pour se donner un slot pris à comparer.
     Reservation.objects.create(
         user=client_user, service=salon['coupe'], date=day, time=time(10, 0),
-        status='pending', barber='Willo', barber_fk=willo,
+        status='pending', barber_fk=willo,
     )
     client = APIClient()
     date_str = day.isoformat()
@@ -276,11 +265,11 @@ def test_reservations_list_filter_by_barber_id_matches_string(
     malik = seeded_barbers['Malik']
     r_willo = Reservation.objects.create(
         user=client_user, service=salon['coupe'], date=date(2027, 5, 1), time=time(10, 0),
-        status='pending', barber='Willo', barber_fk=willo,
+        status='pending', barber_fk=willo,
     )
     Reservation.objects.create(
         user=client_user, service=salon['coupe'], date=date(2027, 5, 1), time=time(11, 0),
-        status='pending', barber='Malik', barber_fk=malik,
+        status='pending', barber_fk=malik,
     )
     client = APIClient()
     client.force_authenticate(user=staff_user)
@@ -297,11 +286,11 @@ def test_barber_leaves_list_filter_by_barber_id_matches_string(seeded_barbers):
     willo = seeded_barbers['Willo']
     malik = seeded_barbers['Malik']
     l_willo = BarberLeave.objects.create(
-        barber='Willo', barber_fk=willo,
+        barber_fk=willo,
         start_date=date(2027, 7, 1), end_date=date(2027, 7, 3), reason='Congé',
     )
     BarberLeave.objects.create(
-        barber='Malik', barber_fk=malik,
+        barber_fk=malik,
         start_date=date(2027, 7, 1), end_date=date(2027, 7, 3), reason='Congé',
     )
     client = APIClient()
@@ -321,11 +310,11 @@ def test_waitlist_for_slot_filter_by_barber_id_matches_string(
     malik = seeded_barbers['Malik']
     day = date(2027, 8, 10)
     w_willo = WaitlistEntry.objects.create(
-        client=client_user, barber='Willo', barber_fk=willo,
+        client=client_user, barber_fk=willo,
         date=day, time=time(10, 0),
     )
     WaitlistEntry.objects.create(
-        client=client_user, barber='Malik', barber_fk=malik,
+        client=client_user, barber_fk=malik,
         date=day, time=time(10, 0),
     )
     client = APIClient()

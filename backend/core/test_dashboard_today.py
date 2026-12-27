@@ -10,7 +10,7 @@ from freezegun import freeze_time
 from rest_framework.test import APIClient
 
 from core.dashboard_today import derive_lifecycle_status
-from core.models import Barbershop, Reservation, Service, User
+from core.models import Barber, Barbershop, Reservation, Service, User
 from core.recommendations import SALON_TZ
 
 pytestmark = pytest.mark.django_db
@@ -29,7 +29,23 @@ def salon():
     service = Service.objects.create(name='Coupe', price=25, duration=30, barbershop=shop)
     barber = User.objects.create_user('malik', role='barber', first_name='Malik')
     client = User.objects.create_user('randy', role='client', first_name='Randy', email='r@x')
-    return SimpleNamespace(service=service, barber=barber, client=client, owner=owner)
+    # Chantier #16 Phase 3 Commit 4 : les Reservation ont besoin d'un Barber en FK.
+    malik_fk, _ = Barber.objects.get_or_create(
+        name='Malik Haddad',
+        defaults={'role': 'Senior', 'status': 'Actif', 'is_active': True, 'display_order': 20},
+    )
+    willo_fk, _ = Barber.objects.get_or_create(
+        name='Willo Diallo',
+        defaults={'role': 'Fondateur', 'status': 'Actif', 'is_active': True, 'display_order': 10},
+    )
+    yassine_fk, _ = Barber.objects.get_or_create(
+        name='Yassine Khalil',
+        defaults={'role': 'Barbier', 'status': 'Actif', 'is_active': True, 'display_order': 40},
+    )
+    return SimpleNamespace(
+        service=service, barber=barber, client=client, owner=owner,
+        barbers_fk={'Malik': malik_fk, 'Willo': willo_fk, 'Yassine': yassine_fk},
+    )
 
 
 def _today_salon():
@@ -37,8 +53,11 @@ def _today_salon():
 
 
 def _make(salon, **kwargs):
+    # Résout l'éventuel prénom `barber` kwarg en FK pour la compat du helper.
+    barber_name = kwargs.pop('barber', 'Malik')
     defaults = dict(user=salon.client, service=salon.service, date=_today_salon(),
-                    time=time(15, 0), status='confirmed', barber='Malik')
+                    time=time(15, 0), status='confirmed',
+                    barber_fk=salon.barbers_fk[barber_name])
     defaults.update(kwargs)
     return Reservation.objects.create(**defaults)
 
@@ -158,9 +177,13 @@ def test_start_complete_publish_sse():
     service = Service.objects.create(name='Coupe', price=25, duration=30, barbershop=shop)
     barber = User.objects.create_user('malik2', role='barber')
     client = User.objects.create_user('r2', role='client')
+    malik_fk, _ = Barber.objects.get_or_create(
+        name='Malik Haddad',
+        defaults={'role': 'Senior', 'status': 'Actif', 'is_active': True, 'display_order': 20},
+    )
     r = Reservation.objects.create(
         user=client, service=service, date=_today_salon(),
-        time=time(15, 0), status='confirmed', barber='Malik',
+        time=time(15, 0), status='confirmed', barber_fk=malik_fk,
     )
     api = APIClient()
     api.force_authenticate(barber)

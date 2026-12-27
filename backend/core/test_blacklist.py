@@ -7,7 +7,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from cart.models import Cart, CartItem
-from core.models import Barbershop, Reservation, Service, User
+from core.models import Barber, Barbershop, Reservation, Service, User
 from core.recommendations import salon_now
 
 pytestmark = pytest.mark.django_db
@@ -32,9 +32,18 @@ def unban(by_user, target):
     return api_for(by_user).post(f'/api/users/{target.pk}/unban/')
 
 
+def _willo_fk():
+    barber, _ = Barber.objects.get_or_create(
+        name='Willo Diallo',
+        defaults={'role': 'Fondateur', 'status': 'Actif', 'is_active': True},
+    )
+    return barber
+
+
 def book(client, service, days, status='confirmed'):
     return Reservation.objects.create(
-        user=client, service=service, date=salon_now().date() + timedelta(days=days), time=time(14), status=status,
+        user=client, service=service, barber_fk=_willo_fk(),
+        date=salon_now().date() + timedelta(days=days), time=time(14), status=status,
     )
 
 
@@ -247,7 +256,7 @@ def test_cart_payment_blocks_banned_client(stripe_create, barber, regular, servi
     # Banni après avoir rempli son panier.
     cart = Cart.objects.create(user=regular, expires_at=timezone.now() + timedelta(minutes=15))
     CartItem.objects.create(
-        cart=cart, service=service, barber='Willo', date=salon_now().date() + timedelta(days=3), time=time(14),
+        cart=cart, service=service, barber_fk=_willo_fk(), date=salon_now().date() + timedelta(days=3), time=time(14),
         price_at_add=service.price, is_held=True,
     )
     regular.ban(barber, REASON)
@@ -264,7 +273,7 @@ def test_banned_client_cannot_hold_a_slot_in_cart(banned, service):
     Cart.objects.create(user=banned)
 
     response = api_for(banned).post('/api/cart/items/', {
-        'service_id': service.pk, 'barber': 'Willo', 'time': '14:00',
+        'service_id': service.pk, 'barber_id': _willo_fk().id, 'time': '14:00',
         'date': (salon_now().date() + timedelta(days=3)).isoformat(),
     }, format='json')
 
@@ -274,7 +283,7 @@ def test_banned_client_cannot_hold_a_slot_in_cart(banned, service):
 
 def test_quick_create_shows_reason_to_salon_then_works_after_unban(barber, banned, service):
     payload = {
-        'first_name': 'Lucas', 'phone': '0470 11 22 33', 'service_id': service.pk, 'barber': 'Willo',
+        'first_name': 'Lucas', 'phone': '0470 11 22 33', 'service_id': service.pk, 'barber_id': _willo_fk().id,
         'date': (salon_now().date() + timedelta(days=3)).isoformat(), 'time': '14:00',
     }
 

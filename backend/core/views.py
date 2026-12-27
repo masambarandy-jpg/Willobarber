@@ -62,7 +62,7 @@ from .comments import client_name as client_display_name
 from .email_verification import _over_limit, send_verification_link
 from . import fidelity
 from .models import (
-    BARBER_CHOICES, CANCELLED_STATUSES, DEFAULT_BARBER, SLOT_BLOCKING_STATUSES,
+    CANCELLED_STATUSES, SLOT_BLOCKING_STATUSES,
     Barbershop, Barber, Service, Reservation, User, ClientMedia, ClosedPeriod, OpeningHours, Review,
     WaitlistEntry, BarberLeave, Notification, NotificationPreference, PaymentCard, UserSession,
 )
@@ -176,9 +176,8 @@ class BarberViewSet(viewsets.ModelViewSet):
         return qs.filter(is_active=True)
 
     def destroy(self, request, *args, **kwargs):
-        # Soft-delete : `BARBER_CHOICES`/Reservation.barber référencent encore
-        # le prénom en dur (dette Phase 3), un hard delete casserait
-        # l'historique si un jour la FK est posée. On flip `is_active=False`.
+        # Soft-delete : l'historique des RDV pointe sur cette FK (PROTECT).
+        # On flip `is_active=False` plutôt que supprimer la ligne.
         barber = self.get_object()
         barber.is_active = False
         barber.save(update_fields=['is_active'])
@@ -262,7 +261,7 @@ def _waitlist_error(message, code, http_status=status.HTTP_400_BAD_REQUEST):
 def waitlist_create(request):
     serializer = WaitlistEntrySerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
-    barber, day, at = (serializer.validated_data[k] for k in ('barber', 'date', 'time'))
+    barber, day, at = (serializer.validated_data[k] for k in ('barber_fk', 'date', 'time'))
     already = _waitlist_error("Vous êtes déjà sur la liste d'attente de ce créneau.", 'already_subscribed')
 
     if waitlist.slot_start(day, at) <= timezone.now():
@@ -285,7 +284,7 @@ def waitlist_create(request):
         if occupying.user_id == request.user.id:
             return _waitlist_error('Vous avez déjà réservé ce créneau.', 'own_slot')
 
-        entries = WaitlistEntry.objects.filter(barber=barber, date=day, time=at)
+        entries = WaitlistEntry.objects.filter(barber_fk=barber, date=day, time=at)
         if entries.filter(client=request.user).exists():
             return already
         if entries.count() >= waitlist.WAITLIST_MAX_PER_SLOT:
@@ -317,7 +316,7 @@ def waitlist_mine(request):
     for entry in entries:
         peers = list(
             WaitlistEntry.objects.filter(
-                barber=entry.barber, date=entry.date, time=entry.time,
+                barber_fk=entry.barber_fk, date=entry.date, time=entry.time,
                 offer_accepted_at__isnull=True,
             ).order_by('created_at').values_list('id', flat=True)
         )
@@ -338,7 +337,7 @@ def waitlist_delete(request, pk):
     entry = WaitlistEntry.objects.filter(pk=pk, client=request.user).first()
     if entry is None:
         return Response({'error': 'Alerte introuvable.'}, status=status.HTTP_404_NOT_FOUND)
-    barber, day, at = entry.barber, entry.date, entry.time
+    barber, day, at = entry.barber_fk, entry.date, entry.time
     had_offer = waitlist.has_active_offer(entry)
     entry.delete()
     # Si on retire une entrée qui tenait une offre, l'offre devient orpheline :
@@ -375,7 +374,7 @@ def waitlist_accept_offer(request, pk):
             )
         # Même garde-fou que ReservationViewSet.create : s'assurer que le créneau
         # est libre (le cron ou une annulation l'ont-ils vraiment libéré ?).
-        if waitlist.active_slot_reservation(entry.barber, entry.date, entry.time, lock=True):
+        if waitlist.active_slot_reservation(entry.barber_fk, entry.date, entry.time, lock=True):
             return _waitlist_error(
                 "Le créneau vient d'être repris, désolé. Vous restez sur la liste.",
                 'slot_taken_again', status.HTTP_409_CONFLICT,
@@ -387,10 +386,8 @@ def waitlist_accept_offer(request, pk):
         entry.offer_accepted_at = timezone.now()
         entry.save(update_fields=['offer_accepted_at'])
         reservation = Reservation.objects.create(
-            user=request.user, service=service, barber=entry.barber,
-            # Chantier #16 Phase 3 Commit 2 : propage la FK déjà résolue sur
-            # l'alerte, sinon retente la résolution depuis la string.
-            barber_fk=entry.barber_fk or resolve_barber(entry.barber),
+            user=request.user, service=service,
+            barber_fk=entry.barber_fk,
             date=entry.date, time=entry.time, status='pending_payment',
         )
 
@@ -412,7 +409,7 @@ def waitlist_decline_offer(request, pk):
             )
         entry.offer_expires_at = None
         entry.save(update_fields=['offer_expires_at'])
-    waitlist.rotate_to_next(entry.barber, entry.date, entry.time)
+    waitlist.rotate_to_next(entry.barber_fk, entry.date, entry.time)
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -500,26 +497,24 @@ def available_slots(request):
     except ValueError:
         return Response({'error': 'Format de date invalide (YYYY-MM-DD attendu).'}, status=status.HTTP_400_BAD_REQUEST)
 
-    # Agenda du barbier choisi. Priorité au `barber_id` (V2, source FK), avec
-    # fallback sur l'ancienne string (V1 — BARBER_CHOICES) pour garder la
-    # route utilisable depuis le site vitrine en V1. Sans paramètre, barbier
-    # par défaut (anciennes versions de l'app).
+    # Chantier #16 Phase 3 Commit 4 — agenda du barbier choisi.
+    # Priorité au `barber_id` (V2, source FK) ; fallback string (V1) toléré en
+    # lecture mais doit résoudre vers un Barber actif. Sans paramètre : premier
+    # Barber actif (anciennes versions de l'app).
     try:
         parsed = parse_barber_filter(request.query_params)
     except BarberFilterError as exc:
         return Response({'error': exc.message, 'code': exc.code}, status=status.HTTP_400_BAD_REQUEST)
-    if parsed['resolved'] is not None:
-        barber = parsed['legacy_string']
-    elif parsed['legacy_string']:
-        barber = parsed['legacy_string']
-        if barber not in dict(BARBER_CHOICES):
-            return Response({'error': 'Barbier inconnu.'}, status=status.HTTP_400_BAD_REQUEST)
-    else:
-        barber = DEFAULT_BARBER
+    barber = parsed['resolved']
+    if barber is None and parsed['legacy_string']:
+        return Response({'error': 'Barbier inconnu.'}, status=status.HTTP_400_BAD_REQUEST)
+    if barber is None:
+        barber = Barber.objects.filter(is_active=True).order_by('display_order', 'id').first()
+        if barber is None:
+            return Response({'error': 'Aucun barbier actif.'}, status=status.HTTP_400_BAD_REQUEST)
 
-    leaves_q = filter_by_barber_q(parsed['resolved'], barber)
     on_leave = BarberLeave.objects.filter(
-        leaves_q,
+        barber_fk=barber,
         start_date__lte=requested_date,
         end_date__gte=requested_date,
     ).exists()
@@ -531,7 +526,7 @@ def available_slots(request):
     booked_hhmm = {
         t.strftime('%H:%M')
         for t in Reservation.objects
-            .filter(filter_by_barber_q(parsed['resolved'], barber), date=requested_date)
+            .filter(barber_fk=barber, date=requested_date)
             .exclude(status__in=CANCELLED_STATUSES)
             .values_list('time', flat=True)
     }
@@ -554,7 +549,8 @@ def available_slots(request):
 
     return Response({
         'date': date_str,
-        'barber': barber,
+        'barber': barber.agenda_key,
+        'barber_id': barber.id,
         'is_closed': is_closed,
         'open_time': minutes_to_hhmm(span[0]) if span else None,
         'close_time': minutes_to_hhmm(span[1] % (24 * 60)) if span else None,
@@ -595,21 +591,16 @@ def nearest_slots(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    # `barber_id` (V2) prioritaire ; fallback string (V1). Si la string ne
-    # résout pas et ne figure pas dans BARBER_CHOICES, on renvoie 400 comme
-    # avant (l'algorithme suggestions tourne en string, cf. commit 4 plus tard).
+    # Chantier #16 Phase 3 Commit 4 : `barber_id` est la seule entrée acceptée ;
+    # la string reste tolérée en lecture pour les clients V1 encore déployés
+    # (parse_barber_filter la résout en Barber). Un Barber introuvable → 400.
     try:
         parsed = parse_barber_filter(params)
     except BarberFilterError as exc:
         return Response({'error': exc.message, 'code': exc.code}, status=status.HTTP_400_BAD_REQUEST)
-    if parsed['resolved'] is not None:
-        barber = parsed['legacy_string']
-    elif parsed['legacy_string']:
-        barber = parsed['legacy_string']
-        if barber not in dict(BARBER_CHOICES):
-            return Response({'error': 'Barbier inconnu.'}, status=status.HTTP_400_BAD_REQUEST)
-    else:
-        barber = None
+    barber = parsed['resolved']
+    if barber is None and parsed['legacy_string']:
+        return Response({'error': 'Barbier inconnu.'}, status=status.HTTP_400_BAD_REQUEST)
 
     try:
         count = int(params.get('count', NEAREST_DEFAULT_COUNT))
@@ -618,13 +609,13 @@ def nearest_slots(request):
     count = max(1, min(count, NEAREST_MAX_COUNT))
 
     suggestions = nearest_available_slots(
-        request.user, service, requested_dt, barber=barber or None, count=count,
+        request.user, service, requested_dt, barber=barber, count=count,
     )
     return Response({
         'service_id': service.id,
         'service_name': service.name,
         'requested_datetime': f"{requested_dt.date().isoformat()} {requested_dt.strftime('%H:%M')}",
-        'barber': barber or 'any',
+        'barber': barber.agenda_key if barber else 'any',
         'slots': suggestions,
     })
 
@@ -648,22 +639,29 @@ def barbers_week_availability(request):
     days = [week_start + timedelta(days=i) for i in range(7)]
 
     closed_periods = list(ClosedPeriod.objects.filter(start_date__lte=days[-1], end_date__gte=days[0]))
-    leaves = list(BarberLeave.objects.filter(start_date__lte=days[-1], end_date__gte=days[0]))
+    leaves = list(BarberLeave.objects.filter(start_date__lte=days[-1], end_date__gte=days[0]).select_related('barber_fk'))
     active = Reservation.objects.exclude(status__in=CANCELLED_STATUSES)
+    # Chantier #16 Phase 3 Commit 4 : on indexe par Barber.id (dict en sortie
+    # garde une clé prénom pour compat V1 du mobile — iPad/web consomment
+    # `week_rdv` par barbier via le prénom).
     booked = {}
-    for barber, d, t in active.filter(date__range=(days[0], days[-1])).values_list('barber', 'date', 'time'):
-        booked.setdefault((barber, d), set()).add(t.strftime('%H:%M'))
-    totals = dict(active.values_list('barber').annotate(n=Count('id')).values_list('barber', 'n'))
+    for bid, d, t in active.filter(
+        date__range=(days[0], days[-1]), barber_fk__isnull=False,
+    ).values_list('barber_fk_id', 'date', 'time'):
+        booked.setdefault((bid, d), set()).add(t.strftime('%H:%M'))
+    totals = dict(active.values_list('barber_fk_id').annotate(n=Count('id')).values_list('barber_fk_id', 'n'))
     hours = weekly_hours()
     grids = {d: slot_times_for(d, hours) for d in days}
 
+    barbers_qs = list(Barber.objects.filter(is_active=True).order_by('display_order', 'id'))
+
     def day_state(barber, d):
-        taken = booked.get((barber, d), set())
+        taken = booked.get((barber.id, d), set())
         info = {'date': d.isoformat(), 'total': len(grids[d]), 'booked': len(taken), 'free': 0}
         period = next((p for p in closed_periods if p.start_date <= d <= p.end_date), None)
         if hours[d.weekday()] is None or period:
             return {**info, 'state': 'closed', 'reason': period.reason if period else 'Fermé'}
-        if any(l.barber == barber and l.start_date <= d <= l.end_date for l in leaves):
+        if any(l.barber_fk_id == barber.id and l.start_date <= d <= l.end_date for l in leaves):
             return {**info, 'state': 'leave', 'reason': 'Congé'}
         if d < today:
             return {**info, 'state': 'past'}
@@ -673,12 +671,12 @@ def barbers_week_availability(request):
     return Response({
         'week_start': week_start.isoformat(),
         'barbers': {
-            barber: {
-                'total_rdv': totals.get(barber, 0),
-                'week_rdv': sum(len(booked.get((barber, d), ())) for d in days),
+            barber.agenda_key: {
+                'total_rdv': totals.get(barber.id, 0),
+                'week_rdv': sum(len(booked.get((barber.id, d), ())) for d in days),
                 'days': [day_state(barber, d) for d in days],
             }
-            for barber, _ in BARBER_CHOICES
+            for barber in barbers_qs
         },
     })
 
@@ -961,15 +959,20 @@ class ReservationViewSet(viewsets.ModelViewSet):
                 if payment_error:
                     return Response({'error': payment_error}, status=status.HTTP_400_BAD_REQUEST)
 
+        # Chantier #16 Phase 3 Commit 4 — barber_id requis en entrée.
+        barber_input = resolve_barber(request.data.get('barber_id'))
+        if barber_input is None:
+            return Response({'barber_id': 'barber_id requis.'}, status=status.HTTP_400_BAD_REQUEST)
+
         with transaction.atomic():
             # select_for_update ferme la fenêtre de course quand une réservation
             # active existe déjà sur ce créneau. Elle ne verrouille rien sur un
             # créneau tout neuf (rien à sélectionner) — c'est la contrainte
-            # unique_active_reservation_slot en base (cf. models.py) qui ferme
-            # ce second cas : deux requêtes simultanées sur un créneau libre
-            # provoquent un IntegrityError pour l'une des deux, rattrapé plus bas.
+            # unique_active_reservation_slot_per_barber_fk en base (cf. models.py)
+            # qui ferme ce second cas : deux requêtes simultanées sur un créneau
+            # libre provoquent un IntegrityError pour l'une des deux, rattrapé plus bas.
             conflict = Reservation.objects.select_for_update().filter(
-                barber=request.data.get('barber') or DEFAULT_BARBER,
+                barber_fk=barber_input,
                 date=date,
                 time=time,
                 status__in=SLOT_BLOCKING_STATUSES,
@@ -987,7 +990,7 @@ class ReservationViewSet(viewsets.ModelViewSet):
                     return Response({'error': 'Ce paiement a déjà été utilisé.'}, status=status.HTTP_400_BAD_REQUEST)
 
             # cart: exclude held slots
-            if is_slot_held(request.data.get('barber') or DEFAULT_BARBER, date, time, exclude_user=request.user):
+            if is_slot_held(barber_input, date, time, exclude_user=request.user):
                 return conflict_response
 
             try:
@@ -1139,7 +1142,7 @@ def _delay_collisions(reservation, new_time):
     new_start = datetime.combine(reservation.date, new_time)
     new_end = new_start + timedelta(minutes=duration)
     others = Reservation.objects.filter(
-        barber=reservation.barber, date=reservation.date,
+        barber_fk=reservation.barber_fk, date=reservation.date,
         status__in=SLOT_BLOCKING_STATUSES,
     ).exclude(pk=reservation.pk).select_related('service')
     ids = []

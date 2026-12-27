@@ -26,7 +26,7 @@ from cart.availability import is_slot_held, reservation_on_slot
 from . import fidelity, sse
 from .barbers import resolve_barber
 from .emails import render_activation_email, send_html_email
-from .models import DEFAULT_BARBER, Reservation, Service, User
+from .models import Reservation, Service, User
 from .permissions import IsAdmin, IsBarber
 from .phone import normalize_phone
 from .recommendations import salon_now
@@ -128,10 +128,14 @@ class QuickReservationView(APIView):
         phone_e164 = normalize_phone(data['phone'])
         if phone_e164 is None:
             raise WalkInError('invalid_phone', 'Numéro de téléphone invalide')
-        # Aucun lien en base entre un compte barbier et son agenda.
-        barber = data.get('barber') or (DEFAULT_BARBER if IsAdmin().has_permission(request, self) else None)
-        if barber is None:
+        # Chantier #16 Phase 3 Commit 4 — barber_id requis : la FK est la source
+        # de vérité et il n'y a plus de défaut implicite (admin ou autre).
+        barber_id = data.get('barber_id')
+        if barber_id is None:
             raise WalkInError('barber_required', 'Précisez le barbier.')
+        barber = resolve_barber(barber_id)
+        if barber is None:
+            raise WalkInError('barber_not_found', 'Barbier introuvable.', status.HTTP_404_NOT_FOUND)
         # Un créneau déjà commencé aujourd'hui reste permis : le client est là.
         if day < salon_now().date():
             raise WalkInError('past_date', 'Cette date est déjà passée.')
@@ -148,16 +152,13 @@ class QuickReservationView(APIView):
             )
             try:
                 with transaction.atomic():
-                    # Chantier #16 Phase 3 Commit 2 — résolution FK à partir
-                    # du prénom choisi par le salon (None toléré si barbier
-                    # pas encore seedé, le commit 4 l'imposera).
                     reservation = Reservation.objects.create(
-                        user=client, service=service, date=day, time=at, barber=barber,
-                        barber_fk=resolve_barber(barber),
+                        user=client, service=service, date=day, time=at,
+                        barber_fk=barber,
                         status='confirmed', payment_status='unpaid',
                     )
             except IntegrityError:
-                # Créneau pris entre-temps (unique_active_reservation_slot_per_barber).
+                # Créneau pris entre-temps (unique_active_reservation_slot_per_barber_fk).
                 raise slot_taken
             # Au client, pas au coiffeur : l'annulation les retire au client.
             fidelity.award_reservation_points(client, reservation)

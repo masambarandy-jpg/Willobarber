@@ -17,8 +17,8 @@ from rest_framework.test import APIClient
 from cart.availability import is_slot_held
 from cart.emails import render_cart_confirmation_email
 from cart.models import Cart, CartItem
-from cart.test_api import DAY, add, client_for, intent, other, papa, services  # noqa: F401 (fixtures)
-from core.models import Reservation
+from cart.test_api import DAY, add, client_for, intent, other, papa, services, willo  # noqa: F401 (fixtures)
+from core.models import Barber, Reservation
 
 SECRET = 'whsec_cart_test'
 PI = 'pi_cart_1'
@@ -35,11 +35,11 @@ def make_cart(user, services, status=Cart.STATUS_CHECKOUT, pi=PI, expires_in=tim
     adult, child = services
     cart = Cart.objects.create(user=user, status=status, stripe_payment_intent_id=pi,
                                total_amount=Decimal('55.00'), expires_at=timezone.now() + expires_in)
-    CartItem.objects.create(cart=cart, service=adult, barber='Willo', date=DAY, time=time(11, 0),
+    CartItem.objects.create(cart=cart, service=adult, barber_fk=Barber.objects.get(name__istartswith='Willo '), date=DAY, time=time(11, 0),
                             price_at_add=Decimal('25.00'), is_held=True)
-    CartItem.objects.create(cart=cart, service=child, barber='Willo', date=DAY, time=time(11, 30),
+    CartItem.objects.create(cart=cart, service=child, barber_fk=Barber.objects.get(name__istartswith='Willo '), date=DAY, time=time(11, 30),
                             beneficiary_name='Lucas', price_at_add=Decimal('15.00'), is_held=True)
-    CartItem.objects.create(cart=cart, service=child, barber='Willo', date=DAY, time=time(12, 0),
+    CartItem.objects.create(cart=cart, service=child, barber_fk=Barber.objects.get(name__istartswith='Willo '), date=DAY, time=time(12, 0),
                             beneficiary_name='Noah', price_at_add=Decimal('15.00'), is_held=True)
     return cart
 
@@ -115,7 +115,7 @@ def test_missing_secret_is_503(settings, db):
 def test_succeeded_with_slot_taken_meanwhile_refunds_everything(refund, refund_emails, services, papa, other):
     cart = make_cart(papa, services)
     # RDV posé par le salon sur le créneau de Noah pendant le paiement.
-    Reservation.objects.create(user=other, service=services[1], date=DAY, time=time(12, 0), barber='Willo')
+    Reservation.objects.create(user=other, service=services[1], date=DAY, time=time(12, 0), barber_fk=Barber.objects.get(name__istartswith='Willo '))
 
     assert send_event('payment_intent.succeeded').status_code == 200
     assert send_event('payment_intent.succeeded').status_code == 200   # renvoi Stripe
@@ -175,9 +175,10 @@ def test_payment_failed_reopens_cart_and_cancels_intent(cancel, services, papa):
 
 def test_checkout_hold_survives_expiry_but_open_hold_does_not(services, papa, other):
     make_cart(papa, services, expires_in=-timedelta(minutes=30))
-    assert is_slot_held('Willo', DAY, time(11, 0))
+    willo = Barber.objects.get(name__istartswith='Willo ')
+    assert is_slot_held(willo, DAY, time(11, 0))
     Cart.objects.filter(user=papa).update(status=Cart.STATUS_OPEN)
-    assert not is_slot_held('Willo', DAY, time(11, 0))
+    assert not is_slot_held(willo, DAY, time(11, 0))
 
 
 # --- expire_carts ----------------------------------------------------------

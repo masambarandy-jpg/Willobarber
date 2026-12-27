@@ -9,7 +9,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from cart.models import Cart, CartItem
-from core.models import Barbershop, Reservation, Service, User
+from core.models import Barber, Barbershop, Reservation, Service, User
 
 STRIPE_CREATE = 'cart.views.stripe.PaymentIntent.create'
 STRIPE_RETRIEVE = 'cart.views.stripe.PaymentIntent.retrieve'
@@ -31,7 +31,14 @@ def intent(status='requires_payment_method', pi_id='pi_cart_1'):
 
 
 @pytest.fixture
-def services(db):
+def willo(db):
+    Barber.objects.all().delete()
+    return Barber.objects.create(name='Willo Diallo', role='Fondateur', status='Actif', is_active=True)
+
+
+@pytest.fixture
+def services(db, willo):
+    # willo garantit qu'un Barber actif existe pour les CartItem / Reservation.
     owner = User.objects.create_user(username='owner', email='owner@test.local', password='x', role='admin')
     shop = Barbershop.objects.create(name='WilloBarber', address='Bruxelles', phone='0000', owner=owner)
     adult = Service.objects.create(name='Coupe signature', category='coupe_homme', price=Decimal('25.00'), duration=30, barbershop=shop)
@@ -55,9 +62,13 @@ def client_for(user):
     return c
 
 
-def add(c, service, at, barber='Willo', **extra):
+def add(c, service, at, barber_id=None, **extra):
+    # Chantier #16 Phase 3 Commit 4 — barber_id requis. Par défaut on résout
+    # « Willo » (le willo fixture est autoused via les fonctions de test).
+    if barber_id is None:
+        barber_id = Barber.objects.get(name__istartswith='Willo ').id
     return c.post('/api/cart/items/', {
-        'service_id': service.id, 'barber': barber, 'date': DAY.isoformat(), 'time': at, **extra,
+        'service_id': service.id, 'barber_id': barber_id, 'date': DAY.isoformat(), 'time': at, **extra,
     }, format='json')
 
 
@@ -111,7 +122,7 @@ def test_add_item_rejects_invalid_slots(services, papa):
 
 
 def test_add_item_rejects_slot_taken_by_reservation(services, papa, other):
-    Reservation.objects.create(user=other, service=services[0], date=DAY, time=time(11, 0), barber='Willo')
+    Reservation.objects.create(user=other, service=services[0], date=DAY, time=time(11, 0), barber_fk=Barber.objects.get(name__istartswith='Willo '))
     c = client_for(papa)
     c.get('/api/cart/current/')
     r = add(c, services[0], '11:00')
@@ -185,7 +196,7 @@ def test_checkout_rejects_slot_reserved_meanwhile(_create, _customer, services, 
     c.get('/api/cart/current/')
     add(c, services[0], '11:00')
     # RDV créé « par la bande » (admin) sur le créneau bloqué.
-    Reservation.objects.create(user=other, service=services[0], date=DAY, time=time(11, 0), barber='Willo')
+    Reservation.objects.create(user=other, service=services[0], date=DAY, time=time(11, 0), barber_fk=Barber.objects.get(name__istartswith='Willo '))
     r = c.post('/api/cart/checkout/')
     assert r.status_code == 409 and '11:00' in r.data['error']
     assert Cart.objects.get(user=papa).status == 'open'

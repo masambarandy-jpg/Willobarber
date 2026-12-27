@@ -6,7 +6,7 @@ import pytest
 from rest_framework.test import APIClient
 
 from core import fidelity
-from core.models import Barbershop, Reservation, RewardRedemption, Service, User
+from core.models import Barber, Barbershop, Reservation, RewardRedemption, Service, User
 
 pytestmark = pytest.mark.django_db
 
@@ -17,9 +17,13 @@ def salon():
     shop = Barbershop.objects.create(name='WB', address='x', phone='x', owner=owner)
     service = Service.objects.create(name='Coupe', price=25, duration=30, barbershop=shop)
     barber = User.objects.create_user('willo', role='barber', first_name='Willo')
+    barber_fk, _ = Barber.objects.get_or_create(
+        name='Willo Diallo',
+        defaults={'role': 'Fondateur', 'status': 'Actif', 'is_active': True},
+    )
     randy = User.objects.create_user('randy', role='client', first_name='Randy')
     anna = User.objects.create_user('anna', role='client', first_name='Anna')
-    return SimpleNamespace(service=service, barber=barber, randy=randy, anna=anna)
+    return SimpleNamespace(service=service, barber=barber, barber_fk=barber_fk, randy=randy, anna=anna)
 
 
 def _auth(user):
@@ -30,7 +34,7 @@ def _auth(user):
 
 def _book(salon, user, hhmm='15:00', status='pending'):
     return Reservation.objects.create(
-        user=user, service=salon.service, barber='Willo',
+        user=user, service=salon.service, barber_fk=salon.barber_fk,
         date=date(2027, 1, 15), time=time.fromisoformat(hhmm), status=status,
     )
 

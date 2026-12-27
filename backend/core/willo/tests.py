@@ -214,9 +214,17 @@ def tuesday():
     return next_weekday(1)
 
 
+def _barber_fk(name):
+    """Chantier #16 Phase 3 Commit 4 : helper tests — résout un prénom en Barber."""
+    return Barber.objects.get(name__istartswith=f'{name} ')
+
+
 def book(user, service, barber, day, hhmm, status='pending'):
     h, m = map(int, hhmm.split(':'))
-    return Reservation.objects.create(user=user, service=service, barber=barber, date=day, time=time_cls(h, m), status=status)
+    return Reservation.objects.create(
+        user=user, service=service, barber_fk=_barber_fk(barber),
+        date=day, time=time_cls(h, m), status=status,
+    )
 
 
 def test_list_services_groups_by_category(salon, client_user):
@@ -274,7 +282,7 @@ def test_get_available_slots_exceptional_closure(salon, client_user, tuesday):
 
 def test_get_available_slots_excludes_held_cart_slots(salon, client_user, other_user, tuesday):
     cart = Cart.objects.create(user=other_user, status=Cart.STATUS_CHECKOUT, expires_at=timezone.now() + timedelta(minutes=10))
-    CartItem.objects.create(cart=cart, service=salon['coupe'], barber='Willo', date=tuesday, time=time_cls(14, 0),
+    CartItem.objects.create(cart=cart, service=salon['coupe'], barber_fk=_barber_fk('Willo'), date=tuesday, time=time_cls(14, 0),
                             price_at_add=Decimal('25'), is_held=True)
 
     result = tools.execute_get_available_slots(client_user, date=tuesday.isoformat(), barber='Willo', service_duration_minutes=30)
@@ -300,7 +308,7 @@ def test_get_available_slots_respects_service_duration(salon, client_user, tuesd
 
 
 def test_get_available_slots_any_barber_skips_inactive_and_on_leave(salon, client_user, other_user, tuesday):
-    BarberLeave.objects.create(barber='Malik', start_date=tuesday, end_date=tuesday)
+    BarberLeave.objects.create(barber_fk=_barber_fk('Malik'), start_date=tuesday, end_date=tuesday)
     book(other_user, salon['coupe'], 'Willo', tuesday, '12:00', status='pending_payment')
     result = tools.execute_get_available_slots(client_user, date=tuesday.isoformat(), barber='any', service_duration_minutes=30)
     assert result['barbers_on_leave'] == ['Malik']
@@ -424,7 +432,7 @@ def test_create_pending_reservation_refuses_taken_slot(salon, client_user, other
 
 def test_create_pending_reservation_refuses_slot_held_by_other_cart(salon, client_user, other_user, tuesday):
     cart = Cart.objects.create(user=other_user, status=Cart.STATUS_CHECKOUT, expires_at=timezone.now() + timedelta(minutes=10))
-    CartItem.objects.create(cart=cart, service=salon['coupe'], barber='Willo', date=tuesday, time=time_cls(15, 0),
+    CartItem.objects.create(cart=cart, service=salon['coupe'], barber_fk=_barber_fk('Willo'), date=tuesday, time=time_cls(15, 0),
                             price_at_add=Decimal('25'), is_held=True)
     assert _create(client_user, salon['coupe'], day=tuesday)['error'] == 'slot_taken'
 
@@ -539,13 +547,13 @@ def test_pending_payment_notifies_barber_once_paid(salon, client_user, tuesday):
 
 def test_pending_payment_cancellation_is_silent_but_frees_waitlist(salon, client_user, other_user, tuesday):
     reservation = Reservation.objects.get(pk=_create(client_user, salon['coupe'], day=tuesday)['reservation_id'])
-    WaitlistEntry.objects.create(client=other_user, barber='Willo', date=tuesday, time=time_cls(15, 0))
+    WaitlistEntry.objects.create(client=other_user, barber_fk=_barber_fk('Willo'), date=tuesday, time=time_cls(15, 0))
     with mock.patch('core.signals.waitlist.notify_slot_freed') as freed:
         reservation.status = 'cancelled_client'
         reservation.cancelled_by = 'client'
         reservation.save()
     assert not Notification.objects.filter(type__in=['rdv', 'annulation']).exists()
-    freed.assert_called_once_with('Willo', tuesday, time_cls(15, 0))
+    freed.assert_called_once_with(_barber_fk('Willo'), tuesday, time_cls(15, 0))
 
 
 # ─── Paiement et expiration des pré-réservations ─────────────────────────────

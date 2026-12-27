@@ -34,7 +34,15 @@ def build_client_profile(reservation):
         .annotate(n=Count('id'))
         .order_by('-n', 'service__name')[:FAVORITE_SERVICES_LIMIT]
     ]
-    top_barber = visits.values('barber').annotate(n=Count('id')).order_by('-n', 'barber').first()
+    top_barber = (
+        visits.filter(barber_fk__isnull=False)
+        .values('barber_fk__name')
+        .annotate(n=Count('id'))
+        .order_by('-n', 'barber_fk__name')
+        .first()
+    )
+    favorite_barber_name = top_barber['barber_fk__name'] if top_barber else None
+    favorite_barber_short = (favorite_barber_name or '').split(' ', 1)[0] or None
 
     return {
         'id': client.id,
@@ -46,5 +54,5 @@ def build_client_profile(reservation):
         'member_since': client.date_joined,
         'last_visit': last_visit,
         'favorite_services': favorite_services,
-        'favorite_barber': top_barber['barber'] if top_barber else None,
+        'favorite_barber': favorite_barber_short,
     }

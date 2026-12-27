@@ -242,13 +242,24 @@ def barber_cancellation_stats(today):
         reason: Count('barbercancellationlog', filter=Q(barbercancellationlog__reason=reason))
         for reason, _ in BarberCancellationLog.REASON_CHOICES
     }
+    # Chantier #16 Phase 3 Commit 4 : agrégation par Barber.id → nom résolu
+    # ensuite. On expose encore `barber` dans chaque ligne (prénom = premier
+    # mot du Barber.name) pour que le template admin reste iso-affichage.
     rows = (
-        Reservation.objects.filter(window).values('barber')
+        Reservation.objects.filter(window, barber_fk__isnull=False)
+        .values('barber_fk__id', 'barber_fk__name')
         .annotate(total=Count('id', distinct=True), **per_reason)
-        .order_by('barber')
+        .order_by('barber_fk__name')
     )
     stats = []
     for row in rows:
         rate = round(row['client_no_show'] / row['total'] * 100, 1) if row['total'] else 0
-        stats.append({**row, 'no_show_rate': rate, 'flagged': rate > NO_SHOW_ALERT_RATE})
+        full_name = row.pop('barber_fk__name') or ''
+        row.pop('barber_fk__id', None)
+        stats.append({
+            **row,
+            'barber': full_name.split(' ', 1)[0],
+            'no_show_rate': rate,
+            'flagged': rate > NO_SHOW_ALERT_RATE,
+        })
     return stats
