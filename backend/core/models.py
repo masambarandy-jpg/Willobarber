@@ -364,6 +364,14 @@ class Reservation(models.Model):
     amount_paid = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
     child_count = models.PositiveSmallIntegerField(default=1)
     barber = models.CharField(max_length=20, choices=BARBER_CHOICES, default=DEFAULT_BARBER)
+    # Chantier #16 Phase 3 : FK vers Barber, co-existe avec `barber` (string) le
+    # temps de la migration. Nullable pour laisser passer d'anciennes lignes et
+    # des flows V1 qui n'envoient que le prénom. PROTECT pour ne pas perdre
+    # l'historique si on tente de supprimer un barbier référencé (le CRUD fait
+    # du soft-delete, cf. is_active).
+    barber_fk = models.ForeignKey(
+        'Barber', null=True, blank=True, on_delete=models.PROTECT, related_name='+',
+    )
     qr_code = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
     checked_in = models.BooleanField(default=False)
     checked_in_at = models.DateTimeField(null=True, blank=True)
@@ -408,6 +416,15 @@ class Reservation(models.Model):
                 fields=['barber', 'date', 'time'],
                 condition=models.Q(status__in=SLOT_BLOCKING_STATUSES),
                 name='unique_active_reservation_slot_per_barber',
+            ),
+            # Chantier #16 Phase 3 : dual constraint sur la FK pour éviter la
+            # fenêtre de double-booking pendant la migration string → FK.
+            # L'ancienne contrainte string disparaîtra au commit 4, quand tous
+            # les writes passeront par `barber_fk`.
+            models.UniqueConstraint(
+                fields=['barber_fk', 'date', 'time'],
+                condition=models.Q(status__in=SLOT_BLOCKING_STATUSES, barber_fk__isnull=False),
+                name='unique_active_reservation_slot_per_barber_fk',
             ),
         ]
 
@@ -468,6 +485,11 @@ class WaitlistEntry(models.Model):
     que le client ne l'a pas réservé (cf. waitlist.py)."""
     client = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='waitlist_entries')
     barber = models.CharField(max_length=20, choices=BARBER_CHOICES)
+    # Chantier #16 Phase 3 : FK cohabite avec `barber` (string) le temps de la
+    # migration (cf. commentaire Reservation.barber_fk).
+    barber_fk = models.ForeignKey(
+        'Barber', null=True, blank=True, on_delete=models.PROTECT, related_name='+',
+    )
     date = models.DateField()
     time = models.TimeField()
     service_name = models.CharField(max_length=100, blank=True)
@@ -496,6 +518,11 @@ class BarberLeave(models.Model):
     BARBER_CHOICES = BARBER_CHOICES
 
     barber = models.CharField(max_length=20, choices=BARBER_CHOICES)
+    # Chantier #16 Phase 3 : FK cohabite avec `barber` (string) le temps de la
+    # migration (cf. commentaire Reservation.barber_fk).
+    barber_fk = models.ForeignKey(
+        'Barber', null=True, blank=True, on_delete=models.PROTECT, related_name='+',
+    )
     start_date = models.DateField()
     end_date = models.DateField()
     reason = models.CharField(max_length=200, blank=True, default='Congé')
