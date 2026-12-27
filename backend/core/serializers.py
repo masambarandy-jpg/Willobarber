@@ -4,6 +4,7 @@ from django.utils import timezone
 from rest_framework import serializers
 from .barbers import resolve_barber, string_fallback
 from .loyalty import reservation_points
+from .metrics import record_barber_input
 from .models import BARBER_CHOICES, DEFAULT_BARBER, BarberCancellationLog, User, Barbershop, Barber, Service, Reservation, ClientMedia, ClosedPeriod, OpeningHours, Review, WaitlistEntry, BarberLeave, Notification, NotificationPreference, PaymentCard
 
 
@@ -29,6 +30,7 @@ def _preresolve_barber_id(data):
         raise serializers.ValidationError({'barber_id': 'Barbier introuvable.'})
     data = data.copy() if hasattr(data, 'copy') else dict(data)
     data['barber'] = string_fallback(resolved)
+    record_barber_input('write', 'id')
     return data, resolved
 
 
@@ -57,6 +59,7 @@ def _apply_dual_barber_input(attrs, instance, context):
             DeprecationWarning,
             stacklevel=2,
         )
+        record_barber_input('write', 'string')
         return attrs
     # Create sans entrée barbier : Reservation a un default string ("Willo")
     # mais pas de default FK — on résout la default pour peupler la FK aussi.

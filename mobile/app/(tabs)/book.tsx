@@ -495,7 +495,11 @@ export default function BookScreen() {
         const noteSuffix = isCounter && count > 1 ? ` (Enfant ${i + 1}/${count})` : '';
         const created = await reservationsApi.create({
           service: serviceIdMap[booking.service?.id ?? ''] ?? undefined as any,
+          // Chantier #16 Phase 3 Commit 3 — dual-envoi : `barber_id` (préféré
+          // par le serveur) quand on a le pk Django, string (compat V1) en
+          // plus pour continuer à satisfaire l'ancien unique_together.
           barber: (booking.barber?.name ?? 'Willo') as BarberName,
+          ...(booking.barber?.apiId ? { barber_id: booking.barber.apiId } : {}),
           date: dateStr,
           time: slotTimes[i],
           notes: `Barbier: ${booking.barber?.name || 'Willo'}${noteSuffix}`,
@@ -682,7 +686,9 @@ export default function BookScreen() {
     try {
       const next = await addToBookingCart({
         service_id: serviceIdNum,
+        // Chantier #16 Phase 3 Commit 3 — dual-envoi barbier.
         barber: booking.barber.name as BarberName,
+        ...(booking.barber.apiId ? { barber_id: booking.barber.apiId } : {}),
         date: dateStr,
         time: booking.time,
         beneficiary_name: beneficiaryName.trim() || null,

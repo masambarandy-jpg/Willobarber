@@ -178,7 +178,12 @@ export type BarberName = 'Willo' | 'Malik' | 'Idris';
 
 export interface CreateReservationPayload {
   service: number;
+  // Chantier #16 Phase 3 Commit 3 — `barber_id` (int, pk Django) prioritaire
+  // côté serveur ; `barber` (string) resté exposé pour les clients historiques
+  // (site vitrine en V1 encore). Le mobile envoie les deux tant que le
+  // backend n'a pas droppé la CharField (Commit 4).
   barber?: BarberName;
+  barber_id?: number;
   date: string;
   time: string;
   notes?: string;
