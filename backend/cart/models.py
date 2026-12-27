@@ -80,6 +80,11 @@ class CartItem(models.Model):
     # Prénom du barbier, comme Reservation.barber (pas de FK vers Barber : la
     # contrainte d'unicité des créneaux porte sur ce prénom).
     barber = models.CharField(max_length=20, choices=BARBER_CHOICES)
+    # Chantier #16 Phase 3 : FK cohabite avec `barber` (string) le temps de la
+    # migration (cf. commentaire Reservation.barber_fk côté core).
+    barber_fk = models.ForeignKey(
+        'core.Barber', null=True, blank=True, on_delete=models.PROTECT, related_name='+',
+    )
     # date + time séparés, comme Reservation (heure locale Bruxelles).
     date = models.DateField()
     time = models.TimeField()
