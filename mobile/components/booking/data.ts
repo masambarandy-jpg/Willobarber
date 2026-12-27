@@ -16,6 +16,12 @@ export interface StaticService {
 
 export interface StaticBarber {
   id: string;
+  /** Chantier #16 Phase 3 Commit 3 — pk Django du Barber. Peuplé par
+   *  `mapApiBarberToStatic` quand le profil vient de `GET /api/barbers/` ;
+   *  `undefined` pour les 3 entrées statiques servies hors ligne (fallback
+   *  réseau). La création de RDV envoie `barber_id` quand il est présent,
+   *  sinon retombe sur le champ string historique. */
+  apiId?: number;
   initial: string;
   name: string;
   role: string;
@@ -196,10 +202,14 @@ export function mapApiBarberToStatic(b: ApiBarberRow): StaticBarber {
   const normalized = (b.name ?? '').trim().toLowerCase();
   const historical = (['willo', 'malik', 'idris'] as const).find((slug) => normalized.startsWith(slug));
   if (historical) {
-    return BARBERS.find((x) => x.id === historical) ?? BARBERS[0];
+    const staticProfile = BARBERS.find((x) => x.id === historical) ?? BARBERS[0];
+    // Préserve le pk serveur pour pouvoir envoyer `barber_id` au POST reservations
+    // (chantier #16 Phase 3 Commit 3).
+    return { ...staticProfile, apiId: b.id };
   }
   return {
     id: `api-${b.id}`,
+    apiId: b.id,
     initial: (b.name ?? '?').charAt(0).toUpperCase(),
     name: b.name,
     role: (b.role ?? 'BARBIER').toUpperCase(),

@@ -34,7 +34,7 @@ from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, 
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.enums import TA_RIGHT, TA_CENTER
 from reportlab.lib.colors import HexColor
-from rest_framework import viewsets, status
+from rest_framework import serializers as drf_serializers, viewsets, status
 from rest_framework.views import APIView
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.response import Response
@@ -49,7 +49,9 @@ from django.template.response import TemplateResponse
 from django.utils import timezone
 from boutique.pricing import OrderPricingError, price_order, to_cents
 from cart.availability import held_times, is_slot_held  # cart: exclude held slots
-from .barbers import display_barber, resolve_barber
+from .barbers import (
+    BarberFilterError, display_barber, filter_by_barber_q, parse_barber_filter, resolve_barber,
+)
 from .cancellations import (
     CANCELLABLE_STATUSES, LATE_STATUS, NO_SHOW_GRACE, REFUND_FAILED_MESSAGE, apply_cancellation, handle_refund_webhook,
     CHILD_CANCEL_ERROR, cancel_active_reservations, cancel_for_client, has_started,
@@ -219,6 +221,18 @@ class BarberLeaveViewSet(viewsets.ModelViewSet):
         if self.action in ('list', 'retrieve'):
             return [AllowAny()]
         return [IsStaffRole()]
+
+    def get_queryset(self):
+        # Filtre barbier (V2 `?barber_id=` prioritaire, V1 `?barber=` en
+        # fallback). Un input invalide (id inconnu, format KO) remonte en 400
+        # via `BarberFilterError` que DRF converti en ValidationError.
+        qs = BarberLeave.objects.all()
+        try:
+            parsed = parse_barber_filter(self.request.query_params)
+        except BarberFilterError as exc:
+            raise drf_serializers.ValidationError({exc.field: exc.message})
+        q = filter_by_barber_q(parsed['resolved'], parsed['legacy_string'])
+        return qs.filter(q)
 
 
 class NotificationViewSet(viewsets.ModelViewSet):
@@ -418,8 +432,12 @@ def waitlist_for_slot(request):
                         status=status.HTTP_400_BAD_REQUEST)
 
     entries = WaitlistEntry.objects.filter(date=day).select_related('client').order_by('time', 'created_at')
-    if params.get('barber'):
-        entries = entries.filter(barber=params['barber'])
+    try:
+        parsed = parse_barber_filter(params)
+    except BarberFilterError as exc:
+        return Response({'error': exc.message, 'code': exc.code}, status=status.HTTP_400_BAD_REQUEST)
+    if parsed['resolved'] is not None or parsed['legacy_string']:
+        entries = entries.filter(filter_by_barber_q(parsed['resolved'], parsed['legacy_string']))
     if at:
         entries = entries.filter(time=at)
     data = [
@@ -482,14 +500,28 @@ def available_slots(request):
     except ValueError:
         return Response({'error': 'Format de date invalide (YYYY-MM-DD attendu).'}, status=status.HTTP_400_BAD_REQUEST)
 
-    # Agenda du barbier choisi (prénom, cf. BARBER_CHOICES) ; sans paramètre,
-    # celui du barbier par défaut (anciennes versions de l'app).
-    barber = request.query_params.get('barber') or DEFAULT_BARBER
-    if barber not in dict(BARBER_CHOICES):
-        return Response({'error': 'Barbier inconnu.'}, status=status.HTTP_400_BAD_REQUEST)
+    # Agenda du barbier choisi. Priorité au `barber_id` (V2, source FK), avec
+    # fallback sur l'ancienne string (V1 — BARBER_CHOICES) pour garder la
+    # route utilisable depuis le site vitrine en V1. Sans paramètre, barbier
+    # par défaut (anciennes versions de l'app).
+    try:
+        parsed = parse_barber_filter(request.query_params)
+    except BarberFilterError as exc:
+        return Response({'error': exc.message, 'code': exc.code}, status=status.HTTP_400_BAD_REQUEST)
+    if parsed['resolved'] is not None:
+        barber = parsed['legacy_string']
+    elif parsed['legacy_string']:
+        barber = parsed['legacy_string']
+        if barber not in dict(BARBER_CHOICES):
+            return Response({'error': 'Barbier inconnu.'}, status=status.HTTP_400_BAD_REQUEST)
+    else:
+        barber = DEFAULT_BARBER
 
+    leaves_q = filter_by_barber_q(parsed['resolved'], barber)
     on_leave = BarberLeave.objects.filter(
-        barber=barber, start_date__lte=requested_date, end_date__gte=requested_date,
+        leaves_q,
+        start_date__lte=requested_date,
+        end_date__gte=requested_date,
     ).exists()
     # Jour fermé (horaires hebdo du salon ou fermeture exceptionnelle) : aucun créneau.
     span = day_hours(requested_date)
@@ -499,7 +531,7 @@ def available_slots(request):
     booked_hhmm = {
         t.strftime('%H:%M')
         for t in Reservation.objects
-            .filter(barber=barber, date=requested_date)
+            .filter(filter_by_barber_q(parsed['resolved'], barber), date=requested_date)
             .exclude(status__in=CANCELLED_STATUSES)
             .values_list('time', flat=True)
     }
@@ -563,9 +595,21 @@ def nearest_slots(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    barber = params.get('barber')
-    if barber and barber not in dict(BARBER_CHOICES):
-        return Response({'error': 'Barbier inconnu.'}, status=status.HTTP_400_BAD_REQUEST)
+    # `barber_id` (V2) prioritaire ; fallback string (V1). Si la string ne
+    # résout pas et ne figure pas dans BARBER_CHOICES, on renvoie 400 comme
+    # avant (l'algorithme suggestions tourne en string, cf. commit 4 plus tard).
+    try:
+        parsed = parse_barber_filter(params)
+    except BarberFilterError as exc:
+        return Response({'error': exc.message, 'code': exc.code}, status=status.HTTP_400_BAD_REQUEST)
+    if parsed['resolved'] is not None:
+        barber = parsed['legacy_string']
+    elif parsed['legacy_string']:
+        barber = parsed['legacy_string']
+        if barber not in dict(BARBER_CHOICES):
+            return Response({'error': 'Barbier inconnu.'}, status=status.HTTP_400_BAD_REQUEST)
+    else:
+        barber = None
 
     try:
         count = int(params.get('count', NEAREST_DEFAULT_COUNT))
@@ -818,12 +862,25 @@ class ReservationViewSet(viewsets.ModelViewSet):
         user = self.request.user
         is_staff = user.is_superuser or getattr(user, 'role', None) == 'admin'
         if is_staff:
-            return Reservation.objects.all()
-        queryset = Reservation.objects.filter(user=user)
-        # Coupes masquées par le client : hors de sa liste, sauf ?include_hidden=1.
-        # Le salon (branche staff ci-dessus) voit toujours tout.
-        if self.action == 'list' and self.request.query_params.get('include_hidden') != '1':
-            queryset = queryset.filter(hidden_by_client=False)
+            queryset = Reservation.objects.all()
+        else:
+            queryset = Reservation.objects.filter(user=user)
+            # Coupes masquées par le client : hors de sa liste, sauf ?include_hidden=1.
+            # Le salon (branche staff ci-dessus) voit toujours tout.
+            if self.action == 'list' and self.request.query_params.get('include_hidden') != '1':
+                queryset = queryset.filter(hidden_by_client=False)
+        # Chantier #16 Phase 3 Commit 3 — filtre barbier dispo sur /reservations/
+        # pour le dashboard et les futures vues coiffeur. Priorité barber_id,
+        # fallback string. No-op si rien n'est passé.
+        if self.action == 'list':
+            try:
+                parsed = parse_barber_filter(self.request.query_params)
+            except BarberFilterError as exc:
+                raise drf_serializers.ValidationError({exc.field: exc.message})
+            if parsed['resolved'] is not None or parsed['legacy_string']:
+                queryset = queryset.filter(
+                    filter_by_barber_q(parsed['resolved'], parsed['legacy_string'])
+                )
         return queryset
 
     # Champs qu'un client n'est jamais autorisé à modifier lui-même — seul le

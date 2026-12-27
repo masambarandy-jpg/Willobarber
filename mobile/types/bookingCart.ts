@@ -34,7 +34,12 @@ export interface BookingCart {
 
 export interface AddBookingCartItemPayload {
   service_id: number;
+  // Chantier #16 Phase 3 Commit 3 — même dual-input que CreateReservationPayload.
+  // Le mobile envoie `barber_id` quand il est connu (profil servi par
+  // `GET /api/barbers/`) et garde `barber` string pour les 3 profils statiques
+  // servis hors ligne.
   barber: BarberName;
+  barber_id?: number;
   date: string; // YYYY-MM-DD
   time: string; // HH:MM
   beneficiary_name?: string | null;

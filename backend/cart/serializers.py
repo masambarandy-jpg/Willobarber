@@ -3,6 +3,7 @@ import warnings
 from rest_framework import serializers
 
 from core.barbers import resolve_barber, string_fallback
+from core.metrics import record_barber_input
 from core.models import Service
 
 from .availability import slot_problem
@@ -59,6 +60,7 @@ class CartItemCreateSerializer(serializers.Serializer):
                 raise serializers.ValidationError({'barber_id': 'Barbier introuvable.'})
             attrs['barber_fk'] = resolved
             attrs['barber'] = string_fallback(resolved)
+            record_barber_input('write', 'id')
         elif barber_string:
             resolved = resolve_barber(barber_string)
             if resolved is not None:
@@ -68,6 +70,7 @@ class CartItemCreateSerializer(serializers.Serializer):
                 DeprecationWarning,
                 stacklevel=2,
             )
+            record_barber_input('write', 'string')
         else:
             raise serializers.ValidationError({'barber': 'barber ou barber_id requis.'})
 
