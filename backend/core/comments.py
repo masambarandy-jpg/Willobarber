@@ -9,6 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from . import sse
+from .barbers import display_barber
 from .recommendations import SALON_TZ, create_client_notification
 from .serializers import ReviewSerializer
 
@@ -73,7 +74,7 @@ def save_reply(review, text):
         'type': 'new_comment_reply',
         'reservation_id': reservation.id,
         'review_id': review.id,
-        'barber_name': reservation.barber,
+        'barber_name': display_barber(reservation),
         'reply': text,
         'message': message,
         'notification_id': notification.id,

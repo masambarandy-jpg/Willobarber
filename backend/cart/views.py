@@ -96,8 +96,11 @@ class CartItemListView(APIView):
             release_stale_holds(barber, day, at, now)
             try:
                 with transaction.atomic():
+                    # Chantier #16 Phase 3 Commit 2 — dual-write : la FK vient
+                    # du serializer (résolue depuis barber_id ou la string V1).
                     item = CartItem.objects.create(
                         cart=cart, service=data['service'], barber=barber, date=day, time=at,
+                        barber_fk=data.get('barber_fk'),
                         beneficiary_name=data.get('beneficiary_name'),
                         price_at_add=data['service'].price,  # snapshot du prix en base
                         is_held=True,

@@ -20,6 +20,7 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 
 from cart.availability import held_times, is_slot_held, reservation_on_slot
+from core.barbers import resolve_barber
 from core.models import (
     BARBER_CHOICES, CANCELLED_STATUSES, SLOT_BLOCKING_STATUSES,
     Barber, BarberLeave, ClientMedia, ClosedPeriod, PhotoAnalysis, Reservation, Service,
@@ -594,9 +595,12 @@ def _book(user, service, barber, day, at):
         try:
             with transaction.atomic():
                 # Pas de points fidélité ni d'email de confirmation : ils
-                # viendront avec le paiement.
+                # viendront avec le paiement. Chantier #16 Phase 3 Commit 2 :
+                # dual-write FK pour que les nouveaux consommateurs (dashboard,
+                # SSE, factures) pointent sur le Barber canonique.
                 return Reservation.objects.create(
-                    user=user, service=service, barber=barber, date=day, time=at, status='pending_payment',
+                    user=user, service=service, barber=barber, date=day, time=at,
+                    barber_fk=resolve_barber(barber), status='pending_payment',
                 )
         except IntegrityError:
             return None

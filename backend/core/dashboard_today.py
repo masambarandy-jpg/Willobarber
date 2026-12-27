@@ -24,6 +24,7 @@ from rest_framework.views import APIView
 from rest_framework.decorators import api_view, permission_classes
 
 from . import sse
+from .barbers import display_barber
 from .models import Reservation, SLOT_BLOCKING_STATUSES
 from .permissions import IsAdmin, IsBarber
 from .recommendations import SALON_TZ
@@ -70,7 +71,7 @@ def _reservation_card(reservation, now=None):
         'client_phone': user.phone or '',
         'profile_picture': user.profile_picture or None,
         'service_name': reservation.service.name,
-        'barber': reservation.barber,
+        'barber': display_barber(reservation),
         'date': reservation.date.isoformat(),
         'time': reservation.time.strftime('%H:%M'),
         'price': float(reservation.service.price),

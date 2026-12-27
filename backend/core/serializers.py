@@ -1,7 +1,70 @@
+import warnings
+
 from django.utils import timezone
 from rest_framework import serializers
+from .barbers import resolve_barber, string_fallback
 from .loyalty import reservation_points
-from .models import BARBER_CHOICES, BarberCancellationLog, User, Barbershop, Barber, Service, Reservation, ClientMedia, ClosedPeriod, OpeningHours, Review, WaitlistEntry, BarberLeave, Notification, NotificationPreference, PaymentCard
+from .models import BARBER_CHOICES, DEFAULT_BARBER, BarberCancellationLog, User, Barbershop, Barber, Service, Reservation, ClientMedia, ClosedPeriod, OpeningHours, Review, WaitlistEntry, BarberLeave, Notification, NotificationPreference, PaymentCard
+
+
+def _preresolve_barber_id(data):
+    """Chantier #16 Phase 3 Commit 2 — à appeler depuis `to_internal_value`
+    avant `super()`.
+
+    Si `barber_id` est fourni, le résout et injecte le prénom dans
+    `data['barber']` pour que l'UniqueTogetherValidator (basé sur la vieille
+    unique_together `barber, date, time`) trouve la string requise. Retourne
+    `(data, Barber|None)` — le `Barber` à poser sur `attrs['barber_fk']` après
+    `super().to_internal_value(…)`.
+    """
+    barber_id_raw = data.get('barber_id')
+    if barber_id_raw in (None, ''):
+        return data, None
+    try:
+        bid = int(barber_id_raw)
+    except (TypeError, ValueError):
+        raise serializers.ValidationError({'barber_id': 'Barbier invalide.'})
+    resolved = resolve_barber(bid)
+    if resolved is None:
+        raise serializers.ValidationError({'barber_id': 'Barbier introuvable.'})
+    data = data.copy() if hasattr(data, 'copy') else dict(data)
+    data['barber'] = string_fallback(resolved)
+    return data, resolved
+
+
+def _apply_dual_barber_input(attrs, instance, context):
+    """Chantier #16 Phase 3 Commit 2 — complète `attrs` avec `barber_fk`
+    quand seule la string a été fournie (V1) ou quand rien n'a été fourni
+    (default model) ; à appeler depuis `.validate(attrs)` après `super()`.
+    Cas `barber_id` : déjà traité par `_preresolve_barber_id`, `attrs` contient
+    alors `barber` (string) et sera complété par le serializer via
+    `attrs['barber_fk']` posé directement par `to_internal_value`.
+    """
+    # `barber_id` n'est pas un champ modèle : on le retire au cas où super()
+    # le remet dans attrs.
+    attrs.pop('barber_id', None)
+    if 'barber_fk' in attrs:
+        return attrs
+    barber_string = attrs.get('barber') or ''
+    if barber_string:
+        resolved = resolve_barber(barber_string)
+        if resolved is not None:
+            attrs['barber_fk'] = resolved
+        # Dette release mobile suivante : les clients V1 ne connaissent que la
+        # string. On trace une fois pour quantifier le trafic restant.
+        warnings.warn(
+            f"barber input is a string ({barber_string!r}); migrate client to barber_id",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return attrs
+    # Create sans entrée barbier : Reservation a un default string ("Willo")
+    # mais pas de default FK — on résout la default pour peupler la FK aussi.
+    if instance is None:
+        resolved = resolve_barber(DEFAULT_BARBER)
+        if resolved is not None:
+            attrs['barber_fk'] = resolved
+    return attrs
 
 
 class UniquePhoneMixin:
@@ -99,6 +162,15 @@ class ReservationSerializer(serializers.ModelSerializer):
     service_price = serializers.DecimalField(source='service.price', max_digits=6, decimal_places=2, read_only=True)
     service_category = serializers.CharField(source='service.category', read_only=True)
     qr_code = serializers.CharField(read_only=True)
+    # Chantier #16 Phase 3 Commit 2 — dual-input barber :
+    # - `barber` (string) : compat V1, choices relâchés pour accueillir les
+    #   barbiers dynamiques (commit 4). Default pour satisfaire
+    #   UniqueTogetherValidator quand le client V1 ne l'envoie pas.
+    # - `barber_id` : nouveau canal préféré (lu, FK résolue, prénom écrit).
+    # - `barber_name` : miroir lecture du `Barber.name` complet.
+    barber = serializers.CharField(required=False, allow_blank=True, default=DEFAULT_BARBER)
+    barber_id = serializers.IntegerField(required=False, write_only=True, min_value=1)
+    barber_name = serializers.SerializerMethodField(read_only=True)
     # Points gagnés avec ce RDV (historique fidélité de l'app).
     loyalty_points = serializers.SerializerMethodField()
     # Bouton « Appeler le client » du dashboard coiffeur.
@@ -125,6 +197,21 @@ class ReservationSerializer(serializers.ModelSerializer):
         if not pending:
             return None
         return {'id': pending.id, 'amount_eur': float(pending.amount_eur)}
+
+    def get_barber_name(self, obj):
+        if obj.barber_fk_id and obj.barber_fk is not None:
+            return obj.barber_fk.name
+        return obj.barber or ''
+
+    def to_internal_value(self, data):
+        data, resolved = _preresolve_barber_id(data)
+        attrs = super().to_internal_value(data)
+        if resolved is not None:
+            attrs['barber_fk'] = resolved
+        return attrs
+
+    def validate(self, attrs):
+        return _apply_dual_barber_input(attrs, self.instance, self.context)
 
     def validate_parent_reservation(self, parent):
         # Lien fixé une fois pour toutes à la création, vers un RDV actif du même
@@ -164,6 +251,8 @@ class ReservationSerializer(serializers.ModelSerializer):
             'amount_paid',
             'child_count',
             'barber',
+            'barber_id',
+            'barber_name',
             'qr_code',
             'checked_in',
             'checked_in_at',
@@ -284,16 +373,33 @@ class OpeningHoursSerializer(serializers.ModelSerializer):
 
 
 class BarberLeaveSerializer(serializers.ModelSerializer):
+    # Chantier #16 Phase 3 Commit 2 — dual-input barber (cf. ReservationSerializer).
+    barber = serializers.CharField(required=False, allow_blank=True)
+    barber_id = serializers.IntegerField(required=False, write_only=True, min_value=1)
+    barber_name = serializers.SerializerMethodField(read_only=True)
+
     class Meta:
         model = BarberLeave
-        fields = ['id', 'barber', 'start_date', 'end_date', 'reason', 'created_at']
+        fields = ['id', 'barber', 'barber_id', 'barber_name', 'start_date', 'end_date', 'reason', 'created_at']
+
+    def get_barber_name(self, obj):
+        if obj.barber_fk_id and obj.barber_fk is not None:
+            return obj.barber_fk.name
+        return obj.barber or ''
+
+    def to_internal_value(self, data):
+        data, resolved = _preresolve_barber_id(data)
+        attrs = super().to_internal_value(data)
+        if resolved is not None:
+            attrs['barber_fk'] = resolved
+        return attrs
 
     def validate(self, attrs):
         start = attrs.get('start_date', getattr(self.instance, 'start_date', None))
         end = attrs.get('end_date', getattr(self.instance, 'end_date', None))
         if start and end and end < start:
             raise serializers.ValidationError({'end_date': 'La date de fin doit être après la date de début.'})
-        return attrs
+        return _apply_dual_barber_input(attrs, self.instance, self.context)
 
 
 class ReviewSerializer(serializers.ModelSerializer):
@@ -301,7 +407,9 @@ class ReviewSerializer(serializers.ModelSerializer):
     client_name = serializers.SerializerMethodField()
     service_name = serializers.SerializerMethodField()
     reservation_date = serializers.SerializerMethodField()
-    barber_name = serializers.CharField(source='reservation.barber', read_only=True)
+    # Chantier #16 Phase 3 Commit 2 — préfère le Barber.name (FK) à la string
+    # historique quand la FK est peuplée.
+    barber_name = serializers.SerializerMethodField(read_only=True)
     reply = serializers.CharField(read_only=True, allow_null=True)
     replied_at = serializers.DateTimeField(read_only=True, allow_null=True)
 
@@ -321,18 +429,46 @@ class ReviewSerializer(serializers.ModelSerializer):
     def get_reservation_date(self, obj):
         return obj.reservation.date if obj.reservation else None
 
+    def get_barber_name(self, obj):
+        reservation = obj.reservation
+        if reservation is None:
+            return ''
+        if reservation.barber_fk_id and reservation.barber_fk is not None:
+            return reservation.barber_fk.name
+        return reservation.barber or ''
+
 
 class WaitlistEntrySerializer(serializers.ModelSerializer):
+    # Chantier #16 Phase 3 Commit 2 — dual-input barber (cf. ReservationSerializer).
+    barber = serializers.CharField(required=False, allow_blank=True)
+    barber_id = serializers.IntegerField(required=False, write_only=True, min_value=1)
+    barber_name = serializers.SerializerMethodField(read_only=True)
+
     class Meta:
         model = WaitlistEntry
         fields = [
-            'id', 'barber', 'date', 'time', 'service_name', 'created_at', 'notified_at',
+            'id', 'barber', 'barber_id', 'barber_name', 'date', 'time', 'service_name', 'created_at', 'notified_at',
             'offer_sent_at', 'offer_expires_at', 'offer_accepted_at', 'position_snapshot',
         ]
         read_only_fields = [
             'created_at', 'notified_at',
             'offer_sent_at', 'offer_expires_at', 'offer_accepted_at', 'position_snapshot',
         ]
+
+    def get_barber_name(self, obj):
+        if obj.barber_fk_id and obj.barber_fk is not None:
+            return obj.barber_fk.name
+        return obj.barber or ''
+
+    def to_internal_value(self, data):
+        data, resolved = _preresolve_barber_id(data)
+        attrs = super().to_internal_value(data)
+        if resolved is not None:
+            attrs['barber_fk'] = resolved
+        return attrs
+
+    def validate(self, attrs):
+        return _apply_dual_barber_input(attrs, self.instance, self.context)
 
 
 class NotificationSerializer(serializers.ModelSerializer):

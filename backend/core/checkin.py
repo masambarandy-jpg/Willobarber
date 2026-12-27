@@ -23,6 +23,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .barbers import display_barber
 from .client_profile import build_client_profile
 from .email_verification import _over_limit
 from .fidelity import available_rewards, tier_for
@@ -112,7 +113,7 @@ def _build_barber_payload(user, reservation, note):
         payload['reservation'] = {
             'id': reservation.id,
             'service_name': reservation.service.name,
-            'barber': reservation.barber,
+            'barber': display_barber(reservation),
             'date': reservation.date.isoformat(),
             'time': reservation.time.strftime('%H:%M'),
             'status': reservation.status,
