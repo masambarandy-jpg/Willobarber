@@ -21,7 +21,7 @@ from django.utils import timezone
 
 from . import sse
 from .emails import JOURS_FR, format_date_fr
-from .models import CANCELLED_STATUSES, DEFAULT_BARBER, ClosedPeriod, Notification, Reservation, User
+from .models import CANCELLED_STATUSES, ClosedPeriod, Notification, Reservation, User
 from .serializers import NotificationSerializer
 from .slots import day_hours, hhmm_to_minutes, slot_times_for, slot_within_hours, weekly_hours
 
@@ -266,13 +266,20 @@ def suggest_slots(user_id, habits, exclude_slots=None, now=None, count=3):
     fav_minutes = hhmm_to_minutes(fav_time)
     fav_weekday = habits['favorite_weekday']
 
+    # Chantier #16 Phase 3 Commit 4 : « barbier par défaut » = premier Barber
+    # actif du seed (Willo). Si aucun n'est actif (dev environnement vide), on
+    # considère tous les agendas comme « pris » n'est pas pertinent : on prend
+    # tous les RDV actifs de la fenêtre sans filtrer.
+    from .models import Barber
+    default_barber = Barber.objects.filter(is_active=True).order_by('display_order', 'id').first()
+    booked_qs = Reservation.objects.filter(
+        date__range=(window_start, window_end), status__in=ACTIVE_STATUSES,
+    )
+    if default_barber is not None:
+        booked_qs = booked_qs.filter(barber_fk=default_barber)
     booked = {
         slot_key(d, t.strftime('%H:%M'))
-        # Les créneaux recommandés se réservent chez le barbier par défaut (cf.
-        # book.tsx) : seul son agenda compte.
-        for d, t in Reservation.objects
-            .filter(barber=DEFAULT_BARBER, date__range=(window_start, window_end), status__in=ACTIVE_STATUSES)
-            .values_list('date', 'time')
+        for d, t in booked_qs.values_list('date', 'time')
     }
 
     def to_slot(d, hhmm, is_preferred, reason):

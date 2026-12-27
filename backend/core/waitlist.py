@@ -43,8 +43,11 @@ def upcoming_entries(now=None):
 
 def active_slot_reservation(barber, day, at, lock=False):
     """RDV qui occupe le créneau, verrouillé si lock=True : sert de verrou
-    commun à toutes les inscriptions concurrentes sur ce créneau."""
-    qs = Reservation.objects.filter(barber=barber, date=day, time=at, status__in=SLOT_BLOCKING_STATUSES)
+    commun à toutes les inscriptions concurrentes sur ce créneau.
+
+    Chantier #16 Phase 3 Commit 4 : `barber` est un `core.Barber`.
+    """
+    qs = Reservation.objects.filter(barber_fk=barber, date=day, time=at, status__in=SLOT_BLOCKING_STATUSES)
     if lock:
         qs = qs.select_for_update()
     return qs.first()
@@ -82,7 +85,7 @@ def has_active_offer(entry, now=None):
 def _slot_has_active_offer(barber, day, at, now=None):
     now = now or timezone.now()
     return WaitlistEntry.objects.filter(
-        barber=barber, date=day, time=at,
+        barber_fk=barber, date=day, time=at,
         offer_expires_at__gt=now, offer_accepted_at__isnull=True,
     ).exists()
 
@@ -135,6 +138,8 @@ def rotate_to_next(barber, day, at, now=None):
     à rien — le gagnant garde sa priorité (règle « une offre active par créneau
     à la fois »). Sinon, le candidat le plus ancien non encore notifié reçoit
     une nouvelle offre. Renvoie l'entrée qui a reçu l'offre, ou None.
+
+    Chantier #16 Phase 3 Commit 4 : `barber` est un `core.Barber`.
     """
     now = now or timezone.now()
     if slot_start(day, at) - now < NOTIFY_MIN_LEAD:
@@ -146,7 +151,7 @@ def rotate_to_next(barber, day, at, now=None):
         WaitlistEntry.objects.select_for_update()
         .select_related('client')
         .filter(
-            barber=barber, date=day, time=at, offer_accepted_at__isnull=True,
+            barber_fk=barber, date=day, time=at, offer_accepted_at__isnull=True,
         ).order_by('created_at')
     )
     if not entries:
@@ -181,7 +186,7 @@ def expire_stale_offers(now=None):
         # et on tente de passer la main.
         entry.offer_expires_at = None
         entry.save(update_fields=['offer_expires_at'])
-        rotate_to_next(entry.barber, entry.date, entry.time, now=now)
+        rotate_to_next(entry.barber_fk, entry.date, entry.time, now=now)
     return len(expired)
 
 
@@ -195,7 +200,9 @@ def notify_slot_freed(barber, day, at, now=None):
 def slot_booked(reservation):
     """Le créneau vient d'être (re)pris : l'alerte du client qui l'a réservé
     est satisfaite, celles des autres se réarment."""
-    entries = WaitlistEntry.objects.filter(barber=reservation.barber, date=reservation.date, time=reservation.time)
+    entries = WaitlistEntry.objects.filter(
+        barber_fk=reservation.barber_fk, date=reservation.date, time=reservation.time,
+    )
     entries.filter(client_id=reservation.user_id).delete()
     entries.exclude(notified_at__isnull=True).update(
         notified_at=None, offer_sent_at=None, offer_expires_at=None,

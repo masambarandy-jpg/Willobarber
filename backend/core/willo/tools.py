@@ -22,7 +22,7 @@ from django.db import IntegrityError, transaction
 from cart.availability import held_times, is_slot_held, reservation_on_slot
 from core.barbers import resolve_barber
 from core.models import (
-    BARBER_CHOICES, CANCELLED_STATUSES, SLOT_BLOCKING_STATUSES,
+    CANCELLED_STATUSES, SLOT_BLOCKING_STATUSES,
     Barber, BarberLeave, ClientMedia, ClosedPeriod, PhotoAnalysis, Reservation, Service,
 )
 from core.recommendations import SALON_TZ, salon_now
@@ -44,7 +44,6 @@ USUAL_SERVICE_HISTORY_LIMIT = 10
 USUAL_SERVICE_MIN_HISTORY = 2
 
 WEEKDAY_NAMES = ('lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche')
-BARBER_NAMES = [key for key, _ in BARBER_CHOICES]
 
 
 TOOLS = [
@@ -200,46 +199,36 @@ def _parse_duration(value):
     return minutes
 
 
-def _barber_statuses():
-    """{prénom d'agenda: statut} d'après la fiche équipe (Barber.name = « Willo Diallo »)."""
-    statuses = {}
-    for name, status in Barber.objects.values_list('name', 'status'):
-        key = _agenda_key(name)
-        # Une fiche Actif l'emporte sur une éventuelle fiche Absent en doublon.
-        if key and statuses.get(key) != 'Actif':
-            statuses[key] = status
-    return statuses
-
-
-def _agenda_key(name):
-    """« Malik Haddad », « malik » -> « Malik » ; None si ce n'est pas un agenda du salon."""
-    first = (name or '').strip().split(' ')[0].lower()
-    return next((key for key in BARBER_NAMES if key.lower() == first), None)
-
-
 def _active_barbers():
-    """Agendas réservables, dans l'ordre de BARBER_CHOICES. Un prénom sans fiche
-    équipe reste réservable, comme dans le reste de l'app."""
-    statuses = _barber_statuses()
-    return [key for key in BARBER_NAMES if statuses.get(key, 'Actif') == 'Actif']
+    """Chantier #16 Phase 3 Commit 4 — liste des `Barber` actifs (FK, plus de prénoms en dur)."""
+    return list(
+        Barber.objects.filter(is_active=True, status='Actif').order_by('display_order', 'id')
+    )
 
 
 def _resolve_barber(value):
-    """Prénom d'agenda, ou ANY_BARBER."""
+    """Résout l'input NL du modèle vers un `Barber` ou `ANY_BARBER`.
+
+    Garde le fallback langage naturel (prénom ou nom complet, `'any'`, alias)
+    utile aux tools qui parsent ce que le LLM écrit. Retombe sur
+    `core.barbers.resolve_barber` pour la résolution par nom ; vérifie ensuite
+    que le barbier est bien dans la liste active.
+    """
     if value is None or str(value).strip().lower() in ANY_BARBER_ALIASES:
         return ANY_BARBER
-    key = _agenda_key(str(value))
-    if key is None:
+    resolved = resolve_barber(value)
+    if resolved is None:
+        active_names = ', '.join(b.agenda_key for b in _active_barbers())
         raise ToolError(
             'unknown_barber',
-            f"Barbier « {value} » inconnu. Barbiers possibles : {', '.join(BARBER_NAMES)} ou 'any'.",
+            f"Barbier « {value} » inconnu. Barbiers possibles : {active_names} ou 'any'.",
         )
-    if key not in _active_barbers():
+    if not (resolved.is_active and resolved.status == 'Actif'):
         raise ToolError(
             'barber_inactive',
-            f"{key} n'est pas disponible en ce moment. Propose un autre barbier ou le premier disponible.",
+            f"{resolved.agenda_key} n'est pas disponible en ce moment. Propose un autre barbier ou le premier disponible.",
         )
-    return key
+    return resolved
 
 
 def _check_day_open(day, now):
@@ -254,7 +243,8 @@ def _check_day_open(day, now):
 
 
 def _on_leave(barber, day):
-    return BarberLeave.objects.filter(barber=barber, start_date__lte=day, end_date__gte=day).exists()
+    """`barber` est un `core.Barber`."""
+    return BarberLeave.objects.filter(barber_fk=barber, start_date__lte=day, end_date__gte=day).exists()
 
 
 def _slot_start(day, at):
@@ -288,13 +278,14 @@ def execute_list_barbers(user):
     """Liste les barbiers actifs du salon."""
     barbers = [
         {
+            'id': barber.id,
             'name': barber.name,
             # Nom à passer à get_available_slots / create_pending_reservation.
-            'booking_name': _agenda_key(barber.name),
+            'booking_name': barber.agenda_key,
             'role': barber.role,
             'specialties': list(barber.specialties or []),
         }
-        for barber in Barber.objects.filter(status='Actif')
+        for barber in _active_barbers()
     ]
     return {'barbers': barbers, 'any_option': "'any' : premier barbier disponible"}
 
@@ -341,19 +332,21 @@ def execute_get_available_slots(user, date, service_duration_minutes, barber=ANY
     on_leave = [b for b in candidates if _on_leave(b, day)]
     candidates = [b for b in candidates if b not in on_leave]
     if not candidates:
-        names = ', '.join(on_leave) or 'aucun barbier actif'
+        names = ', '.join(b.agenda_key for b in on_leave) or 'aucun barbier actif'
         raise ToolError('barber_on_leave', f"Indisponible le {format_date_fr(day)} : {names} en congé. Propose une autre date.")
+
+    candidate_ids = [b.id for b in candidates]
 
     # Même définition d'un créneau pris que /api/slots/available/ : tout RDV non
     # annulé, plus les créneaux bloqués par le panier d'un autre client.
-    taken = {b: set() for b in candidates}
-    for b, at in (
-        Reservation.objects.filter(barber__in=candidates, date=day)
-        .exclude(status__in=CANCELLED_STATUSES).values_list('barber', 'time')
+    taken = {b.id: set() for b in candidates}
+    for bid, at in (
+        Reservation.objects.filter(barber_fk_id__in=candidate_ids, date=day)
+        .exclude(status__in=CANCELLED_STATUSES).values_list('barber_fk_id', 'time')
     ):
-        taken[b].add(at.strftime('%H:%M'))
+        taken[bid].add(at.strftime('%H:%M'))
     for b in candidates:
-        taken[b] |= held_times(b, day, exclude_user=user)
+        taken[b.id] |= held_times(b, day, exclude_user=user)
 
     hours = weekly_hours()
     slots = []
@@ -363,19 +356,20 @@ def execute_get_available_slots(user, date, service_duration_minutes, barber=ANY
             continue
         if _slot_start(day, _parse_time(hhmm)) <= now:
             continue
-        free = [b for b in candidates if hhmm not in taken[b]]
+        free = [b.agenda_key for b in candidates if hhmm not in taken[b.id]]
         if free:
             slots.append({'time': hhmm, 'barbers': free})
 
+    wanted_label = ANY_BARBER if wanted == ANY_BARBER else wanted.agenda_key
     result = {
         'date': day.isoformat(),
         'date_label': format_date_fr(day),
-        'barber': wanted,
+        'barber': wanted_label,
         'service_duration_minutes': duration,
         'slots': slots,
     }
     if on_leave:
-        result['barbers_on_leave'] = on_leave
+        result['barbers_on_leave'] = [b.agenda_key for b in on_leave]
     if not slots:
         result['message'] = "Aucun créneau libre ce jour-là pour cette prestation. Propose une autre date ou un autre barbier."
     return result
@@ -408,9 +402,10 @@ def execute_find_nearest_slots(user, service_id, datetime, barber=ANY_BARBER, co
     enriched = [
         {**s, 'date_label': format_date_fr(_parse_date(s['date']))} for s in suggestions
     ]
+    wanted_label = ANY_BARBER if wanted == ANY_BARBER else wanted.agenda_key
     result = {
         'requested_datetime': f"{day.isoformat()} {at.strftime('%H:%M')}",
-        'barber': wanted,
+        'barber': wanted_label,
         'service_id': service.id,
         'service_name': service.name,
         'slots': enriched,
@@ -434,7 +429,7 @@ def execute_get_my_upcoming_appointments(user):
         .order_by('date', 'time')
     )
     appointments = []
-    for r in reservations:
+    for r in reservations.select_related('barber_fk'):
         if _slot_start(r.date, r.time) <= now:
             continue
         appointments.append({
@@ -442,7 +437,8 @@ def execute_get_my_upcoming_appointments(user):
             'date': r.date.isoformat(),
             'date_label': format_date_fr(r.date),
             'time': r.time.strftime('%H:%M'),
-            'barber': r.barber,
+            'barber': r.barber,  # @property → prénom
+            'barber_id': r.barber_fk_id,
             'service': r.service.name,
             'price_eur': f"{r.service.price:.2f}",
             'status': r.status,
@@ -529,8 +525,9 @@ def execute_create_pending_reservation(user, service_id, barber, date, time):
 
     candidates = _active_barbers() if wanted == ANY_BARBER else [wanted]
     candidates = [b for b in candidates if not _on_leave(b, day)]
+    wanted_label = ANY_BARBER if wanted == ANY_BARBER else wanted.agenda_key
     if not candidates:
-        raise ToolError('barber_on_leave', f"{wanted} est en congé le {format_date_fr(day)}. Propose une autre date.")
+        raise ToolError('barber_on_leave', f"{wanted_label} est en congé le {format_date_fr(day)}. Propose une autre date.")
 
     for candidate in candidates:
         reservation = _book(user, service, candidate, day, at)
@@ -543,14 +540,15 @@ def execute_create_pending_reservation(user, service_id, barber, date, time):
                 'service': service.name,
                 'price_eur': f"{service.price:.2f}",
                 'duration_minutes': service.duration,
-                'barber': candidate,
+                'barber': candidate.agenda_key,
+                'barber_id': candidate.id,
                 'date': day.isoformat(),
                 'date_label': format_date_fr(day),
                 'time': hhmm,
                 'message': "Créneau pré-réservé 15 minutes : le client doit payer depuis la carte affichée dans le chat pour le confirmer.",
             }
 
-    who = 'aucun barbier' if wanted == ANY_BARBER else wanted
+    who = 'aucun barbier' if wanted == ANY_BARBER else wanted_label
     raise ToolError(
         'slot_taken',
         f"Le créneau de {hhmm} le {format_date_fr(day)} n'est plus libre ({who}). Propose d'autres horaires via get_available_slots.",
@@ -583,10 +581,10 @@ def _attach_recent_photo_analysis(user, reservation):
 
 
 def _book(user, service, barber, day, at):
-    """Crée le RDV si le créneau est libre pour ce barbier, sinon None. Mêmes
-    garde-fous que ReservationViewSet.create : verrou sur le RDV existant,
-    panier d'un autre client, puis contrainte unique en base pour la course
-    restante."""
+    """Crée le RDV si le créneau est libre pour ce barbier, sinon None.
+
+    `barber` est un `core.Barber`. Mêmes garde-fous que ReservationViewSet.create.
+    """
     with transaction.atomic():
         if reservation_on_slot(barber, day, at, lock=True):
             return None
@@ -595,12 +593,10 @@ def _book(user, service, barber, day, at):
         try:
             with transaction.atomic():
                 # Pas de points fidélité ni d'email de confirmation : ils
-                # viendront avec le paiement. Chantier #16 Phase 3 Commit 2 :
-                # dual-write FK pour que les nouveaux consommateurs (dashboard,
-                # SSE, factures) pointent sur le Barber canonique.
+                # viendront avec le paiement.
                 return Reservation.objects.create(
-                    user=user, service=service, barber=barber, date=day, time=at,
-                    barber_fk=resolve_barber(barber), status='pending_payment',
+                    user=user, service=service, date=day, time=at,
+                    barber_fk=barber, status='pending_payment',
                 )
         except IntegrityError:
             return None

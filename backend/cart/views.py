@@ -78,7 +78,7 @@ class CartItemListView(APIView):
             message = errors['slot'][0] if 'slot' in errors else 'Données invalides.'
             return _error(message, status.HTTP_400_BAD_REQUEST, details=errors)
         data = serializer.validated_data
-        barber, day, at = data['barber'], data['date'], data['time']
+        barber, day, at = data['barber_fk'], data['date'], data['time']
         label = slot_label(barber, day, at)
 
         now = timezone.now()
@@ -88,7 +88,7 @@ class CartItemListView(APIView):
                 return _error("Aucun panier ouvert.", status.HTTP_400_BAD_REQUEST)
             if cart.status != Cart.STATUS_OPEN:
                 return _error(CHECKOUT_LOCKED, status.HTTP_409_CONFLICT)
-            if cart.items.filter(barber=barber, date=day, time=at).exists():
+            if cart.items.filter(barber_fk=barber, date=day, time=at).exists():
                 return _error(f"Le créneau du {label} est déjà dans votre panier.", status.HTTP_400_BAD_REQUEST)
             if reservation_on_slot(barber, day, at, lock=True):
                 return _error(SLOT_TAKEN.format(label), status.HTTP_409_CONFLICT)
@@ -96,11 +96,9 @@ class CartItemListView(APIView):
             release_stale_holds(barber, day, at, now)
             try:
                 with transaction.atomic():
-                    # Chantier #16 Phase 3 Commit 2 — dual-write : la FK vient
-                    # du serializer (résolue depuis barber_id ou la string V1).
+                    # Chantier #16 Phase 3 Commit 4 — FK barber uniquement.
                     item = CartItem.objects.create(
-                        cart=cart, service=data['service'], barber=barber, date=day, time=at,
-                        barber_fk=data.get('barber_fk'),
+                        cart=cart, service=data['service'], barber_fk=barber, date=day, time=at,
                         beneficiary_name=data.get('beneficiary_name'),
                         price_at_add=data['service'].price,  # snapshot du prix en base
                         is_held=True,
@@ -166,16 +164,16 @@ class CheckoutView(APIView):
                 return _error("Votre panier est vide.", status.HTTP_400_BAD_REQUEST)
 
             for item in items:
-                label = slot_label(item.barber, item.date, item.time)
-                problem = slot_problem(item.barber, item.date, item.time, now)
+                label = slot_label(item.barber_fk, item.date, item.time)
+                problem = slot_problem(item.barber_fk, item.date, item.time, now)
                 if problem:
                     return _error(problem, status.HTTP_409_CONFLICT, item_id=item.id)
-                if reservation_on_slot(item.barber, item.date, item.time, lock=True):
+                if reservation_on_slot(item.barber_fk, item.date, item.time, lock=True):
                     return _error(SLOT_TAKEN.format(label), status.HTTP_409_CONFLICT, item_id=item.id)
                 # Blocage expiré depuis l'ajout : on le reprend, sauf si un autre
                 # panier a pris le créneau entre-temps.
                 if not item.is_held:
-                    release_stale_holds(item.barber, item.date, item.time, now)
+                    release_stale_holds(item.barber_fk, item.date, item.time, now)
                     try:
                         with transaction.atomic():
                             item.is_held = True

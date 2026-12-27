@@ -4,9 +4,18 @@ from unittest import mock
 import pytest
 from rest_framework.test import APIClient
 
-from core.models import Barbershop, Notification, Reservation, Service, User
+from core.models import Barber, Barbershop, Notification, Reservation, Service, User
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def malik_fk():
+    barber, _ = Barber.objects.get_or_create(
+        name='Malik Haddad',
+        defaults={'role': 'Barbier Senior', 'status': 'Actif', 'is_active': True},
+    )
+    return barber
 
 
 def api_for(user):
@@ -37,11 +46,11 @@ def service(willo):
 
 
 @pytest.fixture
-def reservation(client_user, service):
+def reservation(client_user, service, malik_fk):
     future = date.today() + timedelta(days=3)
     return Reservation.objects.create(
         user=client_user, service=service, date=future, time=time(15, 0),
-        status='confirmed', barber='Malik',
+        status='confirmed', barber_fk=malik_fk,
     )
 
 
@@ -82,11 +91,11 @@ def test_zero_and_out_of_range_rejected(reservation, barber_user):
         assert res.status_code == 400, (bad, res.content)
 
 
-def test_collision_detected_but_not_blocking(reservation, barber_user, service, client_user):
+def test_collision_detected_but_not_blocking(reservation, barber_user, service, client_user, malik_fk):
     # Autre RDV même barbier à 15:30 (durée 30 min → plage [15:30, 16:00]).
     other = Reservation.objects.create(
         user=client_user, service=service, date=reservation.date, time=time(15, 30),
-        status='confirmed', barber='Malik',
+        status='confirmed', barber_fk=malik_fk,
     )
     # +45 min : 15:00 → 15:45. Plage [15:45, 16:15] overlap [15:30, 16:00].
     res = api_for(barber_user).post(url(reservation.id), {'minutes': 45}, format='json')
@@ -98,11 +107,11 @@ def test_collision_detected_but_not_blocking(reservation, barber_user, service, 
     assert reservation.time == time(15, 45)
 
 
-def test_exact_slot_already_taken_returns_409(reservation, barber_user, service, client_user):
+def test_exact_slot_already_taken_returns_409(reservation, barber_user, service, client_user, malik_fk):
     # Autre RDV exactement à 15:15 : la contrainte unique rejette.
     Reservation.objects.create(
         user=client_user, service=service, date=reservation.date, time=time(15, 15),
-        status='confirmed', barber='Malik',
+        status='confirmed', barber_fk=malik_fk,
     )
     res = api_for(barber_user).post(url(reservation.id), {'minutes': 15}, format='json')
     assert res.status_code == 409
@@ -128,13 +137,13 @@ def test_delay_creates_client_notification(reservation, barber_user):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_delay_publishes_sse_event(barber_user, client_user, service):
+def test_delay_publishes_sse_event(barber_user, client_user, service, malik_fk):
     # Le signal post_save publie reservation_updated via transaction.on_commit :
     # il faut sortir de la transaction de test pour que le callback se déclenche.
     future = date.today() + timedelta(days=3)
     reservation = Reservation.objects.create(
         user=client_user, service=service, date=future, time=time(15, 0),
-        status='confirmed', barber='Malik',
+        status='confirmed', barber_fk=malik_fk,
     )
     with mock.patch('core.signals.sse.publish') as publish:
         res = api_for(barber_user).post(url(reservation.id), {'minutes': 15}, format='json')
@@ -143,12 +152,12 @@ def test_delay_publishes_sse_event(barber_user, client_user, service):
     assert 'reservation_updated' in events
 
 
-def test_delay_refused_if_changes_day(service, client_user, barber_user):
+def test_delay_refused_if_changes_day(service, client_user, barber_user, malik_fk):
     # RDV à 23:30, +60 min passerait à 00:30 le lendemain.
     future = date.today() + timedelta(days=3)
     r = Reservation.objects.create(
         user=client_user, service=service, date=future, time=time(23, 30),
-        status='confirmed', barber='Malik',
+        status='confirmed', barber_fk=malik_fk,
     )
     res = api_for(barber_user).post(url(r.id), {'minutes': 60}, format='json')
     assert res.status_code == 400

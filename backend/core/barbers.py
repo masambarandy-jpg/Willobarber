@@ -77,18 +77,6 @@ def display_barber(obj):
     return getattr(obj, 'barber', '') or ''
 
 
-def string_fallback(barber):
-    """Prénom (premier mot du `Barber.name`) pour peupler le champ string historique.
-
-    `Reservation.barber` a `choices=BARBER_CHOICES` (« Willo », « Malik »,
-    « Idris ») — on écrit le premier mot du nom du Barber pour rester
-    compatible avec les lectures V1 et la contrainte d'unicité historique.
-    """
-    if barber is None:
-        return ''
-    return (barber.name or '').split(' ', 1)[0]
-
-
 # Code d'erreur stable renvoyé par `parse_barber_filter` pour signaler une
 # query-string invalide. Les endpoints le traduisent en 400 avec un message
 # localisé — un code commun permet aux tests de tomber sur la même assertion.
@@ -116,9 +104,10 @@ def parse_barber_filter(query_params, *, required=False):
     - Priorité absolue à `barber_id` (entier). Doit résoudre : sinon
       `BarberFilterError('barber_id', ..., code='unknown_barber')`.
     - Fallback `barber` (string). On tente `resolve_barber` ; si la DB ne
-      connaît pas ce prénom, on garde `legacy_string` pour que les endpoints
-      V1 (available_slots, …) puissent filtrer sur la vieille colonne
-      `Reservation.barber`.
+      connaît pas ce prénom, on garde `legacy_string` pour que l'endpoint
+      caller renvoie un 400 explicite (le CharField `Reservation.barber` a
+      été droppé par la migration 0057, aucun filtre string n'est plus
+      possible).
     - Rien n'a été envoyé : tout à None (le filtre sera no-op, tous les
       barbiers confondus). Avec `required=True`, lève à la place.
 
@@ -139,7 +128,7 @@ def parse_barber_filter(query_params, *, required=False):
         record_barber_input('read', 'id')
         return {
             'resolved': resolved,
-            'legacy_string': string_fallback(resolved),
+            'legacy_string': None,
             'input_type': 'id',
         }
 
@@ -152,9 +141,8 @@ def parse_barber_filter(query_params, *, required=False):
             return {'resolved': None, 'legacy_string': None, 'input_type': None}
         resolved = resolve_barber(needle)
         record_barber_input('read', 'string')
-        # Même si resolve_barber échoue on garde la string : l'endpoint V1
-        # peut encore filtrer sur `Reservation.barber` (choices figés par
-        # BARBER_CHOICES), ce qui couvre aussi un prénom hors DB.
+        # Si `resolve_barber` échoue, `legacy_string` sert de drapeau pour
+        # que le caller renvoie un 400 (aucun filtre string n'existe plus).
         return {
             'resolved': resolved,
             'legacy_string': needle,
@@ -167,23 +155,19 @@ def parse_barber_filter(query_params, *, required=False):
 
 
 def filter_by_barber_q(resolved=None, legacy_string=None):
-    """Construit un `Q` pour filtrer un queryset qui a à la fois `barber_fk`
-    (FK vers Barber, source de vérité Commit 4) et `barber` (string
-    historique, dette V1 à droper).
+    """Construit un `Q` pour filtrer un queryset qui a `barber_fk` (FK vers
+    Barber, source de vérité depuis Commit 4).
 
-    Règle :
-    - Si on a résolu un Barber : préférer `barber_fk_id = resolved.id`.
-      Ajouter un OR `barber_fk__isnull=True AND barber=<string_fallback>` pour
-      récupérer les lignes historiques dont le backfill du Commit 1 aurait
-      laissé `barber_fk` NULL (improbable, dette défensive).
-    - Si on n'a QUE la string (barbier connu seulement de V1, par ex. un
-      prénom tapé dans l'URL qui ne colle à aucun Barber FK) : filtrer
-      uniquement sur `barber=<string>`.
-    - Si rien n'a été fourni : `Q()` vide (no-op).
+    - Un `Barber` résolu : `barber_fk_id = resolved.id`.
+    - Une string non résolue : aucun match possible (le CharField a été
+      droppé) → `Q(pk__in=[])` qui renvoie un queryset vide.
+    - Rien : `Q()` vide (no-op, tous les barbiers).
+
+    `legacy_string` est conservé pour la signature (compat callers Commit 3)
+    mais n'intervient plus dans la requête.
     """
     if resolved is not None:
-        fallback_string = legacy_string or string_fallback(resolved)
-        return Q(barber_fk_id=resolved.id) | Q(barber_fk__isnull=True, barber=fallback_string)
+        return Q(barber_fk_id=resolved.id)
     if legacy_string:
-        return Q(barber=legacy_string)
+        return Q(pk__in=[])
     return Q()

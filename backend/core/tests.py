@@ -18,7 +18,7 @@ from rest_framework.test import APIClient
 
 from .cancellations import REFUND_FAILED_MESSAGE, retry_refund
 from .models import (
-    Barbershop, BarberCancellationLog, BarberLeave, ClosedPeriod, Notification, OpeningHours, RefundAttempt,
+    Barber, Barbershop, BarberCancellationLog, BarberLeave, ClosedPeriod, Notification, OpeningHours, RefundAttempt,
     Reservation, Service, User, WaitlistEntry,
 )
 from .recommendations import (
@@ -29,16 +29,48 @@ from .recommendations import (
 NOW = datetime(2026, 10, 15, 10, 0, tzinfo=SALON_TZ)
 
 
+def _seed_test_barbers():
+    """Crée (ou retourne) les 3 barbiers historiques pour les tests.
+
+    Chantier #16 Phase 3 Commit 4 : le CharField `Reservation.barber` a été
+    droppé, la FK `barber_fk` est NOT NULL — les tests doivent donc poser
+    une référence `Barber` à chaque création. Idempotent via get_or_create
+    sur le nom complet.
+    """
+    # Noms canoniques de la seed migration 0018 — réutilisés pour éviter
+    # les doublons (`resolve_barber('Idris')` renverrait sinon la ligne
+    # seedée, pas celle du test).
+    willo, _ = Barber.objects.get_or_create(
+        name='Willo Diallo',
+        defaults={'role': 'Fondateur', 'status': 'Actif', 'is_active': True, 'display_order': 10},
+    )
+    malik, _ = Barber.objects.get_or_create(
+        name='Malik Haddad',
+        defaults={'role': 'Senior', 'status': 'Actif', 'is_active': True, 'display_order': 20},
+    )
+    idris, _ = Barber.objects.get_or_create(
+        name='Idris Camara',
+        defaults={'role': 'Barbier', 'status': 'Actif', 'is_active': True, 'display_order': 30},
+    )
+    # La seed migration 0018 marque Idris 'Absent' → rend-le actif pour les tests.
+    if idris.status != 'Actif' or not idris.is_active:
+        idris.status, idris.is_active = 'Actif', True
+        idris.save(update_fields=['status', 'is_active'])
+    return {'Willo': willo, 'Malik': malik, 'Idris': idris}
+
+
 class RecommendationEngineTests(TestCase):
     def setUp(self):
         owner = User.objects.create_user('owner', role='admin')
         shop = Barbershop.objects.create(name='WB', address='x', phone='x', owner=owner)
         self.service = Service.objects.create(name='Signature', price=45, duration=45, barbershop=shop)
         self.user = User.objects.create_user('client', role='client')
+        self.barbers = _seed_test_barbers()
 
     def visit(self, d, hhmm='14:00', status='confirmed', user=None):
         return Reservation.objects.create(
-            user=user or self.user, service=self.service, date=d, time=time.fromisoformat(hhmm), status=status,
+            user=user or self.user, service=self.service, date=d, time=time.fromisoformat(hhmm),
+            status=status, barber_fk=self.barbers['Willo'],
         )
 
     def regular_history(self, visits=5):
@@ -245,8 +277,10 @@ class SavedPaymentMethodTests(TestCase):
         owner = User.objects.create_user('owner', role='admin')
         shop = Barbershop.objects.create(name='WB', address='x', phone='x', owner=owner)
         service = Service.objects.create(name='Coupe', price=25, duration=30, barbershop=shop)
+        barbers = _seed_test_barbers()
         return Reservation.objects.create(
-            user=user or self.user, service=service, date=date(2030, 3, 5), time=time(15, 30), status=status,
+            user=user or self.user, service=service, date=date(2030, 3, 5), time=time(15, 30),
+            status=status, barber_fk=barbers['Willo'],
         )
 
     def pay_reservation(self, reservation, **extra):
@@ -332,14 +366,17 @@ class BookingPaymentTests(TestCase):
         shop = Barbershop.objects.create(name='WB', address='x', phone='x', owner=self.staff)
         self.service = Service.objects.create(name='Coupe', price=25, duration=30, barbershop=shop)
         self.user = User.objects.create_user('randy')
+        self.barbers = _seed_test_barbers()
         self.api = APIClient()
         self.api.force_authenticate(self.user)
 
     def book(self, intent=None, error=None, **extra):
+        body = {
+            'service': self.service.id, 'barber_id': self.barbers['Willo'].id,
+            'date': '2030-03-05', 'time': '15:30', **extra,
+        }
         with patch('core.views.stripe.PaymentIntent.retrieve', return_value=intent, side_effect=error):
-            return self.api.post('/api/reservations/', {
-                'service': self.service.id, 'date': '2030-03-05', 'time': '15:30', **extra,
-            }, format='json')
+            return self.api.post('/api/reservations/', body, format='json')
 
     def paid(self):
         reservation = Reservation.objects.get()
@@ -395,6 +432,7 @@ class ReservationEmailTests(TestCase):
         shop = Barbershop.objects.create(name='WB', address='x', phone='x', owner=owner)
         self.service = Service.objects.create(name='Signature', price=45, duration=45, barbershop=shop)
         self.staff = owner
+        self.barbers = _seed_test_barbers()
         self.client_user = User.objects.create_user('randy', email='randy@example.com', first_name='Randy')
         self.api = APIClient()
         self.api.force_authenticate(self.client_user)
@@ -403,7 +441,8 @@ class ReservationEmailTests(TestCase):
         return [c.args[0].get() for c in sg.return_value.send.call_args_list]
 
     def book(self, **extra):
-        body = {'service': self.service.id, 'date': '2026-11-20', 'time': '15:30',
+        body = {'service': self.service.id, 'barber_id': self.barbers['Willo'].id,
+                'date': '2026-11-20', 'time': '15:30',
                 'payment_intent_id': 'pi_1', 'amount_paid': 5, **extra}
         intent = paid_intent(int(body['amount_paid'] * 100), self.client_user.id)
         with patch('core.views.stripe.PaymentIntent.retrieve', return_value=intent), \
@@ -513,6 +552,7 @@ class BarberAgendaTests(TestCase):
         shop = Barbershop.objects.create(name='WB', address='x', phone='x', owner=self.staff)
         self.service = Service.objects.create(name='Signature', price=45, duration=45, barbershop=shop)
         self.client_user = User.objects.create_user('randy', email='randy@example.com')
+        self.barbers = _seed_test_barbers()
         self.api = APIClient()
         self.api.force_authenticate(self.client_user)
         self.day = '2026-11-20'  # vendredi
@@ -520,7 +560,7 @@ class BarberAgendaTests(TestCase):
     def book(self, barber=None, hhmm='15:30'):
         body = {'service': self.service.id, 'date': self.day, 'time': hhmm}
         if barber:
-            body['barber'] = barber
+            body['barber_id'] = self.barbers[barber].id
         return self.api.post('/api/reservations/', body, format='json')
 
     def test_two_barbers_can_take_the_same_slot(self, _mail):
@@ -528,13 +568,18 @@ class BarberAgendaTests(TestCase):
         self.assertEqual(self.book('Malik').status_code, 201)
         self.assertEqual(self.book('Malik').status_code, 409)
 
-    def test_missing_barber_defaults_to_willo(self, _mail):
+    def test_missing_barber_id_is_rejected(self, _mail):
+        """Chantier #16 Phase 3 Commit 4 : plus de barbier par défaut côté
+        serializer — l'API refuse un POST sans `barber_id`."""
         response = self.book()
-        self.assertEqual(response.data['barber'], 'Willo')
+        self.assertEqual(response.status_code, 400)
 
     def test_available_slots_are_per_barber_and_respect_leave(self, _mail):
         self.book('Malik')
-        BarberLeave.objects.create(barber='Idris', start_date=date(2026, 11, 20), end_date=date(2026, 11, 20))
+        BarberLeave.objects.create(
+            barber_fk=self.barbers['Idris'],
+            start_date=date(2026, 11, 20), end_date=date(2026, 11, 20),
+        )
 
         def free(barber):
             slots = self.api.get('/api/slots/available/', {'date': self.day, 'barber': barber}).data['slots']
@@ -567,15 +612,18 @@ class BarberAgendaTests(TestCase):
         saturday = today - timedelta(days=today.weekday()) + timedelta(days=5)
         # Vrai RDV sur un créneau prévu par le seed : conservé, le seed se décale.
         real = Reservation.objects.create(
-            user=self.client_user, service=self.service, barber='Willo', date=saturday, time=time(11, 0), status='confirmed',
+            user=self.client_user, service=self.service, barber_fk=self.barbers['Willo'],
+            date=saturday, time=time(11, 0), status='confirmed',
         )
         Notification.objects.all().delete()  # notif du vrai RDV ci-dessus
         call_command('seed_demo_reservations_barbers', stdout=StringIO())
         call_command('seed_demo_reservations_barbers', stdout=StringIO())  # idempotent
         demo = Reservation.objects.filter(user__email='demo_regular@willobarber.test')
-        self.assertEqual({b: demo.filter(barber=b).count() for b in ('Willo', 'Malik', 'Idris')},
-                         {'Willo': 18, 'Malik': 6, 'Idris': 7})
-        self.assertEqual(demo.filter(barber='Willo', date=saturday).count(), 8)
+        self.assertEqual(
+            {name: demo.filter(barber_fk=b).count() for name, b in self.barbers.items()},
+            {'Willo': 18, 'Malik': 6, 'Idris': 7},
+        )
+        self.assertEqual(demo.filter(barber_fk=self.barbers['Willo'], date=saturday).count(), 8)
         self.assertTrue(Reservation.objects.filter(pk=real.pk, user=self.client_user).exists())
         self.assertFalse(Notification.objects.filter(type='rdv').exists())  # bulk_create : pas de notif coiffeur
 
@@ -590,6 +638,7 @@ class OpeningHoursTests(TestCase):
         shop = Barbershop.objects.create(name='WB', address='x', phone='x', owner=self.staff)
         self.service = Service.objects.create(name='Signature', price=45, duration=45, barbershop=shop)
         self.client_user = User.objects.create_user('randy', email='randy@example.com')
+        self.barbers = _seed_test_barbers()
         self.api = APIClient()
         self.friday = '2026-11-20'
         self.monday = '2026-11-16'
@@ -645,7 +694,10 @@ class OpeningHoursTests(TestCase):
         self.put_hours([{'weekday': 4, 'is_closed': False, 'open_time': '15:00', 'close_time': '18:00'}])
         self.api.force_authenticate(self.client_user)
         book = lambda day, hhmm: self.api.post(
-            '/api/reservations/', {'service': self.service.id, 'date': day, 'time': hhmm}, format='json')
+            '/api/reservations/',
+            {'service': self.service.id, 'barber_id': self.barbers['Willo'].id, 'date': day, 'time': hhmm},
+            format='json',
+        )
         self.assertEqual(book(self.friday, '11:00').status_code, 400)
         self.assertEqual(book(self.monday, '15:00').status_code, 400)
         self.assertEqual(book(self.friday, '15:00').status_code, 201)
@@ -744,11 +796,13 @@ class LoyaltyPointsTests(TestCase):
         self.signature = Service.objects.create(name='Signature', price=45, duration=45, barbershop=shop)
         self.kids = Service.objects.create(name='Coupe enfant -15', price=15, duration=30, barbershop=shop, category='enfant')
         self.user = User.objects.create_user('randy', role='client')
+        self.barbers = _seed_test_barbers()
         self.api = APIClient()
         self.api.force_authenticate(self.user)
 
     def book(self, service, barber, child_count=1):
-        body = {'service': service.id, 'date': '2026-11-20', 'time': '15:30', 'barber': barber, 'child_count': child_count}
+        body = {'service': service.id, 'date': '2026-11-20', 'time': '15:30',
+                'barber_id': self.barbers[barber].id, 'child_count': child_count}
         response = self.api.post('/api/reservations/', body, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         return response.data
@@ -784,11 +838,14 @@ class ReservationCommentTests(TestCase):
         service = Service.objects.create(name='Signature', price=45, duration=45, barbershop=shop)
         self.user = User.objects.create_user('randy', first_name='Randy', role='client')
         self.other = User.objects.create_user('other', role='client')
+        self.barbers = _seed_test_barbers()
         self.past = Reservation.objects.create(
-            user=self.user, service=service, date=date(2026, 9, 1), time=time(10, 0), status='confirmed', barber='Malik',
+            user=self.user, service=service, date=date(2026, 9, 1), time=time(10, 0),
+            status='confirmed', barber_fk=self.barbers['Malik'],
         )
         self.future = Reservation.objects.create(
-            user=self.user, service=service, date=date(2027, 1, 5), time=time(10, 0), status='confirmed',
+            user=self.user, service=service, date=date(2027, 1, 5), time=time(10, 0),
+            status='confirmed', barber_fk=self.barbers['Willo'],
         )
         self.api = APIClient()
         self.api.force_authenticate(self.user)
@@ -803,7 +860,9 @@ class ReservationCommentTests(TestCase):
     def test_comment_notifies_coiffeur_in_real_time(self, publish, publish_to_client):
         r = self.comment(rating=5)
         self.assertEqual(r.status_code, 201, r.data)
-        self.assertEqual((r.data['comment'], r.data['rating'], r.data['barber_name']), ('Merci Malik, top !', 5, 'Malik'))
+        # Chantier #16 Phase 3 Commit 4 : `barber_name` renvoie le nom complet
+        # du Barber.name (plus la string V1 tronquée au prénom).
+        self.assertEqual((r.data['comment'], r.data['rating'], r.data['barber_name']), ('Merci Malik, top !', 5, 'Malik Haddad'))
         event, payload = publish.call_args.args
         self.assertEqual(event, 'new_comment')
         self.assertEqual(payload['notification']['title'], 'Nouveau message de Randy')
@@ -861,13 +920,15 @@ class CheckinClientProfileTests(TestCase):
         self.client_user = User.objects.create_user(
             'randy', first_name='Randy', last_name='M', role='client', loyalty_points=240,
         )
+        self.barbers = _seed_test_barbers()
         self.today = self.book(self.signature, date(2026, 10, 17), 'Malik')
         self.api = APIClient()
         self.api.force_authenticate(self.staff)
 
     def book(self, service, day, barber='Willo', status='confirmed', at=time(10, 0)):
         return Reservation.objects.create(
-            user=self.client_user, service=service, date=day, time=at, status=status, barber=barber,
+            user=self.client_user, service=service, date=day, time=at,
+            status=status, barber_fk=self.barbers[barber],
         )
 
     def url(self, reservation):
@@ -931,16 +992,16 @@ class CheckinClientProfileTests(TestCase):
 @patch('core.sse.publish_to_client')
 @patch('core.emails.sendgrid.SendGridAPIClient')
 class WaitlistTests(TestCase):
-    SLOT = {'barber': 'Willo', 'date': '2026-11-20', 'time': '15:30'}
-
     def setUp(self):
         self.staff = User.objects.create_user('owner', role='admin')
         shop = Barbershop.objects.create(name='WB', address='x', phone='x', owner=self.staff)
         self.service = Service.objects.create(name='Signature', price=45, duration=45, barbershop=shop)
+        self.barbers = _seed_test_barbers()
+        self.SLOT = {'barber_id': self.barbers['Willo'].id, 'date': '2026-11-20', 'time': '15:30'}
         holder = User.objects.create_user('holder', role='client')  # sans email : pas de mail d'annulation
         self.booked = Reservation.objects.create(
-            user=holder, service=self.service, date=date(2026, 11, 20), time=time(15, 30), barber='Willo',
-            status='confirmed',
+            user=holder, service=self.service, date=date(2026, 11, 20), time=time(15, 30),
+            barber_fk=self.barbers['Willo'], status='confirmed',
         )
         self.clients = [
             User.objects.create_user(f'client{i}', email=f'client{i}@example.com', first_name=f'C{i}', role='client')
@@ -1049,10 +1110,13 @@ class WaitlistTests(TestCase):
     def test_slot_less_than_two_hours_away_is_not_notified(self, sg, publish_to_client):
         soon = (salon_now() + timedelta(hours=1)).replace(second=0, microsecond=0)
         reservation = Reservation.objects.create(
-            user=self.staff, service=self.service, date=soon.date(), time=soon.time(), barber='Malik',
-            status='confirmed',
+            user=self.staff, service=self.service, date=soon.date(), time=soon.time(),
+            barber_fk=self.barbers['Malik'], status='confirmed',
         )
-        entry = WaitlistEntry.objects.create(client=self.clients[0], barber='Malik', date=soon.date(), time=soon.time())
+        entry = WaitlistEntry.objects.create(
+            client=self.clients[0], barber_fk=self.barbers['Malik'],
+            date=soon.date(), time=soon.time(),
+        )
         self.cancel(reservation)
         self.assertEqual(self.waitlist_events(publish_to_client), [])
         self.assertEqual(self.waitlist_mails(sg), [])
@@ -1085,12 +1149,15 @@ class HiddenByClientTests(TestCase):
         service = Service.objects.create(name='Signature', price=45, duration=45, barbershop=shop)
         self.client_user = User.objects.create_user('randy', role='client', loyalty_points=90)
         self.other = User.objects.create_user('other', role='client')
+        self.barbers = _seed_test_barbers()
         today = salon_now().date()
         self.past = Reservation.objects.create(
-            user=self.client_user, service=service, date=today - timedelta(days=30), time=time(10, 0), status='confirmed',
+            user=self.client_user, service=service, date=today - timedelta(days=30), time=time(10, 0),
+            status='confirmed', barber_fk=self.barbers['Willo'],
         )
         self.future = Reservation.objects.create(
-            user=self.client_user, service=service, date=today + timedelta(days=30), time=time(10, 0), status='confirmed',
+            user=self.client_user, service=service, date=today + timedelta(days=30), time=time(10, 0),
+            status='confirmed', barber_fk=self.barbers['Willo'],
         )
         self.api = APIClient()
         self.api.force_authenticate(self.client_user)
@@ -1173,15 +1240,24 @@ class CancellationRefundTests(TestCase):
         self.client_user = User.objects.create_user(
             'randy', email='randy@example.com', first_name='Randy', loyalty_points=200,
         )
+        self.barbers = _seed_test_barbers()
         self.api = APIClient()
 
-    def book(self, delta=None, at=None, **extra):
-        """RDV payé en ligne, à `delta` de maintenant ou à l'heure de Bruxelles `at`."""
+    def book(self, delta=None, at=None, barber='Willo', **extra):
+        """RDV payé en ligne, à `delta` de maintenant ou à l'heure de Bruxelles `at`.
+
+        Chantier #16 Phase 3 Commit 4 : `barber` est un prénom (clé de
+        `self.barbers`) résolu vers un `Barber` avant l'ORM create. `**extra`
+        peut encore passer `barber_fk=` pour les cas particuliers.
+        """
         start = at or timezone.now().astimezone(SALON_TZ) + delta
-        return Reservation.objects.create(**{
-            'user': self.client_user, 'service': self.service, 'date': start.date(), 'time': start.time(),
-            'status': 'confirmed', 'payment_intent_id': 'pi_1', 'amount_paid': 45, **extra,
-        })
+        defaults = {
+            'user': self.client_user, 'service': self.service,
+            'date': start.date(), 'time': start.time(),
+            'status': 'confirmed', 'payment_intent_id': 'pi_1', 'amount_paid': 45,
+            'barber_fk': self.barbers[barber],
+        }
+        return Reservation.objects.create(**{**defaults, **extra})
 
     def cancel(self, reservation, user=None, body=None):
         self.api.force_authenticate(user or self.client_user)
@@ -1578,7 +1654,8 @@ class CancellationRefundTests(TestCase):
         parent, children = self.family()
         waiting = User.objects.create_user('waiting', email='waiting@example.com')
         entry = WaitlistEntry.objects.create(
-            client=waiting, barber=children[0].barber, date=children[0].date, time=children[0].time,
+            client=waiting, barber_fk=children[0].barber_fk,
+            date=children[0].date, time=children[0].time,
         )
         self.cancel(parent)
         entry.refresh_from_db()
@@ -1587,7 +1664,8 @@ class CancellationRefundTests(TestCase):
         for child in children:
             child.refresh_from_db()
             Reservation.objects.create(
-                user=waiting, service=self.service, date=child.date, time=child.time, barber=child.barber, status='confirmed',
+                user=waiting, service=self.service, date=child.date, time=child.time,
+                barber_fk=child.barber_fk, status='confirmed',
             )
 
     def test_no_show_on_group_counts_once(self, _sg, _refund, _sse):
@@ -1615,7 +1693,8 @@ class CancellationRefundTests(TestCase):
 
     def test_booking_links_child_to_parent_of_same_client_only(self, _sg, _refund, _sse):
         parent = self.book(timedelta(days=30))
-        body = {'service': self.service.id, 'barber': 'Willo', 'date': '2030-03-05', 'time': '15:30',
+        body = {'service': self.service.id, 'barber_id': self.barbers['Willo'].id,
+                'date': '2030-03-05', 'time': '15:30',
                 'parent_reservation': parent.id}
         self.api.force_authenticate(self.client_user)
         with patch('core.views.queue_reservation_email'):
@@ -1650,7 +1729,8 @@ class CancellationRefundTests(TestCase):
         reservation = self.book(timedelta(hours=48))
         waiting = User.objects.create_user('waiting', email='waiting@example.com')
         entry = WaitlistEntry.objects.create(
-            client=waiting, barber=reservation.barber, date=reservation.date, time=reservation.time,
+            client=waiting, barber_fk=reservation.barber_fk,
+            date=reservation.date, time=reservation.time,
         )
         self.cancel(reservation)
 

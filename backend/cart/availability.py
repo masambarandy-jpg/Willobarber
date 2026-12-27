@@ -11,6 +11,9 @@ blocage compte :
 Les lignes is_held=True périmées sont libérées à la volée (release_stale_holds)
 avant qu'un autre panier ne vise le même créneau, à cause de la contrainte
 unique_held_slot.
+
+Chantier #16 Phase 3 Commit 4 : les helpers prennent désormais un objet
+`core.Barber` (FK) et plus un prénom en string.
 """
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -49,7 +52,7 @@ def active_holds(now=None):
 
 
 def _other_users_holds(barber, day, exclude_user=None):
-    holds = active_holds().filter(barber=barber, date=day)
+    holds = active_holds().filter(barber_fk=barber, date=day)
     if exclude_user is not None and exclude_user.is_authenticated:
         holds = holds.exclude(cart__user=exclude_user)
     return holds
@@ -66,20 +69,21 @@ def is_slot_held(barber, day, at, exclude_user=None):
 
 def release_stale_holds(barber, day, at, now=None):
     """Libère les blocages périmés (panier inactif ou expiré) sur ce créneau."""
-    CartItem.objects.filter(is_held=True, barber=barber, date=day, time=at).exclude(
+    CartItem.objects.filter(is_held=True, barber_fk=barber, date=day, time=at).exclude(
         _live_cart_q(now),
     ).update(is_held=False)
 
 
 def reservation_on_slot(barber, day, at, lock=False):
-    qs = Reservation.objects.filter(barber=barber, date=day, time=at, status__in=SLOT_BLOCKING_STATUSES)
+    qs = Reservation.objects.filter(barber_fk=barber, date=day, time=at, status__in=SLOT_BLOCKING_STATUSES)
     if lock:
         qs = qs.select_for_update()
     return qs.exists()
 
 
 def slot_label(barber, day, at):
-    return f"{day:%d/%m/%Y} à {at:%H:%M} avec {barber}"
+    """Label humain du créneau — `barber` est un `core.Barber`."""
+    return f"{day:%d/%m/%Y} à {at:%H:%M} avec {barber.agenda_key}"
 
 
 def slot_problem(barber, day, at, now=None):
@@ -91,6 +95,6 @@ def slot_problem(barber, day, at, now=None):
     if ClosedPeriod.objects.filter(start_date__lte=day, end_date__gte=day).exists() \
             or at.strftime('%H:%M') not in slot_times_for(day):
         return f"Le salon est fermé le {label.split(' avec ')[0]}."
-    if BarberLeave.objects.filter(barber=barber, start_date__lte=day, end_date__gte=day).exists():
-        return f"{barber} est absent le {day:%d/%m/%Y}."
+    if BarberLeave.objects.filter(barber_fk=barber, start_date__lte=day, end_date__gte=day).exists():
+        return f"{barber.agenda_key} est absent le {day:%d/%m/%Y}."
     return None

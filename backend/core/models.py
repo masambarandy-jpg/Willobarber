@@ -280,9 +280,7 @@ class Barber(models.Model):
     phone = models.CharField(max_length=30, blank=True, default='')
     specialties = models.JSONField(default=list, blank=True)
     # Soft-delete : DELETE /api/barbers/<id>/ bascule is_active=False plutôt que
-    # supprimer la ligne. BARBER_CHOICES/Reservation.barber référencent encore
-    # le prénom en dur (dette technique, Phase 3), donc un hard delete serait
-    # dangereux pour l'historique.
+    # supprimer la ligne — l'historique des RDV pointe sur cette FK (PROTECT).
     is_active = models.BooleanField(default=True)
     # Ordre d'affichage côté site/mobile. Les 3 barbiers seed gardent l'ordre
     # historique (backfill migration 0055), les suivants prennent la fin.
@@ -295,18 +293,10 @@ class Barber(models.Model):
     def __str__(self):
         return f"{self.name} ({self.role})"
 
-
-# Le barbier d'un RDV n'est pas lié à un User Django, même avec le rôle 'barber' :
-# partout dans l'app (planning coiffeur, réservations, congés), il est identifié
-# par ce prénom.
-BARBER_CHOICES = [
-    ('Willo', 'Willo'),
-    ('Malik', 'Malik'),
-    ('Idris', 'Idris'),
-]
-# Barbier par défaut : réservations antérieures à l'agenda par barbier et
-# versions de l'app qui n'envoient pas encore de barbier.
-DEFAULT_BARBER = 'Willo'
+    @property
+    def agenda_key(self):
+        """Prénom (premier mot du nom) utilisé pour l'affichage V1 côté app."""
+        return (self.name or '').split(' ', 1)[0]
 
 # Tout statut d'annulation libère le créneau et retire le RDV des visites.
 CANCELLED_STATUSES = (
@@ -363,14 +353,13 @@ class Reservation(models.Model):
     payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES, blank=True, default='')
     amount_paid = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
     child_count = models.PositiveSmallIntegerField(default=1)
-    barber = models.CharField(max_length=20, choices=BARBER_CHOICES, default=DEFAULT_BARBER)
-    # Chantier #16 Phase 3 : FK vers Barber, co-existe avec `barber` (string) le
-    # temps de la migration. Nullable pour laisser passer d'anciennes lignes et
-    # des flows V1 qui n'envoient que le prénom. PROTECT pour ne pas perdre
-    # l'historique si on tente de supprimer un barbier référencé (le CRUD fait
-    # du soft-delete, cf. is_active).
+    # Chantier #16 Phase 3 Commit 4 — source de vérité unique du barbier.
+    # L'ancien CharField `barber` (choices « Willo/Malik/Idris ») a été droppé
+    # par la migration 0057 ; on expose encore un @property `barber` (lecture
+    # seule) qui renvoie le prénom résolu depuis la FK, pour la compat V1 des
+    # consommateurs backend (emails, SSE, logs, …).
     barber_fk = models.ForeignKey(
-        'Barber', null=True, blank=True, on_delete=models.PROTECT, related_name='+',
+        'Barber', on_delete=models.PROTECT, related_name='+',
     )
     qr_code = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
     checked_in = models.BooleanField(default=False)
@@ -406,30 +395,24 @@ class Reservation(models.Model):
     completed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        # Un seul créneau actif (pending/confirmed) par date+heure — le salon
-        # n'a pas de champ barbier sur Reservation, tout le monde partage le
-        # même agenda côté backend (cf. fallback "Willo" dans planning.tsx).
-        # cancelled/no_show ne comptent pas : le créneau redevient réservable.
+        # Un seul RDV actif (pending/pending_payment/confirmed) par barbier et
+        # créneau. Chantier #16 Phase 3 Commit 4 : la contrainte porte
+        # désormais sur la FK (barber_fk NOT NULL depuis 0057).
         constraints = [
-            # Un agenda par barbier : un seul RDV actif par barbier et par créneau.
-            models.UniqueConstraint(
-                fields=['barber', 'date', 'time'],
-                condition=models.Q(status__in=SLOT_BLOCKING_STATUSES),
-                name='unique_active_reservation_slot_per_barber',
-            ),
-            # Chantier #16 Phase 3 : dual constraint sur la FK pour éviter la
-            # fenêtre de double-booking pendant la migration string → FK.
-            # L'ancienne contrainte string disparaîtra au commit 4, quand tous
-            # les writes passeront par `barber_fk`.
             models.UniqueConstraint(
                 fields=['barber_fk', 'date', 'time'],
-                condition=models.Q(status__in=SLOT_BLOCKING_STATUSES, barber_fk__isnull=False),
+                condition=models.Q(status__in=SLOT_BLOCKING_STATUSES),
                 name='unique_active_reservation_slot_per_barber_fk',
             ),
         ]
 
     def __str__(self):
         return f"{self.user} - {self.date} {self.time}"
+
+    @property
+    def barber(self):
+        """Compat V1 : prénom (premier mot du nom complet de la FK)."""
+        return self.barber_fk.agenda_key if self.barber_fk_id else ''
 
 
 class RefundAttempt(models.Model):
@@ -484,11 +467,9 @@ class WaitlistEntry(models.Model):
     heure). Une alerte reste active tant que le créneau est à venir et
     que le client ne l'a pas réservé (cf. waitlist.py)."""
     client = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='waitlist_entries')
-    barber = models.CharField(max_length=20, choices=BARBER_CHOICES)
-    # Chantier #16 Phase 3 : FK cohabite avec `barber` (string) le temps de la
-    # migration (cf. commentaire Reservation.barber_fk).
+    # Chantier #16 Phase 3 Commit 4 — source de vérité unique du barbier.
     barber_fk = models.ForeignKey(
-        'Barber', null=True, blank=True, on_delete=models.PROTECT, related_name='+',
+        'Barber', on_delete=models.PROTECT, related_name='+',
     )
     date = models.DateField()
     time = models.TimeField()
@@ -507,21 +488,22 @@ class WaitlistEntry(models.Model):
     position_snapshot = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta:
-        unique_together = ('client', 'barber', 'date', 'time')
+        unique_together = ('client', 'barber_fk', 'date', 'time')
         ordering = ['created_at']
 
     def __str__(self):
         return f"{self.client} → {self.barber} {self.date} {self.time}"
 
+    @property
+    def barber(self):
+        """Compat V1 : prénom (premier mot du nom complet de la FK)."""
+        return self.barber_fk.agenda_key if self.barber_fk_id else ''
+
 
 class BarberLeave(models.Model):
-    BARBER_CHOICES = BARBER_CHOICES
-
-    barber = models.CharField(max_length=20, choices=BARBER_CHOICES)
-    # Chantier #16 Phase 3 : FK cohabite avec `barber` (string) le temps de la
-    # migration (cf. commentaire Reservation.barber_fk).
+    # Chantier #16 Phase 3 Commit 4 — source de vérité unique du barbier.
     barber_fk = models.ForeignKey(
-        'Barber', null=True, blank=True, on_delete=models.PROTECT, related_name='+',
+        'Barber', on_delete=models.PROTECT, related_name='+',
     )
     start_date = models.DateField()
     end_date = models.DateField()
@@ -533,6 +515,11 @@ class BarberLeave(models.Model):
 
     def __str__(self):
         return f"{self.barber} — {self.reason} ({self.start_date} → {self.end_date})"
+
+    @property
+    def barber(self):
+        """Compat V1 : prénom (premier mot du nom complet de la FK)."""
+        return self.barber_fk.agenda_key if self.barber_fk_id else ''
 
 
 class ClosedPeriod(models.Model):

@@ -4,7 +4,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Sum
 
-from core.models import BARBER_CHOICES, Reservation, Service
+from core.models import Reservation, Service
 
 
 class Cart(models.Model):
@@ -77,13 +77,9 @@ class CartItem(models.Model):
 
     cart = models.ForeignKey(Cart, on_delete=models.CASCADE, related_name='items')
     service = models.ForeignKey(Service, on_delete=models.PROTECT, related_name='cart_items')
-    # Prénom du barbier, comme Reservation.barber (pas de FK vers Barber : la
-    # contrainte d'unicité des créneaux porte sur ce prénom).
-    barber = models.CharField(max_length=20, choices=BARBER_CHOICES)
-    # Chantier #16 Phase 3 : FK cohabite avec `barber` (string) le temps de la
-    # migration (cf. commentaire Reservation.barber_fk côté core).
+    # Chantier #16 Phase 3 Commit 4 — source de vérité unique du barbier.
     barber_fk = models.ForeignKey(
-        'core.Barber', null=True, blank=True, on_delete=models.PROTECT, related_name='+',
+        'core.Barber', on_delete=models.PROTECT, related_name='+',
     )
     # date + time séparés, comme Reservation (heure locale Bruxelles).
     date = models.DateField()
@@ -108,13 +104,13 @@ class CartItem(models.Model):
         constraints = [
             # Pas deux fois le même créneau du même barbier dans un panier.
             models.UniqueConstraint(
-                fields=['cart', 'barber', 'date', 'time'],
+                fields=['cart', 'barber_fk', 'date', 'time'],
                 name='unique_cart_item_slot',
             ),
             # Un créneau ne peut être bloqué que par un seul panier à la fois :
             # deux ajouts simultanés → IntegrityError pour le second.
             models.UniqueConstraint(
-                fields=['barber', 'date', 'time'],
+                fields=['barber_fk', 'date', 'time'],
                 condition=models.Q(is_held=True),
                 name='unique_held_slot',
             ),
@@ -123,3 +119,8 @@ class CartItem(models.Model):
     def __str__(self):
         who = self.beneficiary_name or 'payeur'
         return f"{self.service.name} — {who} — {self.barber} {self.date} {self.time:%H:%M}"
+
+    @property
+    def barber(self):
+        """Compat V1 : prénom (premier mot du nom complet de la FK)."""
+        return self.barber_fk.agenda_key if self.barber_fk_id else ''

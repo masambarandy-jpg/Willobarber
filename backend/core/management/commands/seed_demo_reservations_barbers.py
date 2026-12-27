@@ -17,7 +17,7 @@ from datetime import time, timedelta
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from core.models import BarberLeave, ClosedPeriod, Reservation, Service, User
+from core.models import Barber, BarberLeave, ClosedPeriod, Reservation, Service, User
 from core.recommendations import salon_now
 from core.slots import day_hours, slot_times_for
 
@@ -63,14 +63,23 @@ class Command(BaseCommand):
         monday = today - timedelta(days=today.weekday())
         week = (monday, monday + timedelta(days=6))
 
+        # Chantier #16 Phase 3 Commit 4 : PLAN garde ses clés prénom pour la
+        # lisibilité, mais on résout chaque clé en `Barber` au démarrage.
+        barbers = {name: self._resolve_barber(name) for name in PLAN}
+        missing = [name for name, b in barbers.items() if b is None]
+        if missing:
+            self.stderr.write(f"Barbier(s) introuvable(s) en base : {', '.join(missing)}. Rien à créer.")
+            return
+
         with transaction.atomic():
             client = self._demo_client()
             deleted, _ = Reservation.objects.filter(
-                user__email=DEMO_EMAIL, barber__in=PLAN, date__range=week,
+                user__email=DEMO_EMAIL, barber_fk__in=list(barbers.values()), date__range=week,
             ).delete()
 
             to_create = []
-            for barber, days in PLAN.items():
+            for name, days in PLAN.items():
+                barber = barbers[name]
                 for weekday, wanted in days.items():
                     day = monday + timedelta(days=weekday)
                     if self._closed(barber, day):
@@ -78,14 +87,21 @@ class Command(BaseCommand):
                     for hhmm in self._pick_slots(barber, day, wanted):
                         to_create.append(Reservation(
                             user=client, service=services[len(to_create) % len(services)],
-                            barber=barber, date=day, time=time.fromisoformat(hhmm), status='confirmed',
+                            barber_fk=barber, date=day, time=time.fromisoformat(hhmm), status='confirmed',
                         ))
             Reservation.objects.bulk_create(to_create)
 
         self.stdout.write(f'{deleted} ancien(s) RDV de démo supprimé(s)')
-        for barber in PLAN:
-            n = sum(r.barber == barber for r in to_create)
-            self.stdout.write(f'{barber} : {n} RDV créés (semaine du {monday:%d/%m/%Y})')
+        for name, barber in barbers.items():
+            n = sum(r.barber_fk_id == barber.id for r in to_create)
+            self.stdout.write(f'{name} : {n} RDV créés (semaine du {monday:%d/%m/%Y})')
+
+    def _resolve_barber(self, name):
+        # Match le prénom (premier mot du `Barber.name`), insensible à la casse.
+        return (
+            Barber.objects.filter(name__istartswith=f'{name} ', is_active=True).first()
+            or Barber.objects.filter(name__iexact=name, is_active=True).first()
+        )
 
     def _demo_client(self):
         client, created = User.objects.get_or_create(
@@ -99,10 +115,13 @@ class Command(BaseCommand):
 
     def _pick_slots(self, barber, day, wanted):
         """Heures voulues, sauf celles déjà prises par un vrai RDV : remplacées
-        par les premiers créneaux libres du jour (le total reste exact)."""
+        par les premiers créneaux libres du jour (le total reste exact).
+
+        Chantier #16 Phase 3 Commit 4 : `barber` est un `core.Barber`.
+        """
         taken = {
             t.strftime('%H:%M') for t in Reservation.objects
-            .filter(barber=barber, date=day, status__in=ACTIVE).values_list('time', flat=True)
+            .filter(barber_fk=barber, date=day, status__in=ACTIVE).values_list('time', flat=True)
         }
         picked = [h for h in wanted if h not in taken]
         spare = (s for s in slot_times_for(day) if s not in taken and s not in picked)
@@ -113,5 +132,5 @@ class Command(BaseCommand):
         return (
             day_hours(day) is None
             or ClosedPeriod.objects.filter(start_date__lte=day, end_date__gte=day).exists()
-            or BarberLeave.objects.filter(barber=barber, start_date__lte=day, end_date__gte=day).exists()
+            or BarberLeave.objects.filter(barber_fk=barber, start_date__lte=day, end_date__gte=day).exists()
         )

@@ -51,17 +51,25 @@ def stash_old_reservation_status(sender, instance, **kwargs):
     # l'ancien horaire au même titre qu'une annulation.
     old = (
         Reservation.objects.filter(pk=instance.pk)
-        .values('status', 'barber', 'date', 'time', 'checked_in').first()
+        .values('status', 'barber_fk_id', 'date', 'time', 'checked_in').first()
         if instance.pk else None
     )
     instance._old_status = old['status'] if old else None
-    instance._old_slot = (old['barber'], old['date'], old['time']) if old else None
+    instance._old_slot = (old['barber_fk_id'], old['date'], old['time']) if old else None
     instance._old_checked_in = old['checked_in'] if old else False
 
 
 def _sync_waitlist(instance, created):
     # Une pré-réservation Willo occupe le créneau : sa création satisfait
     # l'alerte du client, son annulation ou son expiration prévient les inscrits.
+    # Chantier #16 Phase 3 Commit 4 : _old_slot est désormais (barber_fk_id, date, time).
+    from .models import Barber
+
+    def _resolve_old_slot(slot):
+        barber_fk_id, day, at = slot
+        barber = Barber.objects.filter(pk=barber_fk_id).first() if barber_fk_id else None
+        return barber, day, at
+
     active = instance.status in SLOT_BLOCKING_STATUSES
     if created:
         if active:
@@ -70,10 +78,15 @@ def _sync_waitlist(instance, created):
     old_status = getattr(instance, '_old_status', None)
     old_slot = getattr(instance, '_old_slot', None)
     was_active = old_status in SLOT_BLOCKING_STATUSES
+    current_slot = (instance.barber_fk_id, instance.date, instance.time)
     if was_active and not active and instance.status in CANCELLED_STATUSES:
-        waitlist.notify_slot_freed(*old_slot)
-    elif was_active and active and old_slot != (instance.barber, instance.date, instance.time):
-        waitlist.notify_slot_freed(*old_slot)
+        barber, day, at = _resolve_old_slot(old_slot)
+        if barber is not None:
+            waitlist.notify_slot_freed(barber, day, at)
+    elif was_active and active and old_slot != current_slot:
+        barber, day, at = _resolve_old_slot(old_slot)
+        if barber is not None:
+            waitlist.notify_slot_freed(barber, day, at)
         waitlist.slot_booked(instance)
 
 

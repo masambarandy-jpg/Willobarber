@@ -5,7 +5,12 @@ import pytest
 from django.db import IntegrityError, transaction
 
 from cart.models import Cart, CartItem
-from core.models import Barbershop, Service, User
+from core.models import Barber, Barbershop, Service, User
+
+
+@pytest.fixture
+def willo(db):
+    return Barber.objects.create(name='Willo Diallo', role='Fondateur', status='Actif')
 
 
 @pytest.fixture
@@ -17,14 +22,14 @@ def services(db):
     return adult, child
 
 
-def test_cart_with_two_items(services):
+def test_cart_with_two_items(services, willo):
     adult, child = services
     payer = User.objects.create_user(username='papa', email='papa@test.local', password='x')
     cart = Cart.objects.create(user=payer)
 
     day = date(2027, 1, 9)
-    CartItem.objects.create(cart=cart, service=adult, barber='Willo', date=day, time=time(11, 0), price_at_add=adult.price)
-    CartItem.objects.create(cart=cart, service=child, barber='Willo', date=day, time=time(11, 30),
+    CartItem.objects.create(cart=cart, service=adult, barber_fk=willo, date=day, time=time(11, 0), price_at_add=adult.price)
+    CartItem.objects.create(cart=cart, service=child, barber_fk=willo, date=day, time=time(11, 30),
                             beneficiary_name='Lucas', price_at_add=child.price)
 
     assert cart.status == Cart.STATUS_OPEN
@@ -37,4 +42,4 @@ def test_cart_with_two_items(services):
     with pytest.raises(IntegrityError), transaction.atomic():
         Cart.objects.create(user=payer)
     with pytest.raises(IntegrityError), transaction.atomic():
-        CartItem.objects.create(cart=cart, service=child, barber='Willo', date=day, time=time(11, 30), price_at_add=child.price)
+        CartItem.objects.create(cart=cart, service=child, barber_fk=willo, date=day, time=time(11, 30), price_at_add=child.price)
