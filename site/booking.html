@@ -1456,6 +1456,7 @@
     $$('.barber, .any-barber').forEach(c => c.classList.remove('selected'));
     card.classList.add('selected');
     state.barber = card.dataset.barber;
+    state.barber_id = card.dataset.barberId ? parseInt(card.dataset.barberId, 10) : null;
     updateBar();
     $('[data-pane="2"] [data-go="3"]').disabled = false;
     // Changement de barbier : on relâche le créneau et on recharge les slots.
@@ -1474,14 +1475,16 @@
     }
     barbers.forEach((b, i) => {
       const fullName = b.name || b.first_name || '';
-      // Backend BARBER_CHOICES attend le prénom seul (Willo, Malik, Idris) mais
-      // les seeds en base portent "Willo Diallo" etc. (migration 0018).
+      // Depuis Phase 3 Commit 4, le backend exige `barber_id` (FK). On stocke
+      // l'id en dataset pour le POST /reservations/, et on garde le prénom
+      // pour l'affichage UI (sélection, récap payment.html).
       const firstName = fullName.split(' ')[0] || fullName;
       const initial = (firstName.charAt(0) || '?').toUpperCase();
       const role = b.role || 'Barbier';
       const card = document.createElement('div');
       card.className = `barber b${i + 1}`;
       card.dataset.barber = firstName;
+      card.dataset.barberId = b.id;
       card.innerHTML = `
         <div class="barber-av">${escapeHtml(initial)}</div>
         <div class="barber-name">${escapeHtml(firstName)}</div>
@@ -1490,10 +1493,11 @@
       card.addEventListener('click', onBarberClick);
       container.appendChild(card);
     });
-    // "Premier dispo" : prénom par défaut côté backend (DEFAULT_BARBER = Willo).
+    // "Premier dispo" : premier barbier actif retourné par l'API.
     const any = $('.any-barber');
-    if (any) {
-      any.dataset.barber = 'Willo';
+    if (any && barbers.length) {
+      any.dataset.barber = (barbers[0].name || '').split(' ')[0] || 'Willo';
+      any.dataset.barberId = barbers[0].id;
       any.addEventListener('click', onBarberClick);
     }
   }
@@ -1657,6 +1661,7 @@
       service_price: (+state.svc.price).toFixed(2),
       service_duration: state.svc.dur,
       barber: state.barber,
+      barber_id: state.barber_id,
       date: state.date,
       time: state.time,
     };

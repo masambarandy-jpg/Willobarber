@@ -913,7 +913,7 @@
   let draft;
   try { draft = JSON.parse(draftRaw); }
   catch (_) { window.location.replace('booking.html'); return; }
-  if (!draft || !draft.service_id || !draft.barber || !draft.date || !draft.time) {
+  if (!draft || !draft.service_id || !draft.barber || !draft.barber_id || !draft.date || !draft.time) {
     window.location.replace('booking.html');
     return;
   }
@@ -1099,7 +1099,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           service: draft.service_id,
-          barber: draft.barber,
+          barber_id: draft.barber_id,
           date: draft.date,
           time: draft.time,
           status: 'pending_payment',
