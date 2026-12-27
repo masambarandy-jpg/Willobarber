@@ -39,6 +39,10 @@ def _create_group(cart, payment_intent_id):
     for item in items:
         reservation = Reservation.objects.create(
             user=cart.user, service=item.service, barber=item.barber, date=item.date, time=item.time,
+            # Chantier #16 Phase 3 Commit 2 — on propage la FK déjà résolue au
+            # moment de l'ajout au panier ; elle peut être None pour les items
+            # créés avant ce commit (données historiques du panier en cours).
+            barber_fk=item.barber_fk,
             status='pending',
             payment_status='paid_online', payment_method='card',
             payment_intent_id=payment_intent_id if parent is None else '',

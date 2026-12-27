@@ -24,6 +24,7 @@ from rest_framework.views import APIView
 from cart.availability import is_slot_held, reservation_on_slot
 
 from . import fidelity, sse
+from .barbers import resolve_barber
 from .emails import render_activation_email, send_html_email
 from .models import DEFAULT_BARBER, Reservation, Service, User
 from .permissions import IsAdmin, IsBarber
@@ -147,8 +148,12 @@ class QuickReservationView(APIView):
             )
             try:
                 with transaction.atomic():
+                    # Chantier #16 Phase 3 Commit 2 — résolution FK à partir
+                    # du prénom choisi par le salon (None toléré si barbier
+                    # pas encore seedé, le commit 4 l'imposera).
                     reservation = Reservation.objects.create(
                         user=client, service=service, date=day, time=at, barber=barber,
+                        barber_fk=resolve_barber(barber),
                         status='confirmed', payment_status='unpaid',
                     )
             except IntegrityError:

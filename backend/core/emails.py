@@ -13,6 +13,8 @@ from sendgrid.helpers.mail import (
     Attachment, Cc, Content, Disposition, Email, FileContent, FileName, FileType, Mail, To,
 )
 
+from .barbers import display_barber
+
 logger = logging.getLogger(__name__)
 
 JOURS_FR = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche']
@@ -137,14 +139,14 @@ def render_reservation_email(reservation, kind, app_url, previous=None):
         subject = 'Votre rendez-vous WilloBarber est confirmé 💈'
         kicker, title = 'RÉSERVATION CONFIRMÉE', 'Votre rendez-vous est confirmé.'
         intro = 'Merci pour votre réservation, nous avons hâte de vous accueillir.'
-        rows = [_row('Prestation', service), _row('Barbier', escape(reservation.barber)),
+        rows = [_row('Prestation', service), _row('Barbier', escape(display_barber(reservation))),
                 _row('Date', date_fr), _row('Heure', heure_fr), _row('Adresse', SALON_ADDRESS)]
         note = _payment_sentence(reservation)
     elif kind == 'rescheduled':
         subject = 'Votre rendez-vous WilloBarber a été reprogrammé 💈'
         kicker, title = 'RENDEZ-VOUS REPROGRAMMÉ', 'Votre rendez-vous a été déplacé.'
         intro = 'Voici votre nouveau créneau. Votre paiement reste associé à ce rendez-vous.'
-        rows = [_row('Prestation', service), _row('Barbier', escape(reservation.barber))]
+        rows = [_row('Prestation', service), _row('Barbier', escape(display_barber(reservation)))]
         if previous:
             rows.append(_row('Ancien créneau', f"{format_date_fr(previous['date'])} · {format_heure_fr(previous['time'])}", strike=True))
         rows += [_row('Nouvelle date', date_fr), _row('Nouvelle heure', heure_fr), _row('Adresse', SALON_ADDRESS)]
@@ -259,7 +261,7 @@ def render_waitlist_email(entry, cta_url):
     """(sujet, html) : un créneau suivi en liste d'attente vient de se libérer."""
     user = entry.client
     subject = "Un créneau vient de se libérer chez WilloBarber ✨"
-    rows = [_row('Barbier', escape(entry.barber)), _row('Date', format_date_fr(entry.date)),
+    rows = [_row('Barbier', escape(display_barber(entry))), _row('Date', format_date_fr(entry.date)),
             _row('Heure', format_heure_fr(entry.time))]
     if entry.service_name:
         rows.insert(0, _row('Prestation', escape(entry.service_name)))

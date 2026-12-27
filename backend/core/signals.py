@@ -3,6 +3,7 @@ from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
 
 from . import fidelity, sse, waitlist
+from .barbers import display_barber
 from .models import CANCELLED_STATUSES, SLOT_BLOCKING_STATUSES, Notification, Reservation, Review
 from .serializers import NotificationSerializer
 
@@ -22,7 +23,9 @@ def reservation_payload(reservation):
         'client_name': f"{user.first_name} {user.last_name}".strip() or user.username,
         'client_phone': user.phone or '',
         'service_name': reservation.service.name,
-        'barber_name': reservation.barber,
+        # Chantier #16 Phase 3 Commit 2 — préfère le nom complet du Barber (FK)
+        # si peuplée, retombe sur le prénom historique sinon.
+        'barber_name': display_barber(reservation),
         'date': reservation.date.isoformat(),
         'time': reservation.time.strftime('%H:%M'),
         'price': float(reservation.service.price),

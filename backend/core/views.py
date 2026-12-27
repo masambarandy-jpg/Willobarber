@@ -49,6 +49,7 @@ from django.template.response import TemplateResponse
 from django.utils import timezone
 from boutique.pricing import OrderPricingError, price_order, to_cents
 from cart.availability import held_times, is_slot_held  # cart: exclude held slots
+from .barbers import display_barber, resolve_barber
 from .cancellations import (
     CANCELLABLE_STATUSES, LATE_STATUS, NO_SHOW_GRACE, REFUND_FAILED_MESSAGE, apply_cancellation, handle_refund_webhook,
     CHILD_CANCEL_ERROR, cancel_active_reservations, cancel_for_client, has_started,
@@ -373,6 +374,9 @@ def waitlist_accept_offer(request, pk):
         entry.save(update_fields=['offer_accepted_at'])
         reservation = Reservation.objects.create(
             user=request.user, service=service, barber=entry.barber,
+            # Chantier #16 Phase 3 Commit 2 : propage la FK déjà résolue sur
+            # l'alerte, sinon retente la résolution depuis la string.
+            barber_fk=entry.barber_fk or resolve_barber(entry.barber),
             date=entry.date, time=entry.time, status='pending_payment',
         )
 
@@ -1590,7 +1594,7 @@ def checkin_reservation(request, qr_code):
         'client_email': client.email,
         'client_phone': client.phone,
         'service_name': reservation.service.name,
-        'barber': reservation.barber,
+        'barber': display_barber(reservation),
         'status': reservation.status,
         'date': reservation.date,
         'time': reservation.time,
