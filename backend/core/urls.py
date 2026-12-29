@@ -4,6 +4,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 from . import checkin as checkin_module
 from . import dashboard_today
 from . import email_verification, fidelity_views, legal_views, sse, views, walk_in
+from .service_variants_views import ServiceVariantViewSet
 from .views import (
     BarbershopViewSet, BarberViewSet, ServiceViewSet, ReservationViewSet, ClosedPeriodViewSet,
     BarberLeaveViewSet, NotificationViewSet, ClientNotificationViewSet,
@@ -13,6 +14,7 @@ router = DefaultRouter()
 router.register(r'barbershops', BarbershopViewSet)
 router.register(r'barbers', BarberViewSet)
 router.register(r'services', ServiceViewSet)
+router.register(r'service-variants', ServiceVariantViewSet, basename='service-variant')
 router.register(r'reservations', ReservationViewSet)
 router.register(r'closed-periods', ClosedPeriodViewSet)
 router.register(r'barber-leaves', BarberLeaveViewSet)
