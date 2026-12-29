@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   Image,
   LayoutAnimation,
@@ -10,6 +10,7 @@ import {
   UIManager,
   View,
 } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Fonts } from '@/constants';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -24,12 +25,43 @@ import type { TranslationKey } from '@/i18n/translations';
 import type { ScrollHandler } from '@/hooks/useScrollDirection';
 import { WILLO_FAB_SAFE_AREA } from '@/components/willo/WilloFab';
 
+// Icône tabler "adjustments" inline — pas de nouvelle dep, cohérent avec
+// `VariantIcons` qui utilise déjà `react-native-svg`.
+function AdjustmentsSliderIcon({ size = 14, color }: { size?: number; color: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M4 6h12M4 12h6M4 18h10" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Circle cx={18} cy={6} r={2} stroke={color} strokeWidth={1.8} fill="none" />
+      <Circle cx={12} cy={12} r={2} stroke={color} strokeWidth={1.8} fill="none" />
+      <Circle cx={16} cy={18} r={2} stroke={color} strokeWidth={1.8} fill="none" />
+    </Svg>
+  );
+}
+
+function ChevronIcon({ open, color }: { open: boolean; color: string }) {
+  return (
+    <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
+      <Path
+        d={open ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}
+        stroke={color}
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
 // Android doit l'activer explicitement (no-op sur iOS/Web, cf. docs RN).
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
 const GOLD       = '#C9A84C';
+// Variante accordéon : gold mockup (#D4AF37) + version atténuée pour l'état fermé.
+const GOLD_BRIGHT    = '#D4AF37';
+const GOLD_DIM       = 'rgba(212,175,55,0.65)';
+const GOLD_SEP_DASH  = 'rgba(212,175,55,0.2)';
 const CARD       = '#1A1814';
 const BORDER_SEP = 'rgba(255,255,255,0.08)';
 const BORDER_MED = 'rgba(255,255,255,0.16)';
@@ -62,16 +94,13 @@ export function Step1Service({
   const variantSel = booking.variant;
   const { t } = useLanguage();
 
-  // Chantier V1.5 partie 2/2 — animation d'ouverture/fermeture de l'accordéon
-  // des variantes. LayoutAnimation suffit ici (pas d'enchaînement fin à
-  // orchestrer) et évite une dep Reanimated supplémentaire.
-  useEffect(() => {
-    LayoutAnimation.configureNext(LayoutAnimation.create(
-      220,
-      LayoutAnimation.Types.easeInEaseOut,
-      LayoutAnimation.Properties.opacity,
-    ));
-  }, [selected?.id]);
+  // Fix UX : l'accordéon variantes est fermé par défaut, le client le déroule
+  // s'il veut affiner. Mémoire par service pour que l'état survive au scroll.
+  const [openVariants, setOpenVariants] = useState<Record<string, boolean>>({});
+  const toggleVariants = (serviceId: string) => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setOpenVariants((prev) => ({ ...prev, [serviceId]: !prev[serviceId] }));
+  };
 
   return (
     <ScrollView
@@ -156,20 +185,42 @@ export function Step1Service({
                 <Text style={styles.cardPrice}>{svc.price} €</Text>
               </View>
 
-              {/* Chantier V1.5 partie 2/2 — accordéon variantes sous un service
-                  sélectionné qui en expose. L'animation layout vit dans l'effet
-                  du composant parent (change de `selected?.id`). */}
-              {isOn && (svc.variants?.length ?? 0) > 0 && (
-                <View style={styles.variantBlock}>
-                  <View style={styles.childSep} />
-                  <Text style={styles.variantKicker}>{t('step1.variantLabel')}</Text>
-                  <ServiceVariantGrid
-                    variants={svc.variants!}
-                    selectedId={variantSel?.id ?? null}
-                    onSelect={onVariantSelect}
-                  />
-                </View>
-              )}
+              {/* Fix UX : ligne discrète "AFFINER MA COUPE · N OPTIONS" fermée
+                  par défaut ; la grille n'apparaît qu'au tap du client. */}
+              {isOn && (svc.variants?.length ?? 0) > 0 && (() => {
+                const isOpen = !!openVariants[svc.id];
+                const color  = isOpen ? GOLD_BRIGHT : GOLD_DIM;
+                const suffix = !isOpen && variantSel
+                  ? variantSel.name.toUpperCase()
+                  : `${svc.variants!.length} ${t('step1.variantToggle.options')}`;
+                return (
+                  <View style={styles.variantBlock}>
+                    <TouchableOpacity
+                      style={styles.variantToggle}
+                      onPress={() => toggleVariants(svc.id)}
+                      activeOpacity={0.7}
+                      testID={`variant-accordion-toggle-${svc.id}`}
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: isOpen }}
+                    >
+                      <View style={styles.variantToggleLeft}>
+                        <AdjustmentsSliderIcon color={color} />
+                        <Text style={[styles.variantToggleLabel, { color }]}>
+                          {t('step1.variantToggle.title')} · {suffix}
+                        </Text>
+                      </View>
+                      <ChevronIcon open={isOpen} color={color} />
+                    </TouchableOpacity>
+                    {isOpen && (
+                      <ServiceVariantGrid
+                        variants={svc.variants!}
+                        selectedId={variantSel?.id ?? null}
+                        onSelect={onVariantSelect}
+                      />
+                    )}
+                  </View>
+                );
+              })()}
 
               {/* Child counter (selected + counter) */}
               {isOn && svc.counter && (
@@ -382,18 +433,34 @@ const styles = StyleSheet.create({
     color: GOLD,
   },
 
-  // Chantier V1.5 partie 2/2 — bloc accordéon variantes.
+  // Fix UX : bloc accordéon variantes replié par défaut.
   variantBlock: {
-    marginTop: 4,
+    marginTop: 10,
+    // Séparateur dashed au-dessus pour détacher la ligne de la description.
+    borderTopWidth: 1,
+    borderStyle: 'dashed',
+    borderTopColor: GOLD_SEP_DASH,
+    paddingTop: 4,
   },
-  variantKicker: {
-    fontSize: 10,
+  variantToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    paddingHorizontal: 2,
+  },
+  variantToggleLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 1,
+  },
+  variantToggleLabel: {
+    fontSize: 10.5,
     fontWeight: '700',
     letterSpacing: 1.5,
-    color: GOLD,
-    marginTop: 8,
-    marginBottom: 8,
     textTransform: 'uppercase',
+    flexShrink: 1,
   },
 
   // Child counter

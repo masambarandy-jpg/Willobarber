@@ -531,6 +531,8 @@ const fr = {
   'step1.subtitle': 'Sélectionnez l\'une de nos six prestations signature.',
   'step1.childCountLabel': "Nombre d'enfants",
   'step1.variantLabel': 'Choisissez votre style',
+  'step1.variantToggle.title': 'Affiner ma coupe',
+  'step1.variantToggle.options': 'options',
 
   // ── Step2Barber ──────────────────────────────────────────────────────────
   'step2.title': 'Choisissez votre barbier',
@@ -1344,6 +1346,8 @@ const nl: Record<TranslationKey, string> = {
   'step1.subtitle': 'Selecteer een van onze zes signature diensten.',
   'step1.childCountLabel': 'Aantal kinderen',
   'step1.variantLabel': 'Kies uw stijl',
+  'step1.variantToggle.title': 'Mijn knipbeurt verfijnen',
+  'step1.variantToggle.options': 'opties',
 
   // ── Step2Barber ──────────────────────────────────────────────────────────
   'step2.title': 'Kies uw barbier',
@@ -2154,6 +2158,8 @@ const en: Record<TranslationKey, string> = {
   'step1.subtitle': 'Select one of our six signature services.',
   'step1.childCountLabel': 'Number of children',
   'step1.variantLabel': 'Pick your style',
+  'step1.variantToggle.title': 'Refine my cut',
+  'step1.variantToggle.options': 'options',
 
   // ── Step2Barber ──────────────────────────────────────────────────────────
   'step2.title': 'Choose your barber',
