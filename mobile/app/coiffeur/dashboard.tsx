@@ -78,6 +78,9 @@ type ApiReservation = {
   client_display_name: string;
   service: number;
   service_name: string;
+  // Chantier "service variantes V1.5" partie 2/2 — variante choisie côté client
+  // ("Taper bas"…). Vide pour les RDV sans variante / backend antérieur.
+  variant_name?: string;
   date: string;
   time: string;
   status: string;
@@ -274,7 +277,9 @@ function useDashboardData() {
             id: r.id,
             letter: (r.client_display_name?.charAt(0) ?? 'W').toUpperCase(),
             name: formatDisplayName(r.client_display_name),
-            service: r.service_name,
+            // Chantier V1.5 partie 2/2 — variante accolée pour que le coiffeur
+            // voie "Signature · Taper bas" sur la carte du planning.
+            service: r.variant_name ? `${r.service_name} · ${r.variant_name}` : r.service_name,
             barber: r.barber ?? 'Willo',
             time: r.time.slice(0, 5),
             reservation: r,

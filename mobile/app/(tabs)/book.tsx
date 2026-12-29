@@ -32,11 +32,13 @@ import { apiErrorMessage, apiErrorStatus } from '@/services/api';
 import {
   ACOMPTE_FIXE,
   BARBERS,
+  fetchServiceVariants,
   fmtPrice,
   formatDateShortFr,
   formatSlot,
   getServiceDurationMinutes,
   type AmountChoice,
+  type ApiServiceVariant,
   type BookingState,
   type CardForm,
   type PaymentMethod,
@@ -46,6 +48,7 @@ import {
   type StaticBarber,
   type StaticService,
 } from '@/components/booking/data';
+import { API_BASE_URL } from '@/constants';
 import { goBackOr } from '@/services/navigation';
 import type { BarberName } from '@/types';
 
@@ -63,13 +66,17 @@ function RecapSidebar({
   amountChoice: AmountChoice;
 }) {
   const { t } = useLanguage();
-  const { service, barber, date, time, childCount } = booking;
+  const { service, barber, date, time, childCount, variant } = booking;
   const isCounter = !!service?.counter;
   const count = isCounter ? Math.max(1, childCount) : 1;
   const rows: { label: string; value: string }[] = [];
   if (service) {
     const serviceName = t(`services.svc.${service.id}.name` as TranslationKey);
-    const value = count > 1 ? `${serviceName} × ${count}` : serviceName;
+    // Chantier V1.5 partie 2/2 — variante affichée collée au nom du service
+    // sur la ligne « Prestation » du récap, pour éviter d'ajouter une ligne
+    // de plus sur un wizard déjà dense.
+    const withVariant = variant ? `${serviceName} · ${variant.name}` : serviceName;
+    const value = count > 1 ? `${withVariant} × ${count}` : withVariant;
     rows.push({ label: t('book.recap.service'), value });
   }
   if (barber) rows.push({ label: t('book.recap.barber'), value: barber.name });
@@ -179,6 +186,7 @@ const INITIAL_BOOKING: BookingState = {
   barber:     null,
   date:       null,
   time:       null,
+  variant:    null,
 };
 
 const EMPTY_CARD: CardForm = {
@@ -250,8 +258,15 @@ export default function BookScreen() {
   const { isAuthenticated, user, refreshUser } = useAuth();
   const { showLoginModal } = useAuthModal();
   const { t } = useLanguage();
+  // Chantier V1.5 partie 2/2 — "CONTINUER · TAPER BAS" quand une variante est
+  // choisie en step 1 : le client voit son choix fin résumé jusque sur le CTA.
+  const continueLabel = (service: StaticService | null, variant: ApiServiceVariant | null) => {
+    const base = t('book.cta.continue').toUpperCase();
+    if (service && variant) return `${base} · ${variant.name.toUpperCase()}`;
+    return base;
+  };
   const CTA_LABELS: Record<number, string> = {
-    1: t('book.cta.continue'),
+    1: continueLabel(null, null),  // écrasé plus bas si une variante est choisie
     2: t('book.cta.continue'),
     3: isRescheduleMode ? t('book.cta.confirmReschedule') : t('book.cta.toPayment'),
   };
@@ -303,6 +318,10 @@ export default function BookScreen() {
   const [cardForm,      setCardForm]      = useState<CardForm>(EMPTY_CARD);
   const [amountChoice,  setAmountChoice]  = useState<AmountChoice>(amountParam === 'full' ? 'full' : 'deposit');
   const [serviceIdMap,  setServiceIdMap]  = useState<Record<string, number>>({});
+  // Variantes par slug statique (chantier V1.5 partie 2/2). Map vide tant que
+  // /api/services/ n'a pas répondu — l'UI tombe gracieusement sur « pas
+  // d'accordéon » dans ce cas.
+  const [variantsBySlug, setVariantsBySlug] = useState<Record<string, ApiServiceVariant[]>>({});
   const [isPaying,      setIsPaying]      = useState(false);
   const [createdReservationId, setCreatedReservationId] = useState<number | null>(null);
   // Hauteur réelle du footer (absolute + hauteur dynamique selon insets.bottom) —
@@ -330,6 +349,12 @@ export default function BookScreen() {
       });
       setServiceIdMap(map);
     }).catch(() => {}); // silencieux si pas connecté
+  }, []);
+
+  // Charge en parallèle les variantes pour accrocher l'accordéon de Step1 ;
+  // partage le cache 5 min de `fetchServiceVariants`. Sans réseau, map vide.
+  useEffect(() => {
+    fetchServiceVariants(API_BASE_URL).then(setVariantsBySlug).catch(() => {});
   }, []);
 
   // En SDK 57, les tabs restent montées : l'useState initializer ne
@@ -500,6 +525,9 @@ export default function BookScreen() {
           // plus pour continuer à satisfaire l'ancien unique_together.
           barber: (booking.barber?.name ?? 'Willo') as BarberName,
           ...(booking.barber?.apiId ? { barber_id: booking.barber.apiId } : {}),
+          // Chantier V1.5 partie 2/2 — propage la variante choisie aux N enfants
+          // d'un service « counter » : chaque coupe du groupe prend la même.
+          ...(booking.variant ? { variant_id: booking.variant.id } : {}),
           date: dateStr,
           time: slotTimes[i],
           notes: `Barbier: ${booking.barber?.name || 'Willo'}${noteSuffix}`,
@@ -622,10 +650,19 @@ export default function BookScreen() {
   // ── State setters ─────────────────────────────────────────────────────────
 
   const selectService = (s: StaticService) =>
-    setBooking(prev => ({ ...prev, service: s }));
+    setBooking(prev => ({
+      ...prev,
+      service: s,
+      // Changer de service invalide une variante précédente (rattachée à un autre
+      // service) ; on garde la valeur si on reclique sur le service courant.
+      variant: prev.service?.id === s.id ? prev.variant : null,
+    }));
 
   const changeChildCount = (n: number) =>
     setBooking(prev => ({ ...prev, childCount: n }));
+
+  const selectVariant = (v: ApiServiceVariant) =>
+    setBooking(prev => ({ ...prev, variant: v }));
 
   const selectBarber = (b: StaticBarber) =>
     setBooking(prev => ({ ...prev, barber: b }));
@@ -689,6 +726,8 @@ export default function BookScreen() {
         // Chantier #16 Phase 3 Commit 3 — dual-envoi barbier.
         barber: booking.barber.name as BarberName,
         ...(booking.barber.apiId ? { barber_id: booking.barber.apiId } : {}),
+        // Chantier V1.5 partie 2/2 — propagation panier.
+        ...(booking.variant ? { variant_id: booking.variant.id } : {}),
         date: dateStr,
         time: booking.time,
         beneficiary_name: beneficiaryName.trim() || null,
@@ -758,6 +797,8 @@ export default function BookScreen() {
           booking={booking}
           onSelect={selectService}
           onChildCountChange={changeChildCount}
+          onVariantSelect={selectVariant}
+          variantsBySlug={variantsBySlug}
           footerHeight={footerHeight}
         />
       )}
@@ -832,7 +873,11 @@ export default function BookScreen() {
             activeOpacity={0.85}
           >
             <Text style={styles.ctaText}>
-              {isPaying ? t('book.cta.rescheduling') : CTA_LABELS[step]}
+              {isPaying
+                ? t('book.cta.rescheduling')
+                : step === 1
+                  ? continueLabel(booking.service, booking.variant)
+                  : CTA_LABELS[step]}
             </Text>
           </TouchableOpacity>
         </View>

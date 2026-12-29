@@ -383,7 +383,11 @@ function QrCodeModal({ reservation, onClose }: QrCodeModalProps) {
     <Modal visible={!!reservation} transparent animationType="fade" onRequestClose={onClose}>
       <View style={[styles.modalOverlay, isTablet && styles.modalOverlayTablet]}>
         <View style={[styles.modalBox, isTablet && styles.modalBoxTablet, styles.qrModalBox]}>
-          <Text style={[styles.modalTitle, { textAlign: 'center' }]}>{reservation?.service_name}</Text>
+          <Text style={[styles.modalTitle, { textAlign: 'center' }]}>
+            {reservation?.variant_name
+              ? `${reservation.service_name} · ${reservation.variant_name}`
+              : reservation?.service_name}
+          </Text>
           <Text style={[styles.modalSub, { textAlign: 'center' }]}>
             {reservation ? formatDateLong(reservation.date, t) : ''}
           </Text>

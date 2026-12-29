@@ -27,7 +27,11 @@ export function BookingCartItemRow({ item, onRemove, removing, highlighted }: Pr
 
       <View style={styles.body}>
         <View style={styles.topLine}>
-          <Text style={styles.service} numberOfLines={2}>{item.service.name}</Text>
+          <Text style={styles.service} numberOfLines={2}>
+            {item.variant_name
+              ? `${item.service.name} · ${item.variant_name}`
+              : item.service.name}
+          </Text>
           <Text style={styles.price}>{formatCartPrice(item.price_at_add)}</Text>
         </View>
         <Text style={styles.beneficiary}>
