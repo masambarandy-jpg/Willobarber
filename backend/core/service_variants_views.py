@@ -42,9 +42,16 @@ class ServiceVariantViewSet(viewsets.ModelViewSet):
         # Côté client, on ne montre que les variantes actives ; côté admin,
         # on passe `?include_inactive=1` pour les voir toutes (avec un toggle
         # pour réactiver celles masquées).
-        include_inactive = self.request.query_params.get('include_inactive') in ('1', 'true')
-        if not (include_inactive and IsStaffRole().has_permission(self.request, self)):
-            qs = qs.filter(is_active=True)
+        # IMPORTANT : le filtre `is_active=True` s'applique UNIQUEMENT à l'action
+        # `list`. Pour retrieve/update/partial_update/destroy ciblées par ID,
+        # on doit toujours pouvoir atteindre l'objet — sinon on ne peut pas
+        # réactiver une variante désactivée (PATCH is_active=true échouait en
+        # 404 parce que `get_object()` ne la trouvait pas dans le queryset
+        # filtré).
+        if self.action == 'list':
+            include_inactive = self.request.query_params.get('include_inactive') in ('1', 'true')
+            if not (include_inactive and IsStaffRole().has_permission(self.request, self)):
+                qs = qs.filter(is_active=True)
         service_id = self.request.query_params.get('service')
         if service_id:
             qs = qs.filter(service_id=service_id)
