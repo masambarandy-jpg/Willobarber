@@ -23,25 +23,70 @@ import { QuickBookingModal } from '@/components/coiffeur/QuickBookingModal';
 import { NotificationToast, type ToastData } from '@/components/NotificationToast';
 import { useDaySlots } from '@/hooks/useDaySlots';
 import { activationLinkFailure, type EmailOutcome } from '@/hooks/useQuickBooking';
-import { coiffeurBookingApi, coiffeurReservationsApi, CoiffeurApiError, type SlotWaitlistEntry } from '@/services/api';
+import { barbersApi, coiffeurBookingApi, coiffeurReservationsApi, CoiffeurApiError, type SlotWaitlistEntry } from '@/services/api';
+import type { BarberName } from '@/types';
 import type { QuickBookingResponse, QuickBookingSlot } from '@/types/reservation';
 
 const START_HOUR = 11;
 const END_HOUR = 21;
 
-type Barber = 'Willo' | 'Malik' | 'Idris';
+// Le type Barber hardcodé 'Willo' | 'Malik' | 'Idris' a été retiré : la liste
+// vient de /api/barbers/ (chantier fix/mobile-planning-dynamic-barbers).
+// La clé d'affichage (prénom = Reservation.barber côté API) est un string
+// générique. Les composants DaySchedule / useDayWaitlist / QuickBookingModal
+// typent encore via BarberName — on cast via `as BarberName` aux frontières,
+// à nettoyer dans fix/mobile-dynamic-barbers-full.
+type Barber = string;
 
-const BARBER_CHIPS: { key: Barber; color: string }[] = [
-  { key: 'Willo', color: '#C9A84C' },
-  { key: 'Malik', color: '#8a5a35' },
-  { key: 'Idris', color: '#2D6A4F' },
+type BarberStyle = { bg: string; border: string };
+type BarberRow = { id: number; name: string; color: string } & BarberStyle;
+
+// API Barber réel (cf. backend/core/serializers.py:BarberSerializer) :
+// id, name, role, status, email, phone, specialties, is_active, display_order.
+// Pas de champ `color` → palette rotative ci-dessous, défaut gold Willo.
+type ApiBarber = {
+  id: number;
+  name: string;
+  is_active?: boolean;
+  display_order?: number;
+};
+
+const BARBER_PALETTE: BarberStyle[] = [
+  { bg: '#3a2f12', border: '#C9A84C' }, // gold (Willo historique)
+  { bg: '#33241a', border: '#8a5a35' }, // bronze
+  { bg: '#1d3328', border: '#2D6A4F' }, // emerald
+  { bg: '#2a1b2f', border: '#8a4fa8' },
+  { bg: '#1f2a33', border: '#4a8aa8' },
 ];
 
-const BARBER_STYLE: Record<Barber, { bg: string; border: string }> = {
-  Willo: { bg: '#3a2f12', border: '#C9A84C' },
-  Malik: { bg: '#33241a', border: '#8a5a35' },
-  Idris: { bg: '#1d3328', border: '#2D6A4F' },
-};
+const DEFAULT_BARBER_STYLE: BarberStyle = { bg: '#3a2f12', border: '#D4AF37' };
+
+function barberAgendaKey(name: string): string {
+  // Reservation.barber côté API = premier mot du Barber.name complet
+  // (cf. Barber.agenda_key dans backend/core/models.py).
+  return (name || '').split(' ')[0] || name;
+}
+
+function buildBarberRows(apiBarbers: ApiBarber[]): BarberRow[] {
+  return apiBarbers
+    .filter((b) => b.is_active !== false)
+    .sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0) || a.id - b.id)
+    .map((b, i) => {
+      const style = BARBER_PALETTE[i] ?? DEFAULT_BARBER_STYLE;
+      return {
+        id: b.id,
+        name: barberAgendaKey(b.name),
+        color: style.border,
+        bg: style.bg,
+        border: style.border,
+      };
+    });
+}
+
+function findStyle(barbers: BarberRow[], name: string): BarberStyle {
+  const match = barbers.find((b) => b.name === name);
+  return match ? { bg: match.bg, border: match.border } : DEFAULT_BARBER_STYLE;
+}
 
 type PaymentStatus = 'unpaid' | 'paid_onsite' | 'paid_online';
 type PaymentMethodType = 'cash' | 'card' | '';
@@ -237,7 +282,9 @@ const MOCK_SERVICE_PRICES: Record<string, number> = {
 };
 const MOCK_SERVICES = Object.keys(MOCK_SERVICE_PRICES);
 const MOCK_CLIENTS = ['Antoine R.', 'Karim B.', 'Noé V.', 'Léo M.', 'Thomas L.', 'Marc D.', 'Hugo P.'];
-const MOCK_BARBERS: Barber[] = ['Willo', 'Malik', 'Idris'];
+// Fallback démo : utilisé uniquement si l'API barbers répond vide/ko. Sinon
+// buildMockEventsByDate reçoit les barbers chargés en argument.
+const MOCK_BARBERS_FALLBACK: Barber[] = ['Willo'];
 
 function seededRandom(seed: string) {
   let h = 0;
@@ -249,7 +296,8 @@ function seededRandom(seed: string) {
   };
 }
 
-function buildMockEventsByDate(): Record<string, Event[]> {
+function buildMockEventsByDate(barbers: Barber[]): Record<string, Event[]> {
+  const pool = barbers.length > 0 ? barbers : MOCK_BARBERS_FALLBACK;
   const today = new Date();
   const map: Record<string, Event[]> = {};
   let mockId = -1;
@@ -270,7 +318,7 @@ function buildMockEventsByDate(): Record<string, Event[]> {
       service,
       client: MOCK_CLIENTS[i % MOCK_CLIENTS.length],
       status: 'confirmed',
-      barber: MOCK_BARBERS[i % MOCK_BARBERS.length],
+      barber: pool[i % pool.length],
       amount: MOCK_SERVICE_PRICES[service],
       paymentStatus: paid ? 'paid_onsite' : 'unpaid',
       paymentMethod: paid ? (i % 2 === 0 ? 'cash' : 'card') : '',
@@ -301,7 +349,7 @@ function buildMockEventsByDate(): Record<string, Event[]> {
         service,
         client: MOCK_CLIENTS[Math.floor(rand() * MOCK_CLIENTS.length)],
         status: 'confirmed',
-        barber: MOCK_BARBERS[Math.floor(rand() * MOCK_BARBERS.length)],
+        barber: pool[Math.floor(rand() * pool.length)],
         amount: MOCK_SERVICE_PRICES[service],
         paymentStatus: paid ? 'paid_onsite' : 'unpaid',
         paymentMethod: paid ? (rand() > 0.5 ? 'cash' : 'card') : '',
@@ -331,7 +379,11 @@ export default function CoiffeurPlanningScreen() {
   const planningVersion = reservationsVersion + localVersion;
   const isTablet = useIsTablet();
   const [viewMode, setViewMode] = useState<(typeof VIEW_MODES)[number]>(() => (isTablet ? 'Semaine' : 'Jour'));
-  const [selectedBarbers, setSelectedBarbers] = useState<Barber[]>(['Willo', 'Malik', 'Idris']);
+  // Barbiers chargés depuis /api/barbers/ au mount. selectedBarbers (noms courts
+  // = agenda_key) suit par défaut tous les actifs, toggle manuel ensuite.
+  const [barbers, setBarbers] = useState<BarberRow[]>([]);
+  const [barbersLoading, setBarbersLoading] = useState(true);
+  const [selectedBarbers, setSelectedBarbers] = useState<Barber[]>([]);
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [selectedRdv, setSelectedRdv] = useState<Event | null>(null);
   const [rdvDetailVisible, setRdvDetailVisible] = useState(false);
@@ -459,6 +511,39 @@ export default function CoiffeurPlanningScreen() {
     return () => { cancelled = true; };
   }, []);
 
+  // Barbiers actifs. En cas d'échec API, on garde une liste vide + un fallback
+  // 'Willo' pour que le planning reste utilisable (prod n'a plus qu'un barbier
+  // depuis le cleanup Phase 3 de décembre 2026).
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = (await barbersApi.list()) as unknown as ApiBarber[];
+        if (cancelled) return;
+        const rows = buildBarberRows(Array.isArray(data) ? data : []);
+        const finalRows = rows.length > 0
+          ? rows
+          : [{ id: 0, name: 'Willo', color: DEFAULT_BARBER_STYLE.border, bg: DEFAULT_BARBER_STYLE.bg, border: DEFAULT_BARBER_STYLE.border }];
+        setBarbers(finalRows);
+        setSelectedBarbers(finalRows.map((r) => r.name));
+      } catch (error) {
+        console.log('ERREUR BARBERS:', error);
+        if (cancelled) return;
+        const fallback: BarberRow = {
+          id: 0, name: 'Willo',
+          color: DEFAULT_BARBER_STYLE.border,
+          bg: DEFAULT_BARBER_STYLE.bg,
+          border: DEFAULT_BARBER_STYLE.border,
+        };
+        setBarbers([fallback]);
+        setSelectedBarbers([fallback.name]);
+      } finally {
+        if (!cancelled) setBarbersLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
   useEffect(() => {
     if (token === undefined) return;
     let cancelled = false;
@@ -494,7 +579,9 @@ export default function CoiffeurPlanningScreen() {
               service: r.service_name,
               client: r.client_display_name,
               status: r.status,
-              barber: r.barber && r.barber in BARBER_STYLE ? r.barber : 'Willo',
+              barber: r.barber && barbers.some((b) => b.name === r.barber)
+                ? r.barber
+                : (barbers[0]?.name ?? 'Willo'),
               amount: parseFloat(r.service_price) || 0,
               paymentStatus: displayedPaymentStatus(r),
               paymentMethod: r.payment_method,
@@ -527,12 +614,16 @@ export default function CoiffeurPlanningScreen() {
       }
       if (!cancelled && result !== 'ok') {
         console.log('PLANNING: fallback données mock —', result);
-        setEventsByDate(buildMockEventsByDate());
+        setEventsByDate(buildMockEventsByDate(barbers.map((b) => b.name)));
         setUsingMockData(result);
       }
     })();
 
     return () => { cancelled = true; };
+    // `barbers` lu uniquement pour générer le mock fallback : pas de re-fetch
+    // des RDV si la liste des barbiers rebouge (elle ne rebouge pas en V1 mais
+    // on garde la main pour éviter les boucles si ça change).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, planningVersion]);
 
   const confirmPayment = async (method: 'cash' | 'card', amount: number) => {
@@ -968,7 +1059,8 @@ export default function CoiffeurPlanningScreen() {
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
   const canBook = viewMode === 'Jour' && !!token && usingMockData !== 'error' && (isToday || currentDate >= startOfToday);
-  const daySlots = useDaySlots(canBook ? currentIsoDate : null, planningVersion);
+  const selectedBarberNames = useMemo(() => selectedBarbers.map((n) => String(n)), [selectedBarbers]);
+  const daySlots = useDaySlots(canBook ? currentIsoDate : null, planningVersion, selectedBarberNames);
   const [bookingSlot, setBookingSlot] = useState<QuickBookingSlot | null>(null);
   const [sendingLinkId, setSendingLinkId] = useState<number | null>(null);
   const [notice, setNotice] = useState<ToastData | null>(null);
@@ -1118,16 +1210,17 @@ export default function CoiffeurPlanningScreen() {
           </View>
 
           <View style={styles.filterRow}>
-            {BARBER_CHIPS.map((chip) => {
-              const active = selectedBarbers.includes(chip.key);
+            {barbersLoading && <Text style={styles.chipText}>Chargement…</Text>}
+            {barbers.map((b) => {
+              const active = selectedBarbers.includes(b.name);
               return (
                 <TouchableOpacity
-                  key={chip.key}
+                  key={b.id}
                   style={[styles.chip, !active && styles.chipInactive]}
-                  onPress={() => toggleBarber(chip.key)}
+                  onPress={() => toggleBarber(b.name)}
                 >
-                  <View style={[styles.chipDot, { backgroundColor: chip.color }]} />
-                  <Text style={styles.chipText}>{chip.key}</Text>
+                  <View style={[styles.chipDot, { backgroundColor: b.color }]} />
+                  <Text style={styles.chipText}>{b.name}</Text>
                 </TouchableOpacity>
               );
             })}
@@ -1158,16 +1251,17 @@ export default function CoiffeurPlanningScreen() {
           </View>
 
           <View style={styles.filterRow}>
-            {BARBER_CHIPS.map((chip) => {
-              const active = selectedBarbers.includes(chip.key);
+            {barbersLoading && <Text style={styles.chipText}>Chargement…</Text>}
+            {barbers.map((b) => {
+              const active = selectedBarbers.includes(b.name);
               return (
                 <TouchableOpacity
-                  key={chip.key}
+                  key={b.id}
                   style={[styles.chip, !active && styles.chipInactive]}
-                  onPress={() => toggleBarber(chip.key)}
+                  onPress={() => toggleBarber(b.name)}
                 >
-                  <View style={[styles.chipDot, { backgroundColor: chip.color }]} />
-                  <Text style={styles.chipText}>{chip.key}</Text>
+                  <View style={[styles.chipDot, { backgroundColor: b.color }]} />
+                  <Text style={styles.chipText}>{b.name}</Text>
                 </TouchableOpacity>
               );
             })}
@@ -1184,8 +1278,13 @@ export default function CoiffeurPlanningScreen() {
             </TouchableOpacity>
           )}
           <DaySchedule
-            barbers={BARBER_CHIPS.filter((chip) => selectedBarbers.includes(chip.key))}
-            events={dayEvents}
+            // Cast as BarberName : DaySchedule / useDayWaitlist / QuickBookingModal
+            // typent encore via l'union legacy 'Willo'|'Malik'|'Idris'. À nettoyer
+            // dans fix/mobile-dynamic-barbers-full (chantier séparé).
+            barbers={barbers
+              .filter((b) => selectedBarbers.includes(b.name))
+              .map((b) => ({ key: b.name as BarberName, color: b.color }))}
+            events={dayEvents as unknown as (Event & { barber: BarberName })[]}
             slotsByBarber={daySlots.byBarber}
             isToday={isToday}
             waitlistCount={(e) => waitlistBySlot[waitlistSlotKey(e.barber, e.time)]?.length ?? 0}
@@ -1216,7 +1315,7 @@ export default function CoiffeurPlanningScreen() {
                 </Text>
                 {events.map((e) => {
                   const cancelled = isCancelledStatus(e.status);
-                  const style = BARBER_STYLE[e.barber];
+                  const style = findStyle(barbers, e.barber);
                   return (
                     <TouchableOpacity
                       key={e.id}
@@ -1313,17 +1412,17 @@ export default function CoiffeurPlanningScreen() {
               >
                 <Text style={styles.chipText}>Tout le salon</Text>
               </TouchableOpacity>
-              {BARBER_CHIPS.map((chip) => {
-                const active = selectedCongeBarbier === chip.key;
+              {barbers.map((b) => {
+                const active = selectedCongeBarbier === b.name;
                 return (
                   <TouchableOpacity
-                    key={chip.key}
+                    key={b.id}
                     style={[styles.chip, !active && styles.chipInactive]}
-                    onPress={() => setSelectedCongeBarbier(chip.key)}
+                    onPress={() => setSelectedCongeBarbier(b.name)}
                     disabled={submittingConge}
                   >
-                    <View style={[styles.chipDot, { backgroundColor: chip.color }]} />
-                    <Text style={styles.chipText}>{chip.key}</Text>
+                    <View style={[styles.chipDot, { backgroundColor: b.color }]} />
+                    <Text style={styles.chipText}>{b.name}</Text>
                   </TouchableOpacity>
                 );
               })}
@@ -1410,7 +1509,7 @@ export default function CoiffeurPlanningScreen() {
           >
           {selectedRdv && (
             <>
-              <View style={[styles.rdvBarberCircle, { backgroundColor: BARBER_STYLE[selectedRdv.barber].border }]}>
+              <View style={[styles.rdvBarberCircle, { backgroundColor: findStyle(barbers, selectedRdv.barber).border }]}>
                 <Text style={styles.rdvBarberInitial}>{(selectedRdv.barber ?? '').charAt(0).toUpperCase()}</Text>
               </View>
 
