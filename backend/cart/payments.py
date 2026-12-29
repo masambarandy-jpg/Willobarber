@@ -33,7 +33,7 @@ REFUND_FAILED = 'refund_failed'
 
 
 def _create_group(cart, payment_intent_id):
-    items = list(cart.items.select_related('service').order_by('date', 'time', 'id'))
+    items = list(cart.items.select_related('service', 'variant').order_by('date', 'time', 'id'))
     parent = None
     points = 0
     for item in items:
@@ -41,6 +41,9 @@ def _create_group(cart, payment_intent_id):
             user=cart.user, service=item.service, date=item.date, time=item.time,
             # Chantier #16 Phase 3 Commit 4 — FK barber uniquement.
             barber_fk=item.barber_fk,
+            # Chantier "service variantes V1.5" partie 2/2 — propagation panier
+            # → RDV : le dashboard et l'email de confirmation voient la variante.
+            variant=item.variant,
             status='pending',
             payment_status='paid_online', payment_method='card',
             payment_intent_id=payment_intent_id if parent is None else '',

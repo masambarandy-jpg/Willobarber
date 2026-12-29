@@ -77,6 +77,12 @@ class CartItem(models.Model):
 
     cart = models.ForeignKey(Cart, on_delete=models.CASCADE, related_name='items')
     service = models.ForeignKey(Service, on_delete=models.PROTECT, related_name='cart_items')
+    # Chantier "service variantes V1.5" partie 2/2 — propagée de bout en bout
+    # dans le panier (même prix que `service`, pour conserver price_at_add
+    # inchangé). Nullable : certaines prestations n'ont pas de variantes.
+    variant = models.ForeignKey(
+        'core.ServiceVariant', on_delete=models.SET_NULL, null=True, blank=True, related_name='cart_items',
+    )
     # Chantier #16 Phase 3 Commit 4 — source de vérité unique du barbier.
     barber_fk = models.ForeignKey(
         'core.Barber', on_delete=models.PROTECT, related_name='+',

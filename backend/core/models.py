@@ -345,6 +345,15 @@ class Reservation(models.Model):
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     service = models.ForeignKey(Service, on_delete=models.CASCADE)
+    # Chantier "service variantes V1.5" partie 2/2 — choix fin ("Taper bas"…) sous
+    # un service parent ("Signature"). Même prix pour toutes les variantes d'un
+    # service : le prix catalogue reste porté par `service`. La cohérence
+    # `variant.service == service` est garantie par le serializer / le flow
+    # Willo, et la FK est nullable pour les services sans variantes (Barbe,
+    # Soin…) et pour l'historique des RDV antérieurs au chantier.
+    variant = models.ForeignKey(
+        'ServiceVariant', on_delete=models.SET_NULL, null=True, blank=True, related_name='reservations',
+    )
     date = models.DateField()
     time = models.TimeField()
     status = models.CharField(max_length=30, choices=STATUS_CHOICES, default='pending')

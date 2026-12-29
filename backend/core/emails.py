@@ -130,6 +130,11 @@ def render_reservation_email(reservation, kind, app_url, previous=None):
     user = reservation.user
     first_name = escape(user.first_name or user.username)
     service = escape(reservation.service.name)
+    # Chantier "service variantes V1.5" partie 2/2 — variante accolée au nom du
+    # service ("Signature WilloBarber · Taper bas"), sous la même ligne que
+    # l'intitulé pour que le client voie exactement la coupe réservée.
+    if reservation.variant_id:
+        service += f" · {escape(reservation.variant.name)}"
     if (reservation.child_count or 1) > 1:
         service += f" × {reservation.child_count}"
     date_fr = format_date_fr(reservation.date)
@@ -202,7 +207,10 @@ def render_cancellation_email(reservation, first_name, refund_failed=False):
     note += (" Vos points fidélité sont conservés." if reason == 'salon_unavailable'
              else " Les points fidélité de ce rendez-vous ont été retirés.")
 
-    rows = [_row('Prestation', escape(reservation.service.name)),
+    service_label = escape(reservation.service.name)
+    if reservation.variant_id:
+        service_label += f" · {escape(reservation.variant.name)}"
+    rows = [_row('Prestation', service_label),
             _row('Date', format_date_fr(reservation.date), strike=True),
             _row('Heure', format_heure_fr(reservation.time), strike=True)]
     # Récapitulatif d'un groupe : les enfants annulés en même temps que le parent.
