@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from core.barbers import resolve_barber
 from core.metrics import record_barber_input
-from core.models import Service
+from core.models import Service, ServiceVariant
 
 from .availability import slot_problem
 from .models import Cart, CartItem
@@ -24,10 +24,15 @@ class CartItemSerializer(serializers.ModelSerializer):
     barber = serializers.SerializerMethodField(read_only=True)
     barber_name = serializers.SerializerMethodField(read_only=True)
     barber_id = serializers.IntegerField(source='barber_fk_id', read_only=True)
+    # Chantier "service variantes V1.5" partie 2/2 — variante choisie à l'ajout.
+    variant_id = serializers.IntegerField(read_only=True)
+    variant_name = serializers.SerializerMethodField(read_only=True)
 
     class Meta:
         model = CartItem
-        fields = ['id', 'service', 'barber', 'barber_id', 'barber_name', 'date', 'time', 'beneficiary_name',
+        fields = ['id', 'service', 'barber', 'barber_id', 'barber_name',
+                  'variant_id', 'variant_name',
+                  'date', 'time', 'beneficiary_name',
                   'price_at_add', 'is_held', 'reservation_id']
         read_only_fields = fields
 
@@ -37,11 +42,17 @@ class CartItemSerializer(serializers.ModelSerializer):
     def get_barber_name(self, obj):
         return obj.barber_fk.name if obj.barber_fk_id else ''
 
+    def get_variant_name(self, obj):
+        return obj.variant.name if obj.variant_id else ''
+
 
 class CartItemCreateSerializer(serializers.Serializer):
     service_id = serializers.PrimaryKeyRelatedField(queryset=Service.objects.all(), source='service')
     # Chantier #16 Phase 3 Commit 4 — strict barber_id en entrée.
     barber_id = serializers.IntegerField(required=False, write_only=True, min_value=1)
+    # Chantier "service variantes V1.5" partie 2/2 — variante optionnelle ; la
+    # cohérence `variant.service == service` est vérifiée dans validate().
+    variant_id = serializers.IntegerField(required=False, allow_null=True, write_only=True, min_value=1)
     date = serializers.DateField()
     time = serializers.TimeField()
     beneficiary_name = serializers.CharField(max_length=100, required=False, allow_blank=True, allow_null=True)
@@ -59,6 +70,17 @@ class CartItemCreateSerializer(serializers.Serializer):
             raise serializers.ValidationError({'barber_id': 'Barbier introuvable.'})
         attrs['barber_fk'] = resolved
         record_barber_input('write', 'id')
+
+        variant_id = attrs.pop('variant_id', None)
+        if variant_id in (None, ''):
+            attrs['variant'] = None
+        else:
+            variant = ServiceVariant.objects.filter(pk=variant_id, is_active=True).first()
+            if variant is None:
+                raise serializers.ValidationError({'variant_id': 'Variante introuvable ou désactivée.'})
+            if variant.service_id != attrs['service'].id:
+                raise serializers.ValidationError({'variant_id': 'La variante ne correspond pas au service.'})
+            attrs['variant'] = variant
 
         # Validation « statique » du créneau ; RDV existants et paniers concurrents
         # sont vérifiés par la vue, sous verrou.

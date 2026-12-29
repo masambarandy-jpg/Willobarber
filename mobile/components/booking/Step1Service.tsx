@@ -1,20 +1,33 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   Image,
+  LayoutAnimation,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
+  UIManager,
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Fonts } from '@/constants';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { SERVICES, type BookingState, type StaticService } from './data';
+import {
+  SERVICES,
+  type ApiServiceVariant,
+  type BookingState,
+  type StaticService,
+} from './data';
+import { ServiceVariantGrid } from './ServiceVariantGrid';
 import type { TranslationKey } from '@/i18n/translations';
 import type { ScrollHandler } from '@/hooks/useScrollDirection';
 import { WILLO_FAB_SAFE_AREA } from '@/components/willo/WilloFab';
+
+// Android doit l'activer explicitement (no-op sur iOS/Web, cf. docs RN).
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
 const GOLD       = '#C9A84C';
 const CARD       = '#1A1814';
@@ -27,15 +40,38 @@ interface Props {
   booking: BookingState;
   onSelect: (s: StaticService) => void;
   onChildCountChange: (n: number) => void;
+  onVariantSelect: (v: ApiServiceVariant) => void;
+  /** Variantes servies par /api/services/, rangées par slug statique.
+   *  Peut être vide (hors ligne / fallback) — l'accordéon disparaît alors. */
+  variantsBySlug?: Record<string, ApiServiceVariant[]>;
   footerHeight?: number;
   /** Défilement de la liste (escamote la bulle Willo). */
   onScroll?: ScrollHandler;
 }
 
-export function Step1Service({ booking, onSelect, onChildCountChange, onScroll }: Props) {
+export function Step1Service({
+  booking,
+  onSelect,
+  onChildCountChange,
+  onVariantSelect,
+  variantsBySlug = {},
+  onScroll,
+}: Props) {
   const selected   = booking.service;
   const childCount = booking.childCount;
+  const variantSel = booking.variant;
   const { t } = useLanguage();
+
+  // Chantier V1.5 partie 2/2 — animation d'ouverture/fermeture de l'accordéon
+  // des variantes. LayoutAnimation suffit ici (pas d'enchaînement fin à
+  // orchestrer) et évite une dep Reanimated supplémentaire.
+  useEffect(() => {
+    LayoutAnimation.configureNext(LayoutAnimation.create(
+      220,
+      LayoutAnimation.Types.easeInEaseOut,
+      LayoutAnimation.Properties.opacity,
+    ));
+  }, [selected?.id]);
 
   return (
     <ScrollView
@@ -54,7 +90,11 @@ export function Step1Service({ booking, onSelect, onChildCountChange, onScroll }
       </Text>
 
       {/* Service cards */}
-      {SERVICES.map((svc) => {
+      {SERVICES.map((svcBase) => {
+        // Fusionne les variantes servies par l'API au catalogue statique (map
+        // vide = pas d'accordéon pour ce service).
+        const svcVariants = variantsBySlug[svcBase.id];
+        const svc: StaticService = svcVariants ? { ...svcBase, variants: svcVariants } : svcBase;
         const isOn = selected?.id === svc.id;
         return (
           <TouchableOpacity
@@ -115,6 +155,21 @@ export function Step1Service({ booking, onSelect, onChildCountChange, onScroll }
                 </View>
                 <Text style={styles.cardPrice}>{svc.price} €</Text>
               </View>
+
+              {/* Chantier V1.5 partie 2/2 — accordéon variantes sous un service
+                  sélectionné qui en expose. L'animation layout vit dans l'effet
+                  du composant parent (change de `selected?.id`). */}
+              {isOn && (svc.variants?.length ?? 0) > 0 && (
+                <View style={styles.variantBlock}>
+                  <View style={styles.childSep} />
+                  <Text style={styles.variantKicker}>{t('step1.variantLabel')}</Text>
+                  <ServiceVariantGrid
+                    variants={svc.variants!}
+                    selectedId={variantSel?.id ?? null}
+                    onSelect={onVariantSelect}
+                  />
+                </View>
+              )}
 
               {/* Child counter (selected + counter) */}
               {isOn && svc.counter && (
@@ -325,6 +380,20 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bold,
     fontSize: 26,
     color: GOLD,
+  },
+
+  // Chantier V1.5 partie 2/2 — bloc accordéon variantes.
+  variantBlock: {
+    marginTop: 4,
+  },
+  variantKicker: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1.5,
+    color: GOLD,
+    marginTop: 8,
+    marginBottom: 8,
+    textTransform: 'uppercase',
   },
 
   // Child counter

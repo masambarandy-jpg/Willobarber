@@ -149,6 +149,12 @@ class ReservationSerializer(serializers.ModelSerializer):
     barber = serializers.SerializerMethodField(read_only=True)
     barber_id = serializers.IntegerField(required=False, write_only=True, min_value=1)
     barber_name = serializers.SerializerMethodField(read_only=True)
+    # Chantier "service variantes V1.5" partie 2/2 — `variant_id` optionnel en
+    # entrée (POST/PATCH), `variant_name` exposé en lecture pour l'UI client,
+    # les emails et les cartes dashboard. Valide `variant.service == service`
+    # dans `to_internal_value` pour empêcher un payload incohérent.
+    variant_id = serializers.IntegerField(required=False, allow_null=True, write_only=True, min_value=1)
+    variant_name = serializers.SerializerMethodField(read_only=True)
     # Points gagnés avec ce RDV (historique fidélité de l'app).
     loyalty_points = serializers.SerializerMethodField()
     # Bouton « Appeler le client » du dashboard coiffeur.
@@ -183,6 +189,9 @@ class ReservationSerializer(serializers.ModelSerializer):
     def get_barber_name(self, obj):
         return obj.barber_fk.name if obj.barber_fk_id else ''
 
+    def get_variant_name(self, obj):
+        return obj.variant.name if obj.variant_id else ''
+
     def to_internal_value(self, data):
         # À la création, barber_id est requis ; en update (PATCH), s'il est
         # fourni on le résout, sinon on laisse le champ existant.
@@ -190,6 +199,22 @@ class ReservationSerializer(serializers.ModelSerializer):
         attrs.pop('barber_id', None)
         if self.instance is None or data.get('barber_id') not in (None, ''):
             attrs['barber_fk'] = _resolve_required_barber_id(data)
+        # Chantier "service variantes V1.5" partie 2/2 — résout `variant_id` →
+        # objet ServiceVariant et vérifie qu'il appartient au service sélectionné.
+        variant_id = attrs.pop('variant_id', None)
+        if variant_id in (None, ''):
+            # PATCH sans mention de variant_id : on laisse le champ actuel ;
+            # POST sans variant_id : le service n'a pas de variante.
+            if self.instance is None:
+                attrs['variant'] = None
+        else:
+            service = attrs.get('service') or (self.instance.service if self.instance else None)
+            variant = ServiceVariant.objects.filter(pk=variant_id, is_active=True).first()
+            if variant is None:
+                raise serializers.ValidationError({'variant_id': 'Variante introuvable ou désactivée.'})
+            if service is not None and variant.service_id != service.id:
+                raise serializers.ValidationError({'variant_id': 'La variante ne correspond pas au service.'})
+            attrs['variant'] = variant
         return attrs
 
     def validate_parent_reservation(self, parent):
@@ -232,6 +257,8 @@ class ReservationSerializer(serializers.ModelSerializer):
             'barber',
             'barber_id',
             'barber_name',
+            'variant_id',
+            'variant_name',
             'qr_code',
             'checked_in',
             'checked_in_at',

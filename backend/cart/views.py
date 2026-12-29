@@ -99,6 +99,7 @@ class CartItemListView(APIView):
                     # Chantier #16 Phase 3 Commit 4 — FK barber uniquement.
                     item = CartItem.objects.create(
                         cart=cart, service=data['service'], barber_fk=barber, date=day, time=at,
+                        variant=data.get('variant'),
                         beneficiary_name=data.get('beneficiary_name'),
                         price_at_add=data['service'].price,  # snapshot du prix en base
                         is_held=True,

@@ -24,10 +24,15 @@ def _first_name(user):
 
 def _item_rows(cart, payer_name):
     rows = []
-    for item in cart.items.select_related('service').order_by('date', 'time', 'id'):
+    for item in cart.items.select_related('service', 'variant').order_by('date', 'time', 'id'):
         who = escape(item.beneficiary_name) if item.beneficiary_name else payer_name
+        # Chantier "service variantes V1.5" partie 2/2 — variante accolée au
+        # nom du service pour que le client voie exactement la coupe choisie.
+        service_label = escape(item.service.name)
+        if item.variant_id:
+            service_label += f" · {escape(item.variant.name)}"
         rows.append(_row(
-            f"{escape(item.service.name)} · {who}",
+            f"{service_label} · {who}",
             f"{format_date_fr(item.date)} · {format_heure_fr(item.time)} · {escape(item.barber)}",
         ))
     return rows

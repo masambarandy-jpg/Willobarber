@@ -77,8 +77,13 @@ export function BookingConfirmation({ booking, reservationId, amountChoice, onGo
   const router = useRouter();
   const { user } = useAuth();
   const { t } = useLanguage();
-  const { service, barber, date, time } = booking;
+  const { service, barber, date, time, variant } = booking;
   const serviceName = service ? t(`services.svc.${service.id}.name` as TranslationKey) : null;
+  // Chantier V1.5 partie 2/2 — nom complet "Service · Variante" affiché partout
+  // sur l'écran de confirmation (badge + récap paiement + libellés partage).
+  const serviceWithVariant = variant && serviceName
+    ? `${serviceName} · ${variant.name}`
+    : serviceName;
 
   useEffect(() => {
     console.log('[CONFIRMATION] reservationId reçu:', reservationId);
@@ -271,9 +276,9 @@ export function BookingConfirmation({ booking, reservationId, amountChoice, onGo
             <Text style={styles.cardTitle}>{t('bookingConfirm.appointmentTitle')}</Text>
           </View>
 
-          {serviceName && (
+          {serviceWithVariant && (
             <View style={styles.serviceBadge}>
-              <Text style={styles.serviceBadgeText}>{serviceName}</Text>
+              <Text style={styles.serviceBadgeText}>{serviceWithVariant}</Text>
             </View>
           )}
 
@@ -292,7 +297,7 @@ export function BookingConfirmation({ booking, reservationId, amountChoice, onGo
           </View>
 
           <RecapLine
-            label={count > 1 ? `${serviceName ?? '—'} × ${count}` : (serviceName ?? '—')}
+            label={count > 1 ? `${serviceWithVariant ?? '—'} × ${count}` : (serviceWithVariant ?? '—')}
             value={fmtPrice(price)}
           />
           <RecapLine label={paidLabel} value={`-${fmtPrice(deposit)}`} negative />

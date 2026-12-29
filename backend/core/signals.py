@@ -23,6 +23,10 @@ def reservation_payload(reservation):
         'client_name': f"{user.first_name} {user.last_name}".strip() or user.username,
         'client_phone': user.phone or '',
         'service_name': reservation.service.name,
+        # Chantier "service variantes V1.5" partie 2/2 — variante choisie
+        # ('Taper bas'…) remontée au dashboard et aux consommateurs SSE ;
+        # vide pour les RDV sans variante.
+        'variant_name': reservation.variant.name if reservation.variant_id else '',
         # Chantier #16 Phase 3 Commit 2 — préfère le nom complet du Barber (FK)
         # si peuplée, retombe sur le prénom historique sinon.
         'barber_name': display_barber(reservation),
@@ -126,7 +130,13 @@ def notify_on_reservation_change(sender, instance, created, **kwargs):
         return
 
     payload = reservation_payload(instance)
-    desc = f"{payload['client_name']} · {payload['service_name']} · {payload['time']}"
+    # Chantier "service variantes V1.5" partie 2/2 — on affiche la variante dans
+    # la ligne de desc quand elle existe, pour que le coiffeur sache
+    # immédiatement quelle coupe préparer sans ouvrir la fiche.
+    service_label = payload['service_name']
+    if payload['variant_name']:
+        service_label = f"{service_label} · {payload['variant_name']}"
+    desc = f"{payload['client_name']} · {service_label} · {payload['time']}"
 
     if created or old_status == PENDING_PAYMENT:
         _notify_new_reservation(payload, desc)

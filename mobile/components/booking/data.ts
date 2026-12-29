@@ -1,5 +1,16 @@
 // ─── Types ───────────────────────────────────────────────────────────────────
 
+/** Chantier "service variantes V1.5" partie 2/2 — variante choisie sous un
+ *  service parent (ex. « Taper bas » sous « Signature »). Même prix pour toutes
+ *  les variantes d'un service : on ne porte ni `price` ni `duration` ici. */
+export interface ApiServiceVariant {
+  id: number;
+  name: string;
+  description: string;
+  image_url: string | null;
+  display_order: number;
+}
+
 export interface StaticService {
   id: string;
   cat: string;
@@ -12,6 +23,9 @@ export interface StaticService {
   photo?: string;
   /** Valeur brute du champ category renvoyée par l'API, avant mapping — utile en debug. */
   rawCategory?: string;
+  /** Variantes servies par /api/services/. Vide = service sans accordéon. Peuplé
+   *  côté client par `fetchServiceVariants()` au premier render de l'étape 1. */
+  variants?: ApiServiceVariant[];
 }
 
 export interface StaticBarber {
@@ -51,6 +65,10 @@ export interface BookingState {
   barber: StaticBarber | null;
   date: Date | null;
   time: string | null;
+  /** Chantier "service variantes V1.5" partie 2/2 — variante choisie sous le
+   *  service parent (Signature → Taper bas…). Null tant que l'utilisateur n'a
+   *  pas fait de choix, ou si le service n'a pas de variantes. */
+  variant: ApiServiceVariant | null;
 }
 
 export interface SlotGroup {
@@ -280,6 +298,68 @@ export async function fetchBookableBarbers(apiBaseUrl: string): Promise<StaticBa
 export function _resetBarbersCacheForTests() {
   _barbersCache = null;
   _barbersInflight = null;
+}
+
+// ─── Variantes de service : cache 5 min — chantier V1.5 partie 2 ──────────
+
+interface ApiServiceWithVariants {
+  id: number;
+  name: string;
+  variants?: ApiServiceVariant[];
+}
+
+interface ServiceVariantsCache {
+  /** slug statique (SERVICES[i].id) → tableau de variantes triées par display_order. */
+  bySlug: Record<string, ApiServiceVariant[]>;
+  fetchedAt: number;
+}
+
+const SERVICE_VARIANTS_CACHE_TTL_MS = 5 * 60 * 1000;
+let _serviceVariantsCache: ServiceVariantsCache | null = null;
+let _serviceVariantsInflight: Promise<ServiceVariantsCache> | null = null;
+
+/** Fetch le catalogue + les variantes nested, les range par slug statique
+ *  (via `serviceSlugFromName`) et renvoie la map. Fallback silencieux : en cas
+ *  d'erreur réseau, on retourne une map vide — les services s'affichent alors
+ *  sans accordéon, comme avant le chantier. */
+export async function fetchServiceVariants(apiBaseUrl: string): Promise<Record<string, ApiServiceVariant[]>> {
+  const now = Date.now();
+  if (_serviceVariantsCache && now - _serviceVariantsCache.fetchedAt < SERVICE_VARIANTS_CACHE_TTL_MS) {
+    return _serviceVariantsCache.bySlug;
+  }
+  if (_serviceVariantsInflight) return (await _serviceVariantsInflight).bySlug;
+
+  _serviceVariantsInflight = (async () => {
+    try {
+      const res = await fetch(`${apiBaseUrl}/services/`);
+      if (!res.ok) throw new Error(`services-list-${res.status}`);
+      const rows: ApiServiceWithVariants[] = await res.json();
+      const bySlug: Record<string, ApiServiceVariant[]> = {};
+      for (const row of rows || []) {
+        const slug = serviceSlugFromName(row.name || '');
+        if (!slug) continue;
+        const variants = (row.variants ?? []).slice().sort((a, b) => a.display_order - b.display_order);
+        if (variants.length > 0) bySlug[slug] = variants;
+      }
+      const value: ServiceVariantsCache = { bySlug, fetchedAt: Date.now() };
+      _serviceVariantsCache = value;
+      return value;
+    } catch (e) {
+      // Pas d'accordéon s'affichera — flow pré-chantier préservé.
+      console.log('SERVICE_VARIANTS — fallback vide:', e);
+      const empty: ServiceVariantsCache = { bySlug: {}, fetchedAt: Date.now() };
+      _serviceVariantsCache = empty;
+      return empty;
+    } finally {
+      _serviceVariantsInflight = null;
+    }
+  })();
+  return (await _serviceVariantsInflight).bySlug;
+}
+
+export function _resetServiceVariantsCacheForTests() {
+  _serviceVariantsCache = null;
+  _serviceVariantsInflight = null;
 }
 
 // La grille du jour vient du backend (/slots/available/, calculée depuis les

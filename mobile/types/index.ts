@@ -139,6 +139,9 @@ export interface Reservation {
   barber: BarberName;
   service: number;
   service_name: string;
+  // Chantier "service variantes V1.5" partie 2/2 — variante exposée en lecture
+  // par le serializer ; vide si aucune variante n'est rattachée.
+  variant_name?: string;
   // Prix catalogue de la prestation (Decimal sérialisé, ex. "45.00").
   service_price?: string;
   date: string;
@@ -184,6 +187,10 @@ export interface CreateReservationPayload {
   // backend n'a pas droppé la CharField (Commit 4).
   barber?: BarberName;
   barber_id?: number;
+  // Chantier "service variantes V1.5" partie 2/2 — variante choisie (Taper
+  // bas…) ; optionnelle, le serveur rejette une variante qui n'appartient
+  // pas au service.
+  variant_id?: number;
   date: string;
   time: string;
   notes?: string;

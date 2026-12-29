@@ -15,6 +15,10 @@ export interface BookingCartItem {
   id: number;
   service: BookingCartService;
   barber: BarberName;
+  // Chantier "service variantes V1.5" partie 2/2 — variante enregistrée à
+  // l'ajout, exposée par le serializer en lecture.
+  variant_id: number | null;
+  variant_name: string;
   date: string; // YYYY-MM-DD
   time: string; // HH:MM
   beneficiary_name: string | null; // null = pour le client connecté
@@ -40,6 +44,8 @@ export interface AddBookingCartItemPayload {
   // servis hors ligne.
   barber: BarberName;
   barber_id?: number;
+  // Chantier "service variantes V1.5" partie 2/2 — variante optionnelle.
+  variant_id?: number;
   date: string; // YYYY-MM-DD
   time: string; // HH:MM
   beneficiary_name?: string | null;
