@@ -106,6 +106,22 @@ class BarberSerializer(serializers.ModelSerializer):
         ]
 
 
+def _variant_image_url(obj):
+    """Récupère l'URL image d'une variante, tolérant au type du champ.
+
+    `CloudinaryField` renvoie un `CloudinaryResource` (avec `.url`) à la
+    lecture ORM standard, mais quand on y écrit une URL en texte via
+    `serializer.save(image=url)` (upload admin), la valeur reste un `str`.
+    On accepte les deux pour éviter un 500 au premier upload.
+    """
+    img = obj.image
+    if not img:
+        return None
+    if isinstance(img, str):
+        return img
+    return getattr(img, 'url', None) or str(img)
+
+
 class ServiceVariantSerializer(serializers.ModelSerializer):
     image_url = serializers.SerializerMethodField()
 
@@ -114,8 +130,43 @@ class ServiceVariantSerializer(serializers.ModelSerializer):
         fields = ['id', 'name', 'description', 'image_url', 'display_order']
 
     def get_image_url(self, obj):
-        # CloudinaryField : .url n'existe que si une image est stockée.
-        return obj.image.url if obj.image else None
+        return _variant_image_url(obj)
+
+
+class ServiceVariantAdminSerializer(serializers.ModelSerializer):
+    """Serializer utilisé par le CRUD admin mobile.
+
+    Diffère de `ServiceVariantSerializer` sur deux points :
+    - expose `service` (FK write) + `is_active` pour pouvoir piloter la
+      visibilité côté client depuis l'app admin,
+    - ne gère pas l'upload `image` ici (multipart géré directement par la vue,
+      pattern `upload_profile_picture`), mais lit `image_url` en sortie.
+    """
+    image_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ServiceVariant
+        fields = [
+            'id', 'service', 'name', 'description',
+            'image_url', 'display_order', 'is_active',
+        ]
+
+    def get_image_url(self, obj):
+        return _variant_image_url(obj)
+
+    def validate_name(self, value):
+        value = (value or '').strip()
+        if len(value) < 2:
+            raise serializers.ValidationError('Le nom doit faire au moins 2 caractères.')
+        if len(value) > 80:
+            raise serializers.ValidationError('Le nom ne peut pas dépasser 80 caractères.')
+        return value
+
+    def validate_description(self, value):
+        value = value or ''
+        if len(value) > 200:
+            raise serializers.ValidationError('La description ne peut pas dépasser 200 caractères.')
+        return value
 
 
 class ServiceSerializer(serializers.ModelSerializer):

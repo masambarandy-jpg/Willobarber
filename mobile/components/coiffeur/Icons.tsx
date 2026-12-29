@@ -349,6 +349,43 @@ export function GridIcon({ color = '#1a1208', size = 18 }: IconProps) {
   );
 }
 
+// Tabler "adjustments-horizontal" : 3 sliders horizontaux. Signale "options
+// internes" sans confondre avec un item de navigation — utilisé sur les cards
+// prestations pour renvoyer vers l'écran des variantes.
+export function AdjustmentsIcon({ color = '#1a1208', size = 16 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...base}>
+      <Circle cx="14" cy="6" r="2" fill="none" />
+      <Line x1="4" y1="6" x2="12" y2="6" />
+      <Line x1="16" y1="6" x2="20" y2="6" />
+      <Circle cx="8" cy="12" r="2" fill="none" />
+      <Line x1="4" y1="12" x2="6" y2="12" />
+      <Line x1="10" y1="12" x2="20" y2="12" />
+      <Circle cx="17" cy="18" r="2" fill="none" />
+      <Line x1="4" y1="18" x2="15" y2="18" />
+      <Line x1="19" y1="18" x2="20" y2="18" />
+    </Svg>
+  );
+}
+
+// Flèche vers le haut (réordonnancement). ChevronDownIcon existe déjà mais le
+// retourner via transform casse l'alignement vertical dans les petites cards.
+export function ArrowUpIcon({ color = '#1a1208', size = 14 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...base}>
+      <Polyline points="18 15 12 9 6 15" />
+    </Svg>
+  );
+}
+
+export function ArrowDownIcon({ color = '#1a1208', size = 14 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...base}>
+      <Polyline points="6 9 12 15 18 9" />
+    </Svg>
+  );
+}
+
 export function GearIcon({ color = '#1a1208', size = 18 }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...base}>

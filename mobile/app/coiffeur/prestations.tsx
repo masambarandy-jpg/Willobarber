@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ScrollView, Modal, ActivityIndicator, StyleSheet } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { router } from 'expo-router';
 import { API_BASE_URL } from '@/constants';
 import CoiffeurScreen from '@/components/coiffeur/CoiffeurScreen';
-import { ScissorsIcon, ClockIcon, EditIcon, TrashIcon } from '@/components/coiffeur/Icons';
+import {
+  ScissorsIcon,
+  ClockIcon,
+  EditIcon,
+  TrashIcon,
+  AdjustmentsIcon,
+} from '@/components/coiffeur/Icons';
 import { CC, SERIF } from '@/components/coiffeur/theme';
 import { useIsTablet } from '@/components/coiffeur/useIsTablet';
 
@@ -18,6 +25,11 @@ type Service = {
   duration: string;
   price: string;
   status: Status;
+  variantCount: number;
+};
+
+type ApiServiceVariantLite = {
+  id: number;
 };
 
 type ApiService = {
@@ -26,6 +38,7 @@ type ApiService = {
   price: string;
   duration: number;
   category?: string;
+  variants?: ApiServiceVariantLite[];
 };
 
 // Catégorie : celle du backend (Service.category), regroupée dans les 4 onglets
@@ -91,6 +104,11 @@ function mapApiService(s: ApiService): Service {
     status: cosmetics.status,
     duration: formatDurationDisplay(s.duration),
     price: formatPriceDisplay(parseFloat(s.price)),
+    // `/api/services/` expose les variantes actives en nested (serializer
+    // filtre is_active=True). Suffit pour le badge « Variantes (N) » qui
+    // oriente Willo ; le CRUD complet (avec inactives) vit sur l'écran
+    // dédié.
+    variantCount: Array.isArray(s.variants) ? s.variants.length : 0,
   };
 }
 
@@ -365,6 +383,19 @@ export default function CoiffeurPrestationsScreen() {
                 <Text style={[styles.statusBadgeText, statusTextStyle]}>{s.status}</Text>
               </View>
               <View style={styles.actionsRow}>
+                <TouchableOpacity
+                  style={styles.variantsBtn}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/coiffeur/service-variants',
+                      params: { serviceId: String(s.id) },
+                    })
+                  }
+                  accessibilityLabel={`Gérer les variantes de ${s.name}`}
+                >
+                  <AdjustmentsIcon size={13} color={CC.goldDark} />
+                  <Text style={styles.variantsBtnText}>Variantes ({s.variantCount})</Text>
+                </TouchableOpacity>
                 <TouchableOpacity style={styles.actionBtn} onPress={() => ouvrirEdition(s)}>
                   <EditIcon size={14} />
                 </TouchableOpacity>
@@ -689,6 +720,22 @@ const styles = StyleSheet.create({
   },
   actionBtnDanger: {
     borderColor: 'rgba(192,57,43,0.3)',
+  },
+  variantsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    height: 30,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(201,168,76,0.4)',
+    backgroundColor: 'rgba(201,168,76,0.1)',
+  },
+  variantsBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: CC.goldDark,
   },
   deleteOverlay: {
     flex: 1,

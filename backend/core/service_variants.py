@@ -23,6 +23,9 @@ class ServiceVariant(models.Model):
     description = models.CharField(max_length=200, blank=True)
     # Photo optionnelle : Willo l'ajoutera via l'admin, plus tard.
     image = CloudinaryField('image', blank=True, null=True)
+    # `public_id` Cloudinary de l'image courante, utilisé par l'admin mobile
+    # pour `destroy()` l'ancien asset au remplacement (migration 0060).
+    image_cloudinary_id = models.CharField(max_length=255, blank=True, default='')
     display_order = models.PositiveSmallIntegerField(default=0)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
