@@ -3,7 +3,7 @@ from rest_framework import serializers
 from .barbers import resolve_barber
 from .loyalty import reservation_points
 from .metrics import record_barber_input
-from .models import BarberCancellationLog, User, Barbershop, Barber, Service, Reservation, ClientMedia, ClosedPeriod, OpeningHours, Review, WaitlistEntry, BarberLeave, Notification, NotificationPreference, PaymentCard
+from .models import BarberCancellationLog, User, Barbershop, Barber, Service, ServiceVariant, Reservation, ClientMedia, ClosedPeriod, OpeningHours, Review, WaitlistEntry, BarberLeave, Notification, NotificationPreference, PaymentCard
 
 
 def _resolve_required_barber_id(data):
@@ -106,12 +106,31 @@ class BarberSerializer(serializers.ModelSerializer):
         ]
 
 
+class ServiceVariantSerializer(serializers.ModelSerializer):
+    image_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ServiceVariant
+        fields = ['id', 'name', 'description', 'image_url', 'display_order']
+
+    def get_image_url(self, obj):
+        # CloudinaryField : .url n'existe que si une image est stockée.
+        return obj.image.url if obj.image else None
+
+
 class ServiceSerializer(serializers.ModelSerializer):
     barbershop_name = serializers.CharField(source='barbershop.name', read_only=True)
+    variants = serializers.SerializerMethodField()
 
     class Meta:
         model = Service
-        fields = ['id', 'name', 'category', 'price', 'duration', 'barbershop', 'barbershop_name']
+        fields = ['id', 'name', 'category', 'price', 'duration', 'barbershop', 'barbershop_name', 'variants']
+
+    def get_variants(self, obj):
+        # Filtre côté serializer pour masquer les variantes désactivées ; les
+        # consommateurs qui veulent tout (admin) iront via l'endpoint admin.
+        qs = obj.variants.filter(is_active=True).order_by('display_order', 'id')
+        return ServiceVariantSerializer(qs, many=True).data
 
 
 class ReservationSerializer(serializers.ModelSerializer):

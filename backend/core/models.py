@@ -835,3 +835,9 @@ class UserConsent(models.Model):
             f"UserConsent #{self.pk} — {self.user} "
             f"(privacy={self.version_privacy}, cgu={self.version_cgu})"
         )
+
+
+# Enregistre le modèle ServiceVariant auprès de l'app `core` — défini dans un
+# module séparé pour ne pas alourdir ce fichier déjà grand.
+from .service_variants import ServiceVariant  # noqa: E402,F401
+
