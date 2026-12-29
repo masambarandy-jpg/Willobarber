@@ -6,7 +6,7 @@ from django.utils import timezone
 from .cancellations import barber_cancellation_stats, retry_refund
 from .models import (
     User, Barbershop, Barber, Service, Reservation, ClosedPeriod, OpeningHours, Review,
-    RefundAttempt, BarberCancellationLog,
+    RefundAttempt, BarberCancellationLog, ServiceVariant,
 )
 from .recommendations import SALON_TZ
 
@@ -19,9 +19,30 @@ class UserAdmin(admin.ModelAdmin):
     search_fields = ('username', 'email')
 
 
+class ServiceVariantInline(admin.TabularInline):
+    model = ServiceVariant
+    extra = 1
+    fields = ('name', 'description', 'image', 'display_order', 'is_active')
+
+
+@admin.register(Service)
+class ServiceAdmin(admin.ModelAdmin):
+    list_display = ('name', 'category', 'price', 'duration', 'barbershop')
+    list_filter = ('category', 'barbershop')
+    search_fields = ('name',)
+    inlines = [ServiceVariantInline]
+
+
+@admin.register(ServiceVariant)
+class ServiceVariantAdmin(admin.ModelAdmin):
+    list_display = ('name', 'service', 'display_order', 'is_active', 'created_at')
+    list_filter = ('is_active', 'service')
+    list_editable = ('display_order', 'is_active')
+    search_fields = ('name', 'service__name')
+
+
 admin.site.register(Barbershop)
 admin.site.register(Barber)
-admin.site.register(Service)
 admin.site.register(Reservation)
 admin.site.register(ClosedPeriod)
 admin.site.register(OpeningHours)

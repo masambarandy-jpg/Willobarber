@@ -185,7 +185,9 @@ class BarberViewSet(viewsets.ModelViewSet):
 
 
 class ServiceViewSet(viewsets.ModelViewSet):
-    queryset = Service.objects.all()
+    # prefetch_related('variants') : évite le N+1 quand /api/services/ sérialise
+    # toutes les variantes nested de chaque service.
+    queryset = Service.objects.all().prefetch_related('variants')
     serializer_class = ServiceSerializer
 
     def get_permissions(self):
