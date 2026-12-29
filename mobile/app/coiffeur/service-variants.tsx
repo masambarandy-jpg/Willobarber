@@ -337,7 +337,17 @@ export default function CoiffeurServiceVariantsScreen() {
       <CoiffeurScreen active="prestations">
         <View style={styles.headerRow}>
           <TouchableOpacity
-            onPress={() => router.back()}
+            onPress={() => {
+              // Si le stack navigation est vide (deep link direct, refresh de
+              // la page sur l'URL variants, ouverture en web dans un nouvel
+              // onglet, etc.), router.back() throw "GO_BACK was not handled".
+              // Fallback : navigation explicite vers la liste prestations.
+              if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.replace('/coiffeur/prestations');
+              }
+            }}
             style={styles.backBtn}
             accessibilityLabel="Retour aux prestations"
           >
